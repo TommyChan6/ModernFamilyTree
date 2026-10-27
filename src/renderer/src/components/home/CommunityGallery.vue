@@ -1,12 +1,13 @@
 <template>
   <div class="gallery">
     <!-- Filter chips -->
-    <div class="chips">
+    <div class="chips" role="group" :aria-label="t('a11y.home.galleryFilter')">
       <button
         v-for="f in FILTERS"
         :key="f.id"
         class="chip"
         :class="{ active: filter === f.id }"
+        :aria-pressed="filter === f.id"
         type="button"
         @click="filter = f.id"
       >
@@ -23,11 +24,17 @@
         class="card"
         @mousemove="tilt"
         @mouseleave="untilt"
-        @click="open(p)"
       >
         <div class="card-inner">
+          <!-- The card's one real control, stretched over it (like sits above). -->
+          <button
+            type="button"
+            class="card-open"
+            :aria-label="projectText(p, 'title')"
+            @click="open(p)"
+          ></button>
           <div class="cover">
-            <canvas :ref="(el) => setCover(el, p)" class="cover-canvas"></canvas>
+            <canvas :ref="(el) => setCover(el, p)" class="cover-canvas" aria-hidden="true"></canvas>
             <span v-if="p.badge" class="badge-pill" :class="'badge-' + p.badge.replace(' ', '')">
               <UiIcon :name="badgeIcon(p.badge)" :size="12" />
               {{ badgeLabel(p.badge) }}
@@ -52,6 +59,8 @@
                 :class="{ liked: liked.has(p.id) }"
                 type="button"
                 :title="liked.has(p.id) ? t('home.gallery.liked') : t('home.gallery.like')"
+                :aria-label="liked.has(p.id) ? t('home.gallery.liked') : t('home.gallery.like')"
+                :aria-pressed="liked.has(p.id)"
                 @click.stop="toggleLike(p)"
               >
                 <UiIcon :key="likeBurst[p.id] || 0" class="heart" name="heart" :size="14" />
@@ -78,7 +87,13 @@
     <!-- Coming-soon modal -->
     <Transition name="peek">
       <div v-if="peek" class="peek-backdrop" @click.self="peek = null">
-        <div class="peek-card">
+        <div
+          ref="peekEl"
+          class="peek-card"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="projectText(peek, 'title')"
+        >
           <button
             class="peek-close"
             type="button"
@@ -89,7 +104,7 @@
             <UiIcon name="x" :size="16" />
           </button>
           <div class="peek-cover">
-            <canvas :ref="(el) => paintPeek(el)" class="cover-canvas"></canvas>
+            <canvas :ref="(el) => paintPeek(el)" class="cover-canvas" aria-hidden="true"></canvas>
             <div class="peek-cover-shade"></div>
             <div class="peek-headline">
               <h3>{{ projectText(peek, 'title') }}</h3>
@@ -127,6 +142,7 @@ import { ref, computed, reactive, onMounted, onUnmounted, nextTick } from 'vue'
 import { MOCK_PROJECTS, drawProjectCover } from './mockProjects'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
+import { useModalA11y } from '../../lib/a11y'
 
 const emit = defineEmits(['start'])
 const { t } = useI18n()
@@ -143,6 +159,8 @@ const filter = ref('all')
 const liked = reactive(new Set())
 const likeBurst = reactive({})
 const peek = ref(null)
+const peekEl = ref(null)
+useModalA11y(peekEl, { onClose: () => (peek.value = null) })
 
 const filtered = computed(() => {
   if (filter.value === 'all') return MOCK_PROJECTS
@@ -300,7 +318,7 @@ function avatarStyle(p) {
 }
 
 .chip.active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
   background: var(--adim);
 }
@@ -346,6 +364,20 @@ function avatarStyle(p) {
   cursor: pointer;
 }
 
+.card-open {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.card-open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
 .card-inner {
   position: relative;
   height: 100%;
@@ -551,6 +583,8 @@ function avatarStyle(p) {
 }
 
 .stat.like {
+  position: relative;
+  z-index: 4;
   border: none;
   background: none;
   padding: 2px 4px;
@@ -678,7 +712,7 @@ function avatarStyle(p) {
 .peek-lock {
   display: block;
   margin: 0 auto;
-  color: var(--accent);
+  color: var(--accent-text);
   animation: peek-bob 2.8s ease-in-out infinite;
 }
 
@@ -733,7 +767,7 @@ function avatarStyle(p) {
   border: none;
   border-radius: 11px;
   padding: 0 22px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;

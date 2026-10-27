@@ -1,7 +1,13 @@
 <template>
   <Transition name="sheet">
     <div v-if="store.formOpen" class="pf-backdrop ink-veil" @click.self="cancel">
-      <div class="pf-sheet ink-mount ink-unroll ink-rollers" role="dialog" aria-modal="true">
+      <div
+        ref="sheetEl"
+        class="pf-sheet ink-mount ink-unroll ink-rollers"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="pf-title"
+      >
         <!-- ── Left rail: live preview ─────────────────────────────────── -->
         <aside class="pf-rail">
           <div class="pf-rail-aurora"></div>
@@ -31,8 +37,8 @@
         <!-- ── Right pane ──────────────────────────────────────────────── -->
         <div class="pf-pane">
           <header class="pf-header">
-            <h2 class="pf-title">{{ formTitle }}</h2>
-            <nav class="pf-nav">
+            <h2 id="pf-title" class="pf-title">{{ formTitle }}</h2>
+            <nav class="pf-nav" :aria-label="t('a11y.personForm.sections')">
               <button
                 v-for="s in sections"
                 :key="s.id"
@@ -87,6 +93,7 @@
                   :attached="attachedNow.has(def.id)"
                   @update="updateDraft(def.id, $event)"
                   @drag-start="startDrag(def, $event)"
+                  @move="moveDef(def, $event)"
                   @remove-from-person="removeFromPerson(def.id)"
                 />
               </TransitionGroup>
@@ -220,6 +227,8 @@
                     type="button"
                     class="pf-intent"
                     :class="{ active: pickerFor === intent.id }"
+                    :aria-pressed="pickerFor === intent.id"
+                    :title="intent.hint"
                     @click="pickerFor = pickerFor === intent.id ? null : intent.id"
                   >
                     <UiIcon
@@ -255,13 +264,15 @@
                   <div
                     v-for="slot in IMAGE_SLOTS"
                     :key="slot.role"
+                    v-clickable="!imageForRole(slot.role)"
                     class="pf-img-slot"
                     :class="[`pf-img-${slot.role}`, { filled: !!imageForRole(slot.role) }]"
                     :title="slot.hint"
+                    :aria-label="imageForRole(slot.role) ? undefined : slot.label"
                     @click="!imageForRole(slot.role) && addPhotoWithRole(slot.role)"
                   >
                     <template v-if="imageForRole(slot.role)">
-                      <img :src="photoUrl(imageForRole(slot.role).file_path)" alt="" />
+                      <img :src="photoUrl(imageForRole(slot.role).file_path)" :alt="slot.label" />
                       <button
                         class="pf-img-x"
                         type="button"
@@ -308,6 +319,7 @@
                     class="pf-extra-add"
                     type="button"
                     :title="t('personForm.addExtraImage')"
+                    :aria-label="t('personForm.addExtraImage')"
                     @click="addPhotoWithRole('')"
                   >
                     <UiIcon name="image-plus" :size="18" />
@@ -332,7 +344,7 @@
           </div>
 
           <footer class="pf-footer">
-            <span v-if="formError" class="pf-error">{{ formError }}</span>
+            <span v-if="formError" class="pf-error" role="alert">{{ formError }}</span>
             <button class="btn btn-ghost" type="button" @click="cancel">
               {{ t('dialog.cancel') }}
             </button>
@@ -368,6 +380,7 @@
 
 <script setup>
 import { ref, reactive, computed, watch, onBeforeUnmount } from 'vue'
+import { announce, useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
 import { api } from '../api'
 import { yearDate, format as formatDate } from '../../../shared/calendarMath'
@@ -400,6 +413,7 @@ import {
 
 const store = useMainStore()
 const { t } = useI18n()
+const sheetEl = ref(null)
 const nounLower = () => nounLabel(store.noun).toLowerCase()
 
 // Intent chips are generated from the relationship-type registry. A directed
@@ -754,6 +768,23 @@ async function onDragEnd() {
   }
 }
 
+// Keyboard twin of dragging a row: Up/Down on its handle swaps it with its
+// neighbour in the visible list.
+async function moveDef(def, dir) {
+  const visible = listDefs.value.map((d) => d.id)
+  const i = visible.indexOf(def.id)
+  const j = i + dir
+  if (i < 0 || j < 0 || j >= visible.length) return
+  const ids = localOrder.value.slice()
+  const a = ids.indexOf(visible[i])
+  const b = ids.indexOf(visible[j])
+  if (a < 0 || b < 0) return
+  ;[ids[a], ids[b]] = [ids[b], ids[a]]
+  localOrder.value = ids
+  await store.reorderFieldDefs(ids)
+  announce(t('a11y.personForm.moved', { name: fieldLabel(def), pos: j + 1, n: visible.length }))
+}
+
 let errTimer = null
 function flashError(msg) {
   formError.value = msg
@@ -1069,6 +1100,9 @@ async function cancel() {
   }
   store.closeForm()
 }
+
+// Esc closes the sheet (inner pickers stop their own Esc first).
+useModalA11y(sheetEl, { onClose: cancel })
 
 function scrollToSection(id) {
   sectionEls[id]?.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -1400,7 +1434,7 @@ function scrollToSection(id) {
   font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.4px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pf-rel-name {
   color: var(--t1);
@@ -1411,7 +1445,7 @@ function scrollToSection(id) {
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.12);
   padding: 2px 7px;
   border-radius: 8px;
@@ -1432,6 +1466,8 @@ function scrollToSection(id) {
   justify-content: center;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: var(--r-xs);
@@ -1440,7 +1476,7 @@ function scrollToSection(id) {
   cursor: pointer;
 }
 .pf-rel-x:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.1);
 }
 .pf-rel-fields {
@@ -1472,6 +1508,11 @@ function scrollToSection(id) {
   background: var(--surface);
   color: var(--t1);
   outline: none;
+}
+.pf-rel-field input:focus-visible,
+.pf-rel-field select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 /* Derived siblings: read-only chips that ripple in */
@@ -1553,13 +1594,13 @@ function scrollToSection(id) {
 .pf-intent:hover {
   transform: translateY(-1.5px);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pf-intent.active {
   border-style: solid;
   border-color: var(--accent);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pf-intent-glyph {
   flex-shrink: 0;
@@ -1666,13 +1707,16 @@ function scrollToSection(id) {
   border-radius: 6px;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   background: rgba(0, 0, 0, 0.55);
   color: #fff;
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.15s;
 }
-.pf-img-slot:hover .pf-img-x {
+.pf-img-slot:hover .pf-img-x,
+.pf-img-slot:focus-within .pf-img-x {
   opacity: 1;
 }
 
@@ -1701,12 +1745,15 @@ function scrollToSection(id) {
   display: flex;
   align-items: center;
   justify-content: center;
+  flex-wrap: wrap;
+  align-content: center;
   gap: 3px;
   background: rgba(0, 0, 0, 0.55);
   opacity: 0;
   transition: opacity 0.15s;
 }
-.pf-extra:hover .pf-extra-overlay {
+.pf-extra:hover .pf-extra-overlay,
+.pf-extra:focus-within .pf-extra-overlay {
   opacity: 1;
 }
 .pf-extra-btn {
@@ -1714,8 +1761,9 @@ function scrollToSection(id) {
   background: rgba(255, 255, 255, 0.18);
   color: #fff;
   border-radius: 5px;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
+  flex: none;
   padding: 0;
   cursor: pointer;
   display: grid;
@@ -1751,7 +1799,7 @@ function scrollToSection(id) {
 }
 .pf-extra-add:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* footer */
@@ -1767,7 +1815,7 @@ function scrollToSection(id) {
 .pf-error {
   margin-right: auto;
   font-size: 12.5px;
-  color: var(--danger);
+  color: var(--danger-text);
   animation: fr-slide 0.2s ease-out;
 }
 @keyframes fr-slide {

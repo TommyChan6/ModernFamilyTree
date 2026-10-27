@@ -2,7 +2,14 @@
   <!-- The Dynamics lens key: the cold ↔ warm ramp, what line width means, and
        how the family's bonds split. Shown in the graph's pane stack while the
        lens is on. -->
-  <div class="dyl canvas-pane" @pointerdown.stop @wheel.stop @click.stop>
+  <div
+    class="dyl canvas-pane"
+    role="region"
+    :aria-label="t('sentiment.legendTitle')"
+    @pointerdown.stop
+    @wheel.stop
+    @click.stop
+  >
     <div class="dyl-head">
       <UiIcon class="dyl-ic" name="thermometer" :size="14" />
       <span class="dyl-title">{{ t('sentiment.legendTitle') }}</span>
@@ -10,16 +17,23 @@
         class="icon-btn sm dyl-x"
         :title="t('sentiment.close')"
         :aria-label="t('sentiment.close')"
+        type="button"
         @click="$emit('close')"
       >
         <UiIcon name="x" :size="14" />
       </button>
     </div>
-    <div class="dyl-ramp" :style="{ background: `linear-gradient(90deg, ${gradient})` }"></div>
+    <div
+      class="dyl-ramp"
+      role="img"
+      :aria-label="t('a11y.graph.dynamicsRamp')"
+      :style="{ background: `linear-gradient(90deg, ${gradient})` }"
+    ></div>
+    <!-- The colour ramp is never the only cue: each end carries a sign + its word -->
     <div class="dyl-ends">
-      <span>{{ t('sentiment.cold') }}</span>
+      <span><span aria-hidden="true">&minus; </span>{{ t('sentiment.cold') }}</span>
       <span>{{ t('sentiment.neutral') }}</span>
-      <span>{{ t('sentiment.warm') }}</span>
+      <span><span aria-hidden="true">+ </span>{{ t('sentiment.warm') }}</span>
     </div>
     <div class="dyl-widths" aria-hidden="true">
       <span class="dyl-end">{{ t('sentiment.faint') }}</span>

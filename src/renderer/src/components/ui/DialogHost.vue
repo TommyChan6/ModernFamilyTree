@@ -54,9 +54,11 @@
         :key="tst.id"
         class="dh-toast"
         :class="'dh-toast-' + tst.tone"
-        role="status"
+        :role="tst.tone === 'error' ? 'alert' : 'status'"
         @mouseenter="hover(tst.id, true)"
         @mouseleave="hover(tst.id, false)"
+        @focusin="hover(tst.id, true)"
+        @focusout="hover(tst.id, false)"
       >
         <span class="dh-toast-icon" aria-hidden="true">
           <UiIcon :name="toastIcon(tst)" :size="13" :stroke="2.5" />
@@ -212,7 +214,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   place-items: center;
   border-radius: 50%;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   animation: dh-icon-in 0.5s var(--ease-spring) both;
 }
 .dh-danger .dh-icon {
@@ -381,9 +383,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   flex-shrink: 0;
   border: none;
   background: rgba(var(--tone-rgb), 0.16);
-  color: var(--tone);
+  color: var(--t1);
   font-size: 12.5px;
   font-weight: 700;
+  min-height: 24px;
   padding: 4px 10px;
   border-radius: var(--r-sm);
   cursor: pointer;
@@ -395,8 +398,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 
 .dh-toast-close {
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 6px;
   display: inline-flex;

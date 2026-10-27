@@ -1,14 +1,16 @@
 <template>
-  <div class="vms" role="tablist" :aria-label="t('directory.modes.switchLabel')">
+  <div class="vms" role="group" :aria-label="t('directory.modes.switchLabel')">
     <div class="vms-thumb" :style="{ transform: `translateX(${thumbX}px)` }"></div>
     <template v-for="(m, i) in MODES" :key="m.id">
       <!-- Divider between the card modes and the non-card mediums -->
       <i v-if="i === CARD_MODE_COUNT" class="vms-div" aria-hidden="true"></i>
       <button
+        type="button"
         class="vms-btn"
         :class="{ active: store.viewMode === m.id }"
         :title="modeLabel(m.id) + ' — ' + modeBlurb(m.id)"
         :aria-label="modeLabel(m.id)"
+        :aria-pressed="store.viewMode === m.id"
         @click="store.setViewMode(m.id)"
       >
         <svg viewBox="0 0 16 16" aria-hidden="true">
@@ -93,11 +95,14 @@
     <i class="vms-div" aria-hidden="true"></i>
     <button
       ref="showBtn"
+      type="button"
       class="vms-btn vms-show"
       :class="{ active: !!activeShowcase, open: galleryOpen }"
       :title="showTitle"
       :aria-label="t('directory.modes.showcaseViews')"
+      aria-haspopup="menu"
       :aria-expanded="galleryOpen"
+      :aria-pressed="!!activeShowcase"
       @click="toggleGallery"
     >
       <svg v-if="activeShowcase" viewBox="0 0 16 16" aria-hidden="true">
@@ -107,7 +112,15 @@
     </button>
 
     <Transition name="vms-gal">
-      <div v-if="galleryOpen" ref="galleryEl" class="vms-gallery" role="menu">
+      <div
+        v-if="galleryOpen"
+        ref="galleryEl"
+        class="vms-gallery"
+        role="menu"
+        tabindex="-1"
+        :aria-label="t('directory.modes.showcase')"
+        @keydown="onGalleryKey"
+      >
         <div class="vms-gal-head">
           <span class="vms-gal-title"
             ><UiIcon name="sparkles" :size="14" />{{ t('directory.modes.showcase') }}</span
@@ -118,10 +131,13 @@
           <button
             v-for="(m, i) in SHOWCASE"
             :key="m.id"
+            type="button"
             class="vms-tile"
             :class="{ on: store.viewMode === m.id, wide: m.wide }"
             :style="{ '--i': i, '--tc': m.color }"
-            role="menuitem"
+            role="menuitemradio"
+            :aria-checked="store.viewMode === m.id"
+            :tabindex="store.viewMode === m.id || (!activeShowcase && i === 0) ? 0 : -1"
             @click="pick(m.id)"
           >
             <!-- the Handscroll gets a wide tile: a tiny scroll that unrolls on hover -->
@@ -149,7 +165,7 @@
 </template>
 
 <script setup>
-import { computed, ref, watch, onBeforeUnmount, h } from 'vue'
+import { computed, ref, watch, nextTick, onBeforeUnmount, h } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { useI18n } from '../../i18n'
 import { landscapeDataUrl } from '../../lib/inkArt'
@@ -274,22 +290,49 @@ function toggleGallery() {
 function pick(id) {
   store.setViewMode(id)
   galleryOpen.value = false
+  showBtn.value?.focus()
+}
+// Menu keys: arrows / Home / End move between the mediums; Tab closes.
+function onGalleryKey(e) {
+  const tiles = [...(galleryEl.value?.querySelectorAll('[role="menuitemradio"]') || [])]
+  if (!tiles.length) return
+  const cur = tiles.indexOf(document.activeElement)
+  let next = -1
+  if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (cur + 1) % tiles.length
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp')
+    next = (cur - 1 + tiles.length) % tiles.length
+  else if (e.key === 'Home') next = 0
+  else if (e.key === 'End') next = tiles.length - 1
+  else if (e.key === 'Tab') {
+    galleryOpen.value = false
+    return
+  }
+  if (next < 0) return
+  e.preventDefault()
+  tiles[next].focus()
 }
 function onOutside(e) {
   if (galleryEl.value?.contains(e.target) || showBtn.value?.contains(e.target)) return
   galleryOpen.value = false
 }
 function onKey(e) {
-  if (e.key === 'Escape') galleryOpen.value = false
+  if (e.key !== 'Escape') return
+  galleryOpen.value = false
+  showBtn.value?.focus()
 }
 function unlisten() {
   window.removeEventListener('pointerdown', onOutside, true)
   window.removeEventListener('keydown', onKey)
 }
-watch(galleryOpen, (open) => {
+watch(galleryOpen, async (open) => {
   if (!open) return unlisten()
   window.addEventListener('pointerdown', onOutside, true)
   window.addEventListener('keydown', onKey)
+  // menu opened: focus the current medium (or the first one)
+  await nextTick()
+  const tiles = galleryEl.value?.querySelectorAll('[role="menuitemradio"]')
+  const on = galleryEl.value?.querySelector('[aria-checked="true"]')
+  ;(on || tiles?.[0])?.focus()
 })
 onBeforeUnmount(unlisten)
 

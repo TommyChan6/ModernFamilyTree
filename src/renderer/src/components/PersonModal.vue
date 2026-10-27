@@ -5,9 +5,12 @@
   >
     <div
       v-if="store.modalOpen && person"
+      ref="overlayEl"
       class="pv-overlay"
       :class="{ 'pv-ink': store.isInk, 'pv-is-scroll': isScroll }"
       :style="accentVars"
+      role="dialog"
+      :aria-label="person.name || t('personModal.them')"
       @pointermove="onOverlayMove"
     >
       <!-- ── The presentation: cinematic page or 卷 handscroll (store.profileStyle).
@@ -39,9 +42,11 @@
                 <aside class="pv-identity">
                   <div
                     ref="cardEl"
+                    v-clickable="portraitIndex >= 0"
                     class="pv-card"
                     :class="{ 'pv-card-tilting': tilt.on, 'pv-card-dead': deceased }"
                     :style="cardStyle"
+                    :aria-label="portraitIndex >= 0 ? t('a11y.profile.openPortrait') : undefined"
                     @pointermove="onCardMove"
                     @pointerleave="onCardLeave"
                     @click="portraitIndex >= 0 && (lightbox = portraitIndex)"
@@ -70,11 +75,13 @@
                     </div>
                   </div>
 
-                  <h1 class="pv-name">
+                  <h1 class="pv-name" tabindex="-1">
+                    <span class="sr-only">{{ person.name || t('personModal.them') }}</span>
                     <span
                       v-for="(ch, i) in nameChars"
                       :key="i + '-' + ch"
                       class="pv-ch"
+                      aria-hidden="true"
                       :style="{ '--d': Math.min(i, 24) * 0.032 + 's' }"
                       >{{ ch }}</span
                     >
@@ -84,7 +91,7 @@
                   <div class="pv-lifespan">
                     <template v-if="person.birth?.year || person.death?.year">
                       <span class="pv-year">{{ fmtDate(person.birth) || '?' }}</span>
-                      <span class="pv-life-line">
+                      <span class="pv-life-line" aria-hidden="true">
                         <span class="pv-life-dot" :class="{ 'pv-alive': !deceased }"></span>
                       </span>
                       <span class="pv-year">{{
@@ -335,6 +342,7 @@
                       <div
                         v-for="(ev, i) in lifeEvents"
                         :key="i"
+                        v-clickable="!!ev.personId || !!ev.eventId"
                         class="pv-ev"
                         :class="{ 'pv-ev-link': !!ev.personId || !!ev.eventId }"
                         :style="{ '--i': i, '--ec': ev.color || null }"
@@ -399,8 +407,16 @@
                       <button
                         v-for="(img, i) in images"
                         :key="img.id"
+                        type="button"
                         class="pv-photo"
                         :style="{ '--i': i }"
+                        :aria-label="
+                          t('a11y.profile.photoN', {
+                            n: i + 1,
+                            total: images.length,
+                            role: img.role ? imageRoleLabel(img.role) : ''
+                          })
+                        "
                         @click="lightbox = i"
                       >
                         <img
@@ -417,7 +433,7 @@
                           class="pv-photo-star"
                           :title="t('personModal.primaryPhoto')"
                         >
-                          <UiIcon name="star" :size="13" />
+                          <UiIcon name="star" :size="13" :label="t('personModal.primaryPhoto')" />
                         </span>
                       </button>
                     </div>
@@ -434,7 +450,11 @@
                         t('personModal.blankText', { name: person.name || t('personModal.them') })
                       }}
                     </div>
-                    <button class="pv-act pv-empty-cta" @click="store.openForm(person)">
+                    <button
+                      type="button"
+                      class="pv-act pv-empty-cta"
+                      @click="store.openForm(person)"
+                    >
                       <UiIcon name="pencil" :size="16" />
                       {{ t('personModal.startEditing') }}
                     </button>
@@ -458,7 +478,7 @@
 
       <!-- ── Chrome ── -->
       <header class="pv-chrome">
-        <button class="pv-back" @click="goBack">
+        <button type="button" class="pv-back" @click="goBack">
           <UiIcon class="pv-back-arrow" name="arrow-left" :size="16" />
           <span class="pv-back-label">{{ backLabel }}</span>
           <kbd class="pv-kbd">Esc</kbd>
@@ -474,6 +494,7 @@
           <button
             v-for="s in PROFILE_STYLE_META"
             :key="s.id"
+            type="button"
             class="pv-style-btn"
             :class="{ 'pv-style-on': store.profileStyle === s.id }"
             role="radio"
@@ -486,6 +507,7 @@
           </button>
         </div>
         <button
+          type="button"
           class="pv-act"
           :title="t('personModal.editNoun', { noun: nounLabel(store.noun).toLowerCase() })"
           @click="store.openForm(person)"
@@ -494,6 +516,7 @@
           <span class="pv-act-label">{{ t('personModal.edit') }}</span>
         </button>
         <button
+          type="button"
           class="pv-act pv-act-danger"
           :title="t('personModal.deleteNoun', { noun: nounLabel(store.noun).toLowerCase() })"
           @click="handleDelete"
@@ -502,6 +525,7 @@
           <span class="pv-act-label">{{ t('dialog.delete') }}</span>
         </button>
         <button
+          type="button"
           class="pv-x"
           :title="t('personModal.closeProfile')"
           :aria-label="t('personModal.closeProfile')"
@@ -515,12 +539,17 @@
       <Transition name="pv-lb">
         <div
           v-if="lightbox !== null && images[lightbox]"
+          ref="lightboxEl"
           class="pv-lightbox"
           :class="{ 'pv-lb-ink': isScroll || store.isInk }"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('a11y.profile.photoViewer')"
           @click.self="lightbox = null"
         >
           <button
             v-if="images.length > 1"
+            type="button"
             class="pv-lb-nav pv-lb-prev"
             :title="t('personModal.prevPhoto')"
             :aria-label="t('personModal.prevPhoto')"
@@ -529,7 +558,11 @@
             <UiIcon name="chevron-left" :size="24" />
           </button>
           <div class="pv-lb-frame">
-            <img :key="images[lightbox].id" :src="imageUrl(images[lightbox].file_path)" alt="" />
+            <img
+              :key="images[lightbox].id"
+              :src="imageUrl(images[lightbox].file_path)"
+              :alt="person.name"
+            />
             <div class="pv-lb-caption">
               {{ person.name }}
               <span v-if="images[lightbox].role" class="pv-lb-role">{{
@@ -540,6 +573,7 @@
           </div>
           <button
             v-if="images.length > 1"
+            type="button"
             class="pv-lb-nav pv-lb-next"
             :title="t('personModal.nextPhoto')"
             :aria-label="t('personModal.nextPhoto')"
@@ -548,6 +582,7 @@
             <UiIcon name="chevron-right" :size="24" />
           </button>
           <button
+            type="button"
             class="pv-lb-x"
             :title="t('personForm.close')"
             :aria-label="t('personForm.close')"
@@ -562,7 +597,8 @@
 </template>
 
 <script setup>
-import { ref, reactive, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, reactive, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
 import { api } from '../api'
 import { derivedSiblings, egoDistances } from './graph/graphInsights.js'
@@ -598,6 +634,40 @@ const { t } = useI18n()
 const person = computed(() => store.selectedPerson)
 const images = ref([])
 const lightbox = ref(null)
+const overlayEl = ref(null)
+const lightboxEl = ref(null)
+// The lightbox is a true modal over the profile; Esc is handled by this
+// component's window listener, so no onClose. (The profile page itself is not
+// trapped: the app's top bar stays reachable beside it.)
+useModalA11y(lightboxEl)
+
+// Focus moves into the profile when it opens and comes back when it closes;
+// travelling to another person parks focus on the new name so it is announced.
+let profileOpener = null
+watch(
+  () => !!(store.modalOpen && person.value),
+  async (isOpen) => {
+    if (isOpen) {
+      profileOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      await nextTick()
+      overlayEl.value?.querySelector('.pv-back')?.focus()
+    } else {
+      const back = profileOpener
+      profileOpener = null
+      if (back && back.isConnected) back.focus()
+    }
+  },
+  { flush: 'post' }
+)
+watch(
+  () => person.value?.id,
+  async (id, prev) => {
+    if (!id || !prev || !store.modalOpen) return
+    await nextTick()
+    overlayEl.value?.querySelector('.pv-name')?.focus({ preventScroll: true })
+  },
+  { flush: 'post' }
+)
 
 const reduceMotion =
   typeof window !== 'undefined' &&
@@ -1965,6 +2035,11 @@ const profile = reactive({
 }
 
 /* Name: letter-by-letter rise */
+/* Programmatic focus target (announces the new person) — not a control. */
+.pv-name:focus,
+.pv-name:focus-visible {
+  outline: none;
+}
 .pv-name {
   margin-top: 22px;
   font-size: clamp(26px, 2.6vw, 38px);

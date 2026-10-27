@@ -22,6 +22,7 @@
           </Transition>
         </div>
         <button
+          type="button"
           class="icon-btn sm"
           :title="t('styleStudio.close')"
           :aria-label="t('styleStudio.close')"
@@ -45,6 +46,7 @@
         <button
           v-for="c in deck"
           :key="c.id"
+          type="button"
           class="st-card"
           :class="[
             'st-card-' + c.id,
@@ -69,7 +71,7 @@
           <span class="st-card-row st-card-sub">
             <span class="st-card-desc">{{ c.desc }}</span>
             <!-- reach: which views this layer paints -->
-            <span class="st-reach" :aria-label="t('styleStudio.reach')">
+            <span class="st-reach" role="img" :aria-label="t('styleStudio.reach')">
               <UiIcon
                 v-for="v in railViews"
                 :key="v"
@@ -83,13 +85,14 @@
       </div>
 
       <!-- ── Search results ── -->
-      <div v-if="searching" class="st-body st-results">
+      <div v-if="searching" class="st-body st-results" aria-live="polite">
         <template v-if="hitGroups.length">
           <section v-for="g in hitGroups" :key="g.id" class="st-hit-group">
             <h4 class="st-sec-title">{{ g.title }}</h4>
             <button
               v-for="(h, i) in g.hits"
               :key="h.scope + h.chapter + h.key"
+              type="button"
               class="st-hit"
               :style="{ '--i': i }"
               @click="goto(h.scope, h.chapter, h.key)"
@@ -111,13 +114,16 @@
         <!-- ── Chapters of the front layer ── -->
         <nav
           v-if="chapters.length"
+          v-tablist
           class="st-chapters"
           :class="{ 'is-wide': chapters.length <= 3 }"
           role="tablist"
+          :aria-label="t('a11y.style.chapters')"
         >
           <button
             v-for="(c, i) in chapters"
             :key="layerKey + c.id"
+            type="button"
             class="st-ch"
             :class="{ on: c.id === chapter }"
             :style="{ '--i': i }"
@@ -139,6 +145,7 @@
           <Transition name="st-fade">
             <button
               v-if="tunedNow"
+              type="button"
               class="st-reset"
               :title="t('styleStudio.resetChapterHint')"
               @click="resetChapter"
@@ -149,7 +156,7 @@
         </div>
 
         <!-- ── The chapter itself ── -->
-        <div ref="bodyEl" class="st-body">
+        <div ref="bodyEl" class="st-body" role="tabpanel" :aria-label="crumb">
           <Transition :name="bodyTransition" mode="out-in">
             <div v-if="!sheet" :key="'empty-' + store.activeView" class="st-inherit">
               <div class="st-inherit-art" aria-hidden="true">
@@ -158,7 +165,7 @@
               </div>
               <h4>{{ t('styleStudio.inherit.title', { view: viewName }) }}</h4>
               <p>{{ t('styleStudio.inherit.body') }}</p>
-              <button class="btn btn-soft btn-sm" @click="setLayer('app')">
+              <button type="button" class="btn btn-soft btn-sm" @click="setLayer('app')">
                 <UiIcon name="globe" :size="14" />{{ t('styleStudio.inherit.cta') }}
               </button>
             </div>

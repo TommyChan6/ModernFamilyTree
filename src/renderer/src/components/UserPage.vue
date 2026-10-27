@@ -53,40 +53,48 @@
                 </h2>
                 <p class="up-card-desc">{{ t('account.profile.desc') }}</p>
 
-                <label class="up-label">{{ t('account.profile.displayName') }}</label>
+                <label class="up-label" for="up-display-name">{{
+                  t('account.profile.displayName')
+                }}</label>
                 <input
+                  id="up-display-name"
                   v-model="draftName"
                   class="up-input"
                   maxlength="40"
                   :placeholder="t('account.profile.displayNamePh')"
                 />
 
-                <label class="up-label">{{ t('account.profile.bio') }}</label>
+                <label class="up-label" for="up-bio">{{ t('account.profile.bio') }}</label>
                 <textarea
+                  id="up-bio"
                   v-model="draftBio"
                   class="up-input up-textarea"
                   rows="3"
                   maxlength="280"
                   :placeholder="t('account.profile.bioPh')"
                 ></textarea>
-                <div class="up-charcount">{{ draftBio.length }} / 280</div>
+                <div class="up-charcount" aria-hidden="true">{{ draftBio.length }} / 280</div>
 
-                <label class="up-label">{{ t('account.profile.avatar') }}</label>
-                <div class="up-swatches">
+                <div id="up-avatar-label" class="up-label">{{ t('account.profile.avatar') }}</div>
+                <div class="up-swatches" role="group" aria-labelledby="up-avatar-label">
                   <button
                     class="up-swatch up-swatch-auto"
                     :class="{ active: draftHue === null }"
                     :title="t('account.profile.auto')"
+                    :aria-label="t('account.profile.auto')"
+                    :aria-pressed="draftHue === null"
                     @click="draftHue = null"
                   >
-                    A
+                    <span aria-hidden="true">A</span>
                   </button>
                   <button
-                    v-for="h in HUES"
+                    v-for="(h, i) in HUES"
                     :key="h"
                     class="up-swatch"
                     :class="{ active: draftHue === h }"
                     :style="{ background: gradientForHue(h) }"
+                    :aria-label="t('a11y.user.avatarColour', { n: i + 1 })"
+                    :aria-pressed="draftHue === h"
                     @click="draftHue = h"
                   ></button>
                 </div>
@@ -104,7 +112,9 @@
                     }}
                   </button>
                   <Transition name="up-fade">
-                    <span v-if="profileError" class="up-error">{{ profileError }}</span>
+                    <span v-if="profileError" class="up-error" role="alert">{{
+                      profileError
+                    }}</span>
                   </Transition>
                 </div>
               </section>
@@ -116,16 +126,48 @@
                 </h2>
                 <p class="up-card-desc">{{ t('account.security.desc') }}</p>
 
-                <label class="up-label">{{ t('account.security.username') }}</label>
-                <input class="up-input" :value="store.authUser.username" disabled />
+                <label class="up-label" for="up-username">{{
+                  t('account.security.username')
+                }}</label>
+                <input
+                  id="up-username"
+                  class="up-input"
+                  :value="store.authUser.username"
+                  autocomplete="username"
+                  disabled
+                />
                 <div class="up-note">{{ t('account.security.usernameNote') }}</div>
 
-                <label class="up-label">{{ t('account.security.currentPassword') }}</label>
-                <input v-model="pwCurrent" class="up-input" type="password" autocomplete="off" />
-                <label class="up-label">{{ t('account.security.newPassword') }}</label>
-                <input v-model="pwNew" class="up-input" type="password" autocomplete="off" />
-                <label class="up-label">{{ t('account.security.confirmPassword') }}</label>
-                <input v-model="pwConfirm" class="up-input" type="password" autocomplete="off" />
+                <label class="up-label" for="up-pw-current">{{
+                  t('account.security.currentPassword')
+                }}</label>
+                <input
+                  id="up-pw-current"
+                  v-model="pwCurrent"
+                  class="up-input"
+                  type="password"
+                  autocomplete="current-password"
+                />
+                <label class="up-label" for="up-pw-new">{{
+                  t('account.security.newPassword')
+                }}</label>
+                <input
+                  id="up-pw-new"
+                  v-model="pwNew"
+                  class="up-input"
+                  type="password"
+                  autocomplete="new-password"
+                />
+                <label class="up-label" for="up-pw-confirm">{{
+                  t('account.security.confirmPassword')
+                }}</label>
+                <input
+                  id="up-pw-confirm"
+                  v-model="pwConfirm"
+                  class="up-input"
+                  type="password"
+                  autocomplete="new-password"
+                />
 
                 <div class="up-actions">
                   <button
@@ -137,7 +179,12 @@
                   </button>
                 </div>
                 <Transition name="up-fade">
-                  <p v-if="pwMessage" class="up-note" :class="{ 'up-error': pwState === 'error' }">
+                  <p
+                    v-if="pwMessage"
+                    class="up-note"
+                    :class="{ 'up-error': pwState === 'error' }"
+                    :role="pwState === 'error' ? 'alert' : 'status'"
+                  >
                     {{ pwMessage }}
                   </p>
                 </Transition>
@@ -155,7 +202,7 @@
                       <span class="up-usage-label">{{ row.label }}</span>
                       <span class="up-usage-count">{{ row.used }} / {{ row.max }}</span>
                     </div>
-                    <div class="up-usage-track">
+                    <div class="up-usage-track" aria-hidden="true">
                       <div
                         class="up-usage-fill"
                         :class="{ warn: row.ratio > 0.85 }"
@@ -178,9 +225,11 @@
                 <article
                   v-for="(p, i) in overview"
                   :key="p.id"
+                  v-clickable
                   class="up-project"
                   :class="{ active: p.id === store.activeProjectId }"
                   :style="{ '--d': 260 + i * 45 + 'ms' }"
+                  :aria-current="p.id === store.activeProjectId ? 'true' : undefined"
                   @click="openProject(p.id)"
                 >
                   <div class="up-project-head">
@@ -197,14 +246,17 @@
                   <div class="up-project-stats">
                     <span :title="t('account.usage.people')">
                       <UiIcon name="users" :size="14" />
+                      <span class="sr-only">{{ t('account.usage.people') }}</span>
                       {{ p.counts.persons }}
                     </span>
                     <span :title="t('rail.relationships')">
                       <UiIcon name="link" :size="14" />
+                      <span class="sr-only">{{ t('rail.relationships') }}</span>
                       {{ p.counts.relationships }}
                     </span>
                     <span :title="t('account.usage.photos')">
                       <UiIcon name="image" :size="14" />
+                      <span class="sr-only">{{ t('account.usage.photos') }}</span>
                       {{ p.counts.images }}
                     </span>
                   </div>
@@ -618,7 +670,7 @@ onUnmounted(() => {
 
 .up-signout:hover {
   background: rgba(var(--danger-rgb), 0.12);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ── Scroll body ────────────────────────────────────────────────────────── */
@@ -736,7 +788,7 @@ onUnmounted(() => {
   border-radius: 999px;
   background: var(--adim);
   border: 1px solid rgba(var(--accent-rgb), 0.35);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -793,7 +845,7 @@ onUnmounted(() => {
 .up-card-title .ui-icon,
 .up-section-title .ui-icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .up-card-title {
@@ -822,7 +874,7 @@ onUnmounted(() => {
 .up-input {
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--elevated);
   color: var(--t1);
@@ -837,6 +889,11 @@ onUnmounted(() => {
 .up-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--adim);
+}
+
+.up-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .up-input:disabled {
@@ -902,7 +959,7 @@ onUnmounted(() => {
 .up-swatch-auto.active {
   border-style: solid;
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .up-actions {
@@ -920,7 +977,7 @@ onUnmounted(() => {
   min-height: var(--ctl-md);
   border: none;
   border-radius: 10px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;
@@ -964,7 +1021,7 @@ onUnmounted(() => {
 }
 
 .up-error {
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 12.5px;
 }
 
@@ -1119,7 +1176,7 @@ onUnmounted(() => {
   padding: 1px 8px;
   border-radius: 999px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.4px;
@@ -1162,7 +1219,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 700;
   opacity: 0;
@@ -1172,7 +1229,8 @@ onUnmounted(() => {
     transform 0.2s ease;
 }
 
-.up-project:hover .up-project-open {
+.up-project:hover .up-project-open,
+.up-project:focus-visible .up-project-open {
   opacity: 1;
   transform: translateX(0);
 }
@@ -1191,7 +1249,7 @@ onUnmounted(() => {
 }
 
 .up-project-new:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
   border-style: solid;
 }
@@ -1277,7 +1335,7 @@ onUnmounted(() => {
 
 .up-share-pill.active {
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .up-share-link {
@@ -1466,7 +1524,7 @@ onUnmounted(() => {
   border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
   background:
     var(--ink-paper-light, none) center / 256px 256px,
-    var(--accent);
+    var(--accent-strong);
   background-blend-mode: multiply, normal;
   box-shadow:
     inset 0 0 0 1px rgba(90, 15, 10, 0.3),

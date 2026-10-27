@@ -21,14 +21,16 @@
       {{ t('map.people.autoPlace', { n: autoCount }) }}
     </button>
     <div class="mp-list">
-      <div
+      <button
         v-for="(p, i) in shown"
         :key="p.id"
+        type="button"
         class="mp-row"
         :class="{ placed: placedIds.has(p.id), gone: !p.visible }"
         :style="{ '--i': Math.min(i, 20) }"
         draggable="true"
         :title="placedIds.has(p.id) ? t('map.people.flyTo') : t('map.people.dragOrTap')"
+        :aria-label="rowLabel(p)"
         @dragstart="onDragStart($event, p)"
         @click="emit(placedIds.has(p.id) ? 'fly-to' : 'place', p.id)"
       >
@@ -39,7 +41,7 @@
         <span class="mp-name">{{ p.name }}</span>
         <UiIcon v-if="placedIds.has(p.id)" class="mp-pin" name="map-pin" :size="14" />
         <UiIcon v-else class="mp-add" name="plus" :size="14" />
-      </div>
+      </button>
       <div v-if="!shown.length" class="mp-empty">{{ t('map.people.none') }}</div>
     </div>
   </aside>
@@ -73,6 +75,14 @@ const shown = computed(() => {
     .slice()
     .sort((a, b) => (props.placedIds.has(a.id) ? 1 : 0) - (props.placedIds.has(b.id) ? 1 : 0))
 })
+
+// Drag is the mouse path; the row itself is a button, so Enter / Space does the
+// same without dragging: places the person at the view centre (or flies to them).
+function rowLabel(p) {
+  const key = props.placedIds.has(p.id) ? 'a11y.map.flyToPerson' : 'a11y.map.placePerson'
+  const base = t(key, { name: p.name })
+  return p.visible ? base : `${base} (${t('a11y.map.notAlive')})`
+}
 
 function onDragStart(e, p) {
   e.dataTransfer.setData('text/x-map-person', p.id)
@@ -144,7 +154,7 @@ function onDragStart(e, p) {
   min-height: var(--ctl-sm);
   border: 1px dashed var(--accent);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 9px;
   padding: 6px 8px;
   font-family: var(--font);
@@ -168,7 +178,13 @@ function onDragStart(e, p) {
   display: flex;
   align-items: center;
   gap: 9px;
+  width: 100%;
+  min-height: 24px;
   padding: 5px 7px;
+  border: none;
+  background: transparent;
+  font-family: var(--font);
+  text-align: left;
   border-radius: 10px;
   cursor: grab;
   transition:
@@ -224,15 +240,16 @@ function onDragStart(e, p) {
 }
 .mp-pin {
   flex: 0 0 auto;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mp-add {
   flex: 0 0 auto;
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0;
   transition: opacity 0.12s;
 }
-.mp-row:hover .mp-add {
+.mp-row:hover .mp-add,
+.mp-row:focus-visible .mp-add {
   opacity: 1;
 }
 .mp-empty {

@@ -4,7 +4,7 @@
       class="account-chip"
       :class="{ open }"
       :title="shownName"
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       :aria-expanded="open"
       @click="toggle"
     >
@@ -14,7 +14,13 @@
     </button>
 
     <Transition name="acct-menu">
-      <div v-if="open" class="account-menu ink-unroll">
+      <div
+        v-if="open"
+        ref="menuRef"
+        class="account-menu ink-unroll"
+        role="dialog"
+        :aria-label="t('a11y.account.menu')"
+      >
         <div class="menu-head">
           <span class="account-avatar big" :style="avatarStyle">{{ initial }}</span>
           <div class="menu-head-text">
@@ -31,7 +37,7 @@
               <span class="usage-label">{{ row.label }}</span>
               <span class="usage-count">{{ row.used }} / {{ row.max }}</span>
             </div>
-            <div class="usage-track">
+            <div class="usage-track" aria-hidden="true">
               <div
                 class="usage-fill"
                 :class="{ warn: row.ratio > 0.85 }"
@@ -79,6 +85,7 @@ import { userNameLabel } from '../lib/dataLabels'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
+import { useModalA11y } from '../lib/a11y'
 import { avatarStyleFor } from '../lib/avatar.js'
 import LegalModal from './LegalModal.vue'
 import PlanBadge from './billing/PlanBadge.vue'
@@ -89,6 +96,9 @@ const { t } = useI18n()
 const open = ref(false)
 const legalOpen = ref(false)
 const rootRef = ref(null)
+const menuRef = ref(null)
+// A small non-modal popover panel: focus moves in, Esc closes, focus returns to the chip.
+useModalA11y(menuRef, { onClose: () => (open.value = false) })
 
 const shownName = computed(() => userNameLabel(store.authUser))
 const initial = computed(() => (shownName.value[0] || '?').toUpperCase())
@@ -293,7 +303,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick))
 
 .menu-upsell-spark {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .menu-upsell-text {
@@ -312,7 +322,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick))
 
 .menu-upsell-arrow {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   transition: transform 0.2s ease;
 }
 
@@ -403,7 +413,7 @@ onUnmounted(() => document.removeEventListener('mousedown', onDocClick))
 
 .menu-item.danger:hover {
   background: rgba(var(--danger-rgb), 0.12);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .acct-menu-enter-active {

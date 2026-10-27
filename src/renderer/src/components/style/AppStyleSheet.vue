@@ -5,10 +5,11 @@
     <template v-if="chapter === 'theme'">
       <section class="st-section" data-skey="theme">
         <h4 class="st-sec-title">{{ t('settings.theme.title') }}</h4>
-        <div class="ast-themes">
+        <div class="ast-themes" role="group" :aria-label="t('settings.theme.title')">
           <button
             v-for="(th, i) in THEMES"
             :key="th"
+            type="button"
             class="ast-theme"
             :class="['ast-' + th, { on: store.theme === th }]"
             :style="{ '--i': i }"
@@ -50,10 +51,11 @@
                 : t('settings.accent.desc')
           }}
         </p>
-        <div class="ast-accents">
+        <div class="ast-accents" role="group" :aria-label="t('settings.accent.title')">
           <button
             v-for="(a, i) in ACCENT_PRESETS"
             :key="a.id"
+            type="button"
             class="ast-accent"
             :class="{ on: store.accent === a.hex }"
             :style="{ '--sw': a.hex, '--i': i }"
@@ -82,6 +84,7 @@
         </div>
         <button
           v-if="store.accent !== DEFAULT_ACCENT"
+          type="button"
           class="btn btn-ghost btn-xs ast-accent-reset"
           @click="pickAccent(DEFAULT_ACCENT)"
         >
@@ -188,10 +191,16 @@
     <!-- ── Profiles ── -->
     <template v-else-if="chapter === 'profiles'">
       <p class="st-note">{{ t('styleStudio.profile.intro') }}</p>
-      <div class="ast-profiles" data-skey="profileStyle">
+      <div
+        class="ast-profiles"
+        data-skey="profileStyle"
+        role="group"
+        :aria-label="t('styleStudio.profile.intro')"
+      >
         <button
           v-for="(p, i) in PROFILES"
           :key="p.id"
+          type="button"
           class="ast-profile"
           :class="['ast-pf-' + p.id, { on: store.profileStyle === p.id }]"
           :style="{ '--i': i }"
@@ -451,7 +460,7 @@ function setG(key, value) {
   border-radius: 3px;
   background: var(--danger);
   color: var(--on-accent);
-  font-size: 10px;
+  font-size: var(--fs-xs);
   line-height: 1;
 }
 

@@ -1219,7 +1219,7 @@ export default {
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: '重做' },
         { keys: 'Alt + 1 … 7', desc: '切换视图（关系图、名录、关系……）' },
         { keys: 'Alt + N', desc: '添加人物' },
-        { keys: '按住 Tab', desc: '关系图操作轮盘' },
+        { keys: '按住 W', desc: '关系图操作轮盘' },
         { keys: 'Shift + 点击两个人', desc: '追踪两人之间的联系' },
         { keys: '?', desc: '显示此帮助' },
         { keys: 'Esc', desc: '关闭对话框' }
@@ -2181,7 +2181,7 @@ export default {
       select: '选择',
       edit: '编辑',
       modeTitle: '{label}——{hint}',
-      gear: '自定义编辑模式（或按住 Tab 打开轮盘）',
+      gear: '自定义编辑模式（或按住 W 打开轮盘）',
       gearAria: '自定义编辑模式',
       focus: '聚焦——突出显示人物',
       legend: '图例',
@@ -5563,5 +5563,228 @@ export default {
       japanese: '日本',
       chinese: '中文（拼音）'
     }
+  },
+  // a11y:begin
+  a11y: {
+    shell: {
+      skipToContent: '跳到主要内容'
+    },
+    settings: {
+      singleKey: '单键快捷键',
+      singleKeyHint:
+        '仅用单个字母、数字或符号的快捷键（如 T、Q、E 或 1–6）可以关闭，以免与语音输入或屏幕阅读器冲突。Ctrl/Alt 组合键、Esc 和方向键仍然有效。'
+    },
+    export: {
+      preview: '导出预览',
+      width: '宽度（像素）',
+      height: '高度（像素）',
+      filename: '文件名'
+    },
+    billing: {
+      interval: '计费周期',
+      included: '包含',
+      notIncluded: '不包含'
+    },
+    account: {
+      menu: '账户'
+    },
+    user: {
+      avatarColour: '头像颜色 {n}'
+    },
+    projects: {
+      filter: '筛选项目',
+      sortBy: '项目排序方式',
+      view: '布局',
+      colourAuto: '自动颜色',
+      colourN: '颜色 {n}'
+    },
+    auth: {
+      mode: '登录或创建账户',
+      working: '处理中…'
+    },
+    directory: {
+      addToGroup: '将 {name} 加入分组',
+      chooseGroup: '选择分组…'
+    },
+    scenes: {
+      rename: '场景名称'
+    },
+    palette: {
+      title: '跳转到某人',
+      results: '匹配的人物',
+      count: '{n} 个结果'
+    },
+    chronicle: {
+      jump: '跳转到该日期',
+      kind: '事件类型'
+    },
+    relTypes: {
+      name: '类型名称',
+      weight: '结构权重（排斥到结构）'
+    },
+    quiz: {
+      correctAnswer: '正确答案',
+      yourAnswer: '你的答案（错误）'
+    },
+    kinship: {
+      filter: '按亲属类型筛选'
+    },
+    time: {
+      group: '时间旅行',
+      year: '年份',
+      startYear: '起始年份'
+    },
+    personForm: {
+      sections: '表单分区',
+      reorder: '重新排序 {name}（上、下箭头键）',
+      moved: '{name} 已移到第 {pos} 位（共 {n} 项）'
+    },
+    profile: {
+      openPortrait: '查看肖像',
+      photoN: '第 {n} 张照片，共 {total} 张 {role}',
+      photoViewer: '照片查看器'
+    },
+    rels: {
+      typeFilter: '按关系类型筛选',
+      sortedAsc: '{column}，升序',
+      sortedDesc: '{column}，降序'
+    },
+    people: {
+      sortBy: '排序方式',
+      stage: '人物轮播。使用方向键浏览，按 Enter 打开。',
+      stagePosition: '列表中的位置',
+      jumpToLetter: '跳转到字母',
+      boardMoveHint: '按 Enter 打开。使用方向键移动此卡片。',
+      zoomToGroup: '缩放到分组 {group}（{n}）'
+    },
+    sheet: {
+      formulaBar: '单元格内容',
+      renameColumn: '列名称',
+      editCell: '编辑 {name} 的 {col}',
+      cellMenu: '单元格操作',
+      widen: '加宽此列',
+      narrow: '收窄此列'
+    },
+    style: {
+      chapters: '样式章节'
+    },
+    browse: {
+      tree: '共 {n} 人的家谱。选择一个人查看其关系。'
+    },
+    home: {
+      skip: '跳到页面内容',
+      sections: '页面栏目',
+      galleryFilter: '筛选社区家谱',
+      viewTabs: '视图',
+      pauseDemo: '暂停自动演示'
+    },
+    graph: {
+      canvasLabel: '家族关系图',
+      altLabel: '家族关系图的文字列表',
+      altSummary:
+        '共 {count} 人。方向键平移视图，按住 Shift 步幅更大。Alt 加方向键移动所选人物。Ctrl 加方向键跳到该方向上最近的人。Enter 打开档案，空格键将当前人物加入或移出选择，Esc 清除选择。加号、减号、0 和 Home 用于缩放与适应窗口；方括号或 Page Up、Page Down 在人物之间移动；按住 W 打开操作轮盘（单键快捷键可在设置中关闭）。Tab 键离开画布。',
+      altNoSelection: '未选择任何人。',
+      altSelected: '已选择：{names}。',
+      altOpenDirectory: '打开人物目录',
+      altTruncated: '显示 {total} 人中的前 {shown} 人，按出生先后排列。打开人物目录查看全部。',
+      altParents: '父母：{names}',
+      altPartners: '配偶：{names}',
+      altChildren: '子女：{n}',
+      altDynamics: '动态镜头已开启：关系与人物按感情从冷（负）到暖（正）着色。',
+      born: '生于',
+      died: '卒于',
+      focusNode: '{name}，第 {index} 位，共 {total} 位',
+      noPeople: '没有可选择的人。',
+      nobodyThatWay: '该方向上没有人。',
+      locked: '人物已锁定。解锁后才能移动。',
+      nothingSelected: '请先选择一个人。',
+      moved: '已移动 {name}',
+      movedMany: '已移动 {count} 人',
+      selected: '已选择 {name}',
+      selectedAdd: '已将 {name} 加入选择',
+      deselected: '已将 {name} 移出选择',
+      wheelLabel: '操作轮盘。用方向键选择编辑模式；按 Enter 或松开按键即可应用。',
+      wcfgDirections: '轮盘方向',
+      actionPane: '所选内容的操作',
+      dynamicsRamp: '感情色带：从冷（负）到暖（正）'
+    },
+    graph3d: {
+      canvasLabel: '三维家族关系图',
+      altSummary:
+        '三维视图中共 {count} 人。左右方向键环绕相机（按住 Shift 转动幅度更大）；上下方向键拉近或拉远。F 取景所有人，R 切换自动旋转，G 切换世代分层，? 打开帮助（单键快捷键可在设置中关闭）。Tab 键离开画布。'
+    },
+    groups: {
+      canvasLabel: '分组画布',
+      altLabel: '分组及其成员的文字列表',
+      altSummary:
+        '项目中有 {groups} 个分组、{people} 人。方向键平移画布（按住 Shift 步幅更大）；加号、减号缩放，0 适应全部。Tab 键离开画布。无需拖动，可使用下方表单把人物加入分组。',
+      chipHint: '拖到分组上，或按 Enter 选择分组',
+      colorSwatch: '颜色 {color}',
+      addButton: '添加',
+      genderUnknown: '性别未记录',
+      added: '已将 {name} 加入 {group}',
+      addPerson: '要添加的人物',
+      choosePerson: '选择人物',
+      chooseGroup: '选择分组',
+      memberCount: '{n} 名成员',
+      hiddenGroup: '已隐藏',
+      moreMembers: '另有 {n} 名成员未在此列出',
+      altOverflow: '有 {n} 名成员未列出。完整名单请查看人物目录。'
+    },
+    timeline: {
+      canvasLabel: '时间线画布。方向键平移，加减号缩放，方括号逐个切换人物，回车打开资料。',
+      altLabel: '时间线文字版',
+      summary:
+        '时间线上有 {people} 个人物、{couples} 段婚姻、{families} 个有子女的家庭、{eras} 个时代和 {events} 个事件。',
+      keysHelp:
+        '焦点在时间线上时：方向键平移（按住 Shift 步幅更大），加号、减号和 0 用于缩放与适应窗口，[ 和 ] 按出生年份选择上一位或下一位人物，回车打开其资料，Alt+Shift+方向键将所选人物提前或推后一年。',
+      openDirectory: '打开名录（完整人物列表）',
+      livesHeading: '人物（按出生年份）',
+      living: '在世',
+      more: '……还有 {n} 位。打开名录查看全部。',
+      erasHeading: '时代',
+      eventsHeading: '事件',
+      lifeSelected: '{name}，{span}',
+      marriageDialog: '编辑婚姻：{names}',
+      marriageStatus: '婚姻状态',
+      linkDialog: '选择这两个人物之间的关系'
+    },
+    map: {
+      canvasLabel:
+        '地图画布。方向键平移视图或微调所选对象，Page Up 和 Page Down 选择上一个或下一个地物或人物，回车打开检查器。',
+      altLabel: '地图文字版',
+      summary: '{name}：{features} 个地物、{people} 位已放置的人物，当前显示 {year} 年。',
+      keysHelp:
+        '在下方选择一项，或在地图上按 Page Down / Page Up 来选择。方向键平移视图，或移动所选项目。回车打开其检查器。',
+      more: '……还有 {n} 项。使用查找（Ctrl+F）访问其余项目。',
+      selected: '已选择 {name}',
+      contextMenu: '地图操作',
+      inspectorLabel: '检查器',
+      keysPan: '平移视图（未选择对象时）',
+      keysSelect: '选择上一个 / 下一个项目',
+      keysInspector: '打开所选项目的检查器',
+      singleKeyNote: '如果单字母快捷键与语音输入或辅助技术冲突，可在“设置 → 通用”中将其关闭。',
+      notAlive: '该年份尚未出生或已去世',
+      placePerson: '{name}：放置到地图上',
+      flyToPerson: '{name}：已在地图上，前往',
+      stopYear: '第 {n} 站年份',
+      stopNote: '第 {n} 站备注',
+      swatch: '颜色 {color}',
+      toolsLabel: '地图工具',
+      yearValue: '{year} 年'
+    },
+    character: {
+      stageLabel: '角色预览：{name}，{style}风格',
+      untitled: '未命名造型',
+      stage3d: '3D 角色预览。请使用旁边的控件修改造型。',
+      cardLabel: '{name}，角色卡，{style}风格',
+      stylesLabel: '美术风格',
+      inspectorTabs: '检查器分区',
+      wardrobe: '衣橱部件',
+      locked: '已锁定',
+      preset: '配色预设 {n}',
+      swatch: '颜色 {color}'
+    }
   }
+  // a11y:end
 }

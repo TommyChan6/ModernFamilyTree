@@ -3,12 +3,14 @@
     <Transition name="fpd">
       <div v-if="open" class="fpd-backdrop" @click.self="close">
         <div
+          ref="panelEl"
           class="fpd-panel ink-mount ink-unroll"
           role="dialog"
           aria-modal="true"
           :aria-label="t('fingerprint.title')"
         >
           <button
+            type="button"
             class="icon-btn fpd-close"
             :title="t('fingerprint.close')"
             :aria-label="t('fingerprint.close')"
@@ -48,10 +50,20 @@
             </ul>
 
             <div class="fpd-actions">
-              <button class="btn btn-primary btn-sm" :disabled="!features" @click="downloadPng">
+              <button
+                type="button"
+                class="btn btn-primary btn-sm"
+                :disabled="!features"
+                @click="downloadPng"
+              >
                 <UiIcon name="image" :size="14" />{{ t('fingerprint.downloadPng') }}
               </button>
-              <button class="btn btn-soft btn-sm" :disabled="!features" @click="downloadSvg">
+              <button
+                type="button"
+                class="btn btn-soft btn-sm"
+                :disabled="!features"
+                @click="downloadSvg"
+              >
                 <UiIcon name="download" :size="14" />{{ t('fingerprint.downloadSvg') }}
               </button>
             </div>
@@ -67,7 +79,8 @@
 // The large "Family fingerprint" dialog (store.openFingerprint(projectId)):
 // the mandala turning slowly, a legend of what encodes what with this
 // tree's own numbers, and PNG / SVG downloads drawn from the same shapes.
-import { computed, watch, onMounted, onUnmounted } from 'vue'
+import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
+import { useModalA11y } from '../../lib/a11y'
 import { useMainStore } from '../../store/index.js'
 import { useI18n } from '../../i18n'
 import { defaultNameLabel } from '../../lib/dataLabels'
@@ -78,6 +91,9 @@ import UiIcon from '../ui/UiIcon.js'
 
 const store = useMainStore()
 const { t } = useI18n()
+const panelEl = ref(null)
+// Esc is handled by this dialog's own window listener below.
+useModalA11y(panelEl)
 
 const open = computed(() => !!store.fingerprintProjectId && !!store.authUser)
 const project = computed(() => store.projects.find((p) => p.id === store.fingerprintProjectId))

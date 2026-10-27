@@ -1,9 +1,16 @@
 <template>
   <div class="rtp-backdrop ink-veil" @click.self="$emit('close')">
-    <div class="rtp ink-mount ink-unroll">
+    <div
+      ref="panelEl"
+      class="rtp ink-mount ink-unroll"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rtp-title"
+    >
       <div class="rtp-head">
-        <div class="rtp-title">{{ t('relTypesPanel.title') }}</div>
+        <div id="rtp-title" class="rtp-title">{{ t('relTypesPanel.title') }}</div>
         <button
+          type="button"
           class="icon-btn sm rtp-x"
           :title="t('relTypesPanel.close')"
           :aria-label="t('relTypesPanel.close')"
@@ -21,14 +28,25 @@
       </div>
 
       <div class="rtp-list">
-        <div v-for="def in store.relTypes" :key="def.id" class="rtp-row">
+        <div
+          v-for="def in store.relTypes"
+          :key="def.id"
+          class="rtp-row"
+          role="group"
+          :aria-label="relTypeLabel(def)"
+        >
           <div class="rtp-row-main">
-            <span class="rtp-glyph" :style="{ color: swatchOf(def), '--rel-c': glyphColor(def) }">
+            <span
+              class="rtp-glyph"
+              aria-hidden="true"
+              :style="{ color: swatchOf(def), '--rel-c': glyphColor(def) }"
+            >
               <template v-if="inkGlyphOf(def)">{{ inkGlyphOf(def) }}</template>
               <UiIcon v-else :name="def.glyph || 'diamond'" :size="16" />
             </span>
             <input
               class="rtp-label"
+              :aria-label="t('a11y.relTypes.name')"
               :value="relTypeLabel(def)"
               @change="patch(def, { label: $event.target.value })"
             />
@@ -41,10 +59,12 @@
               type="color"
               :value="swatchOf(def)"
               :title="def.color ? t('relTypesPanel.typeColor') : t('relTypesPanel.styleColor')"
+              :aria-label="t('relTypesPanel.typeColor')"
               @change="patch(def, { color: $event.target.value })"
             />
             <button
               v-if="!def.builtin"
+              type="button"
               class="icon-btn sm rtp-del"
               :title="t('relTypesPanel.deleteType')"
               :aria-label="t('relTypesPanel.deleteTypeAria')"
@@ -60,12 +80,14 @@
             <span class="rtp-w-label" :title="t('relTypesPanel.generationsHint')">
               {{ t('relTypesPanel.generations') }}
             </span>
-            <div class="rtp-seg">
+            <div class="rtp-seg" role="group" :aria-label="t('relTypesPanel.generations')">
               <button
                 v-for="opt in GEN_ROLES"
                 :key="opt.role"
+                type="button"
                 class="rtp-seg-btn"
                 :class="{ 'is-on': def.symmetryRole === opt.role }"
+                :aria-pressed="def.symmetryRole === opt.role"
                 :title="t('relTypesPanel.roles.' + opt.role + '.hint')"
                 @click="patch(def, { symmetryRole: opt.role })"
               >
@@ -83,6 +105,8 @@
               max="1"
               step="0.05"
               :value="def.weight"
+              :aria-label="t('a11y.relTypes.weight')"
+              :aria-valuetext="fmtSigned(def.weight)"
               @input="patchWeight(def, $event.target.value)"
             />
             <span class="rtp-w-label">{{ t('relTypesPanel.structural') }}</span>
@@ -95,6 +119,7 @@
             <FeelingSlider
               :model-value="typeSentiment(def)"
               :aria-label="t('sentiment.feelingAria')"
+              :value-text="fmtSigned(typeSentiment(def))"
               @update:model-value="patchSentiment(def, $event)"
             />
             <span class="rtp-w-label">{{ t('sentiment.warm') }}</span>
@@ -110,6 +135,7 @@
           <input
             v-model="draft.label"
             class="rtp-input"
+            :aria-label="t('relTypesPanel.labelPh')"
             :placeholder="t('relTypesPanel.labelPh')"
           />
           <button
@@ -129,6 +155,7 @@
             type="color"
             class="rtp-color"
             :title="t('relTypesPanel.typeColor')"
+            :aria-label="t('relTypesPanel.typeColor')"
           />
           <label class="rtp-check">
             <input v-model="draft.directed" type="checkbox" />
@@ -138,15 +165,22 @@
             <input
               v-model="draft.role_a"
               class="rtp-input"
+              :aria-label="t('relTypesPanel.roleAPh')"
               :placeholder="t('relTypesPanel.roleAPh')"
             />
             <input
               v-model="draft.role_b"
               class="rtp-input"
+              :aria-label="t('relTypesPanel.roleBPh')"
               :placeholder="t('relTypesPanel.roleBPh')"
             />
           </template>
-          <button class="btn btn-primary btn-sm" :disabled="!draft.label.trim()" @click="create">
+          <button
+            type="button"
+            class="btn btn-primary btn-sm"
+            :disabled="!draft.label.trim()"
+            @click="create"
+          >
             <UiIcon name="plus" :size="14" />
             {{ t('relTypesPanel.addType') }}
           </button>
@@ -162,12 +196,14 @@
           <span class="rtp-w-label" :title="t('relTypesPanel.generationsHint')">
             {{ t('relTypesPanel.generations') }}
           </span>
-          <div class="rtp-seg">
+          <div class="rtp-seg" role="group" :aria-label="t('relTypesPanel.generations')">
             <button
               v-for="opt in GEN_ROLES"
               :key="opt.role"
+              type="button"
               class="rtp-seg-btn"
               :class="{ 'is-on': draft.symmetryRole === opt.role }"
+              :aria-pressed="draft.symmetryRole === opt.role"
               :title="t('relTypesPanel.roles.' + opt.role + '.hint')"
               @click="draft.symmetryRole = opt.role"
             >
@@ -185,6 +221,8 @@
             min="-1"
             max="1"
             step="0.05"
+            :aria-label="t('a11y.relTypes.weight')"
+            :aria-valuetext="fmtSigned(draft.weight)"
           />
           <span class="rtp-w-label">{{ t('relTypesPanel.structural') }}</span>
           <span class="rtp-w-val">{{ draft.weight.toFixed(2) }}</span>
@@ -192,7 +230,11 @@
         <div class="rtp-row-weight rtp-new-weight" :title="t('sentiment.typeFeelingHint')">
           <span class="rtp-w-label rtp-feel-label">{{ t('sentiment.feeling') }}</span>
           <span class="rtp-w-label">{{ t('sentiment.cold') }}</span>
-          <FeelingSlider v-model="draft.sentiment" :aria-label="t('sentiment.feelingAria')" />
+          <FeelingSlider
+            v-model="draft.sentiment"
+            :aria-label="t('sentiment.feelingAria')"
+            :value-text="fmtSigned(draft.sentiment)"
+          />
           <span class="rtp-w-label">{{ t('sentiment.warm') }}</span>
           <span class="rtp-w-val">{{ fmtSigned(draft.sentiment) }}</span>
         </div>
@@ -203,6 +245,7 @@
 
 <script setup>
 import { reactive, ref } from 'vue'
+import { useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
 import { inkRelColor, inkRelGlyph } from './ui/inkChrome'
 import { confirmDialog } from '../lib/dialogs.js'
@@ -213,8 +256,11 @@ import IconPicker from './ui/IconPicker.vue'
 import FeelingSlider from './sentiment/FeelingSlider.vue'
 import { clampSentiment, typeSentiment } from '../../../shared/sentiment'
 
-defineEmits(['close'])
+const emit = defineEmits(['close'])
 const store = useMainStore()
+const panelEl = ref(null)
+// This panel has no Esc handling of its own.
+useModalA11y(panelEl, { onClose: () => emit('close') })
 const { t } = useI18n()
 
 /** 'Parent → Child' — the built-in roles translated until renamed. */
@@ -437,7 +483,7 @@ async function create() {
 .rtp-label {
   flex: 1;
   min-width: 0;
-  height: 28px;
+  min-height: 28px;
   padding: 0 8px;
   font-size: 13px;
   font-weight: 600;
@@ -452,6 +498,10 @@ async function create() {
 .rtp-label:focus {
   border-color: var(--accent);
   background: var(--surface);
+}
+.rtp-label:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .rtp-badge {
   font-size: 11px;
@@ -480,7 +530,7 @@ async function create() {
   color: var(--t3);
 }
 .rtp-del:hover:not(:disabled) {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.12);
 }
 .rtp-builtin {
@@ -540,7 +590,7 @@ async function create() {
   color: var(--t1);
 }
 .rtp-seg-btn.is-on {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
 }
 .rtp-w-label {
@@ -589,7 +639,7 @@ async function create() {
   flex-wrap: wrap;
 }
 .rtp-input {
-  height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
   padding: 0 9px;
   font-size: 13px;
   border-radius: 8px;

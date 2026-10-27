@@ -9,7 +9,13 @@
       <div v-if="draft" class="mv-actions" @pointerdown.stop>
         <!-- map switcher -->
         <div class="mv-menu-wrap">
-          <button class="mv-pill" :class="{ open: menu === 'maps' }" @click="toggleMenu('maps')">
+          <button
+            class="mv-pill"
+            :class="{ open: menu === 'maps' }"
+            aria-haspopup="true"
+            :aria-expanded="menu === 'maps'"
+            @click="toggleMenu('maps')"
+          >
             <UiIcon name="map" :size="16" />
             <span class="mv-pill-text">{{ defaultNameLabel(meta.name) }}</span>
             <UiIcon class="mv-caret" name="chevron-down" :size="14" />
@@ -22,6 +28,7 @@
                 :key="m.id"
                 class="mv-menu-item"
                 :class="{ on: m.id === meta.id }"
+                :aria-current="m.id === meta.id ? 'true' : undefined"
                 @click="openMap(m.id)"
               >
                 <UiIcon :name="styleIcon(m.style)" :size="16" />
@@ -37,8 +44,10 @@
                 <input
                   :value="meta.name"
                   :placeholder="t('map.menu.rename')"
+                  :aria-label="t('map.menu.rename')"
                   maxlength="80"
                   @change="renameMap($event.target.value)"
+                  @keydown.esc="closeMenu(true)"
                 />
               </label>
               <button class="mv-menu-item" @click="openNew">
@@ -59,7 +68,13 @@
 
         <!-- style switcher: the user's own map in every look -->
         <div class="mv-menu-wrap">
-          <button class="mv-pill" :class="{ open: menu === 'style' }" @click="toggleMenu('style')">
+          <button
+            class="mv-pill"
+            :class="{ open: menu === 'style' }"
+            aria-haspopup="true"
+            :aria-expanded="menu === 'style'"
+            @click="toggleMenu('style')"
+          >
             <UiIcon :name="style.icon" :size="16" />
             <span class="mv-pill-text">{{ t('map.styles.' + style.id) }}</span>
             <UiIcon class="mv-caret" name="chevron-down" :size="14" />
@@ -73,6 +88,7 @@
                   :key="st.id"
                   class="mv-style-card"
                   :class="{ on: st.id === meta.style }"
+                  :aria-pressed="st.id === meta.style"
                   :style="{ '--i': i }"
                   @click="setStyle(st.id)"
                 >
@@ -91,11 +107,19 @@
               </div>
               <div class="mv-menu-title">{{ t('map.menu.ground') }}</div>
               <div class="mv-seg">
-                <button :class="{ on: meta.base === 'sea' }" @click="setBase('sea')">
+                <button
+                  :class="{ on: meta.base === 'sea' }"
+                  :aria-pressed="meta.base === 'sea'"
+                  @click="setBase('sea')"
+                >
                   <UiIcon name="waves" :size="14" />
                   {{ t('map.menu.groundSea') }}
                 </button>
-                <button :class="{ on: meta.base === 'land' }" @click="setBase('land')">
+                <button
+                  :class="{ on: meta.base === 'land' }"
+                  :aria-pressed="meta.base === 'land'"
+                  @click="setBase('land')"
+                >
                   <UiIcon name="wheat" :size="14" />
                   {{ t('map.menu.groundLand') }}
                 </button>
@@ -111,13 +135,15 @@
             :class="{ open: menu === 'find' }"
             :title="t('map.find.title')"
             :aria-label="t('map.find.title')"
+            aria-haspopup="true"
+            :aria-expanded="menu === 'find'"
             @click="toggleMenu('find')"
           >
             <UiIcon name="search" :size="16" />
           </button>
           <Transition name="mv-pop">
             <div v-if="menu === 'find'" class="mv-menu mv-find-menu">
-              <MapFind :items="findItems" @pick="onFindPick" @close="menu = null" />
+              <MapFind :items="findItems" @pick="onFindPick" @close="closeMenu(true)" />
             </div>
           </Transition>
         </div>
@@ -129,6 +155,8 @@
             :class="{ open: menu === 'layers', on: layersFiltered }"
             :title="t('map.layers.title')"
             :aria-label="t('map.layers.title')"
+            aria-haspopup="true"
+            :aria-expanded="menu === 'layers'"
             @click="toggleMenu('layers')"
           >
             <UiIcon name="layers" :size="16" />
@@ -212,6 +240,8 @@
             :class="{ open: menu === 'export' }"
             :title="t('map.menu.export')"
             :aria-label="t('map.menu.export')"
+            aria-haspopup="true"
+            :aria-expanded="menu === 'export'"
             @click="toggleMenu('export')"
           >
             <UiIcon name="download" :size="16" />
@@ -242,6 +272,7 @@
           :class="{ on: keysOpen }"
           :title="t('map.keys.title') + ' (?)'"
           :aria-label="t('map.keys.title')"
+          :aria-pressed="keysOpen"
           @click="keysOpen = !keysOpen"
         >
           <UiIcon name="keyboard" :size="16" />
@@ -260,6 +291,10 @@
       <canvas
         ref="canvasEl"
         class="mv-canvas"
+        role="application"
+        tabindex="0"
+        :aria-label="t('a11y.map.canvasLabel')"
+        aria-describedby="mv-alt"
         :style="{ cursor }"
         @pointerdown="onPointerDown"
         @pointermove="onPointerMove"
@@ -272,6 +307,23 @@
       ></canvas>
 
       <template v-if="draft">
+        <!-- Text alternative: the map's features and people, selectable -->
+        <CanvasAlt id="mv-alt" :label="t('a11y.map.altLabel')" @pointerdown.stop>
+          <p>{{ altSummary }}</p>
+          <p>{{ t('a11y.map.keysHelp') }}</p>
+          <section v-for="s in alt.sections" :key="s.id">
+            <h3 class="mv-alt-h">{{ t('map.layers.' + s.id) }}</h3>
+            <ul class="mv-alt-list">
+              <li v-for="en in s.entries" :key="en.type + en.id">
+                <button type="button" class="mv-alt-btn" @click="pickItem(en)">
+                  {{ en.name }}, {{ en.kind }}<template v-if="en.when">, {{ en.when }}</template>
+                </button>
+              </li>
+            </ul>
+          </section>
+          <p v-if="alt.more">{{ t('a11y.map.more', { n: alt.more }) }}</p>
+        </CanvasAlt>
+
         <MapToolbar
           ref="toolbarRef"
           v-model:tool="tool"
@@ -327,7 +379,7 @@
         </Transition>
 
         <!-- something just happened on the timeline -->
-        <TransitionGroup name="mv-toast" tag="div" class="mv-toasts">
+        <TransitionGroup name="mv-toast" tag="div" class="mv-toasts" role="status">
           <div
             v-for="tst in toasts"
             :key="tst.id"
@@ -452,6 +504,10 @@ import MapStyleThumb from './map/MapStyleThumb.vue'
 import MapFind from './map/MapFind.vue'
 import MapContextMenu from './map/MapContextMenu.vue'
 import MapShortcuts from './map/MapShortcuts.vue'
+import CanvasAlt from './ui/CanvasAlt.vue'
+import { announce } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
+import { mapItems, cycleItem, altSections, groupOf, panByKey } from './map/mapKeyNav'
 import { mapStyleBridge } from './style/styleBridge.js'
 import { MapRenderer, HANDLE_MIN_SEG_PX, MAX_VERTEX_HANDLES } from './map/MapRenderer'
 import { MAP_STYLE_LIST, MAP_UNITS, styleOf } from './map/mapStyles'
@@ -809,8 +865,19 @@ function setBase(b) {
   bump()
   scheduleSave()
 }
+// The header popups: remember what opened one so Esc / picking can hand focus back.
+let menuOpener = null
 function toggleMenu(m) {
+  if (menu.value !== m) {
+    menuOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  }
   menu.value = menu.value === m ? null : m
+}
+function closeMenu(restoreFocus = false) {
+  menu.value = null
+  const back = menuOpener
+  menuOpener = null
+  if (restoreFocus && back) nextTick(() => back.isConnected && back.focus())
 }
 function styleIcon(id) {
   return styleOf(id).icon
@@ -2652,7 +2719,10 @@ function onKeydown(e) {
     return
   }
   if (e.altKey) return
+  const single = singleKeyAllowed(e)
+  const onCanvas = isCanvasTarget(e)
   if (e.key === '?') {
+    if (!single) return
     // the map's own sheet instead of the app-wide Help page
     e.preventDefault()
     e.stopPropagation()
@@ -2660,6 +2730,8 @@ function onKeydown(e) {
     return
   }
   if (e.key === ' ') {
+    // Space-drag pans; on a focused button/menu item Space must still press it.
+    if (!single || !onCanvas) return
     spaceDown = true
     e.preventDefault()
     return
@@ -2668,7 +2740,7 @@ function onKeydown(e) {
     if (ctxMenu.value) ctxMenu.value = null
     else if (keysOpen.value) keysOpen.value = false
     else if (stroke) cancelStroke()
-    else if (menu.value) menu.value = null
+    else if (menu.value) closeMenu(true)
     else if (ruler.value.pts.length) clearMeasure()
     else if (selectedFeatureId.value || selectedTokenId.value) clearSelection()
     else tool.value = 'select'
@@ -2677,6 +2749,8 @@ function onKeydown(e) {
   if (e.key === 'Enter') {
     if (stroke?.mode === 'click') finishStroke()
     else if (ruler.value.live) finishMeasure()
+    else if (onCanvas && (selectedFeatureId.value || selectedTokenId.value))
+      nextTick(() => inspectorRef.value?.focusName?.())
     return
   }
   if (e.key === 'Backspace' || e.key === 'Delete') {
@@ -2691,14 +2765,31 @@ function onKeydown(e) {
     e.preventDefault()
     return
   }
-  if (e.key.startsWith('Arrow') && (selectedFeatureId.value || selectedTokenId.value)) {
-    const step = (e.shiftKey ? 10 : 1) / cam.k
-    const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
-    const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
-    nudge(dx, dy)
-    e.preventDefault()
+  if (e.key.startsWith('Arrow') && onCanvas && !ctxMenu.value) {
+    if (selectedFeatureId.value || selectedTokenId.value) {
+      const step = (e.shiftKey ? 10 : 1) / cam.k
+      const dx = e.key === 'ArrowLeft' ? -step : e.key === 'ArrowRight' ? step : 0
+      const dy = e.key === 'ArrowUp' ? -step : e.key === 'ArrowDown' ? step : 0
+      nudge(dx, dy)
+      e.preventDefault()
+      return
+    }
+    // nothing selected: the arrows pan the view
+    const next = panByKey(camTarget || cam, e.key, e.shiftKey)
+    if (next) {
+      flight = null
+      camTarget = next
+      e.preventDefault()
+    }
     return
   }
+  // PageUp / PageDown walk the features and people (the keyboard way to select)
+  if ((e.key === 'PageDown' || e.key === 'PageUp') && onCanvas && !ctxMenu.value) {
+    e.preventDefault()
+    cycleSelection(e.key === 'PageDown' ? 1 : -1)
+    return
+  }
+  if (!single) return
   if (key === '+' || key === '=') return zoomBy(1.4)
   if (key === '-' || key === '_') return zoomBy(1 / 1.4)
   if (key === '0') return fitView(true)
@@ -2712,6 +2803,96 @@ function onKeydown(e) {
 function onKeyup(e) {
   if (e.key === ' ') spaceDown = false
 }
+
+/** True when the keystroke is aimed at the map itself (canvas focused, or
+ *  nothing focused) rather than a button, menu or slider that owns the key. */
+function isCanvasTarget(e) {
+  const el = e.target
+  return !el || el === canvasEl.value || el === document.body || el === document.documentElement
+}
+
+// ── keyboard selection + text alternative ───────────────────────────────────
+function itemName(it) {
+  if (it.type === 'token') return tokenBase.value.find((x) => x.id === it.id)?.name || ''
+  const f = draft.value?.features.find((x) => x.id === it.id)
+  return f ? f.name || kindLabelOf(f) : ''
+}
+/** Select an item the keyboard way: frame it, open the inspector, say so. */
+function pickItem(it) {
+  const d = draft.value
+  if (!d) return
+  if (it.type === 'token') {
+    const tk = d.tokens.find((x) => x.id === it.id)
+    if (!tk) return
+    showPeople.value = true
+    flyToPerson(tk.person_id)
+  } else {
+    const f = d.features.find((x) => x.id === it.id)
+    if (!f) return
+    flyToFeature(f)
+  }
+  announce(t('a11y.map.selected', { name: itemName(it) }))
+}
+function cycleSelection(dir) {
+  const d = draft.value
+  if (!d) return
+  const cur = selectedTokenId.value
+    ? { type: 'token', id: selectedTokenId.value }
+    : selectedFeatureId.value
+      ? { type: 'feature', id: selectedFeatureId.value }
+      : null
+  const next = cycleItem(mapItems(d.features, tokenBase.value), cur, dir)
+  if (next) pickItem(next)
+}
+// The alternative is rebuilt a beat after the map settles (every drag step
+// bumps `version`; sorting hundreds of features per frame would be wasteful).
+const alt = shallowRef({ sections: [], more: 0, features: 0, tokens: 0 })
+let altTimer = 0
+function buildAlt() {
+  const d = draft.value
+  if (!d) {
+    alt.value = { sections: [], more: 0, features: 0, tokens: 0 }
+    return
+  }
+  const feats = new Map(d.features.map((f) => [f.id, f]))
+  const toks = new Map(tokenBase.value.map((tk) => [tk.id, tk]))
+  const entries = mapItems(d.features, tokenBase.value).map((it) => {
+    if (it.type === 'token') {
+      const tk = toks.get(it.id)
+      const ys = tk.keys.map((k) => Math.round(k.t))
+      const when = ys.length ? `${Math.min(...ys)}–${Math.max(...ys)}` : ''
+      return { ...it, group: 'people', name: tk.name, kind: t('map.find.person'), when }
+    }
+    const f = feats.get(it.id)
+    return {
+      ...it,
+      group: groupOf(f.kind),
+      name: f.name || kindLabelOf(f),
+      kind: kindLabelOf(f),
+      when: whenOf(f)
+    }
+  })
+  alt.value = {
+    ...altSections(entries, 300),
+    features: d.features.length,
+    tokens: toks.size
+  }
+}
+function scheduleAlt() {
+  clearTimeout(altTimer)
+  altTimer = setTimeout(buildAlt, 300)
+}
+watch(() => [version.value, locale.value, draft.value, tokenBase.value], scheduleAlt, {
+  immediate: true
+})
+const altSummary = computed(() =>
+  t('a11y.map.summary', {
+    name: meta.value ? defaultNameLabel(meta.value.name) : '',
+    features: alt.value.features,
+    people: alt.value.tokens,
+    year: yearInt.value
+  })
+)
 
 function nudge(dx, dy) {
   if (selectedFeatureId.value) {
@@ -2854,6 +3035,7 @@ onBeforeUnmount(() => {
   resizeObs?.disconnect()
   window.removeEventListener('keydown', onKeydown, true)
   window.removeEventListener('keyup', onKeyup)
+  clearTimeout(altTimer)
   motionQuery?.removeEventListener?.('change', onMotionPref)
   renderer?.dispose()
   renderer = null
@@ -2907,6 +3089,33 @@ defineExpose({ undo, redo, flushSave })
   inset: 0;
   display: block;
   touch-action: none;
+}
+.mv-canvas:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.mv-alt-h {
+  margin: 12px 0 4px;
+  font-size: var(--fs-md, 13px);
+}
+.mv-alt-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mv-alt-btn {
+  min-height: 24px;
+  padding: 2px 6px;
+  border: none;
+  background: transparent;
+  color: var(--t1);
+  font: inherit;
+  font-size: var(--fs-sm, 12px);
+  text-align: left;
+  cursor: pointer;
+}
+.mv-alt-btn:hover {
+  background: var(--hover);
 }
 
 /* ── header actions ── */
@@ -2974,7 +3183,7 @@ defineExpose({ undo, redo, flushSave })
   color: var(--t1);
 }
 .mv-toggle.on {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   border-color: var(--accent);
 }
@@ -3028,7 +3237,7 @@ defineExpose({ undo, redo, flushSave })
   color: var(--t3);
 }
 .mv-layers-reset {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mv-menu-rich {
   align-items: flex-start;
@@ -3091,7 +3300,7 @@ defineExpose({ undo, redo, flushSave })
 }
 .mv-menu-item.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mv-menu-name {
   flex: 1;
@@ -3135,6 +3344,10 @@ defineExpose({ undo, redo, flushSave })
 }
 .mv-menu-rename input:focus {
   border-color: var(--accent);
+}
+.mv-menu-rename input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .mv-danger:hover {
   background: rgba(var(--danger-rgb), 0.16);
@@ -3209,7 +3422,7 @@ defineExpose({ undo, redo, flushSave })
 .mv-seg button.on {
   background: var(--adim);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── on-canvas chrome ── */

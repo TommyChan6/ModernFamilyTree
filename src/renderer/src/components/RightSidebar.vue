@@ -13,46 +13,60 @@
 
     <!-- Person List (virtualized: only rows near the viewport are in the DOM) -->
     <div ref="listEl" class="person-list" @scroll.passive="onScroll">
-      <div class="person-list-body" :style="{ height: totalH + 'px' }">
+      <div
+        class="person-list-body"
+        role="list"
+        :aria-label="t('rail.directory')"
+        :style="{ height: totalH + 'px' }"
+      >
         <div
           v-for="row in visiblePersons"
           :key="row.p.id"
-          class="person-card"
-          :class="{ selected: store.selectedPersonId === row.p.id }"
+          class="person-row"
+          role="listitem"
+          :aria-setsize="filteredPersons.length"
+          :aria-posinset="row.i + 1"
           :style="{ transform: `translateY(${row.y}px)`, height: row.h + 'px' }"
-          draggable="true"
-          @click="store.selectPerson(row.p.id)"
-          @dragstart="onDragStart(row.p, $event)"
-          @dragend="store.draggingPersonId = null"
         >
-          <div class="avatar" :style="{ background: avatarGradient(row.p.gender, row.p.id) }">
-            <img
-              v-if="row.p.primary_image && imageUrl(row.p.primary_image)"
-              class="avatar-img"
-              :src="imageUrl(row.p.primary_image)"
-              alt=""
-            />
-            <svg v-else class="avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
-              <path :d="PERSON_ICON_PATH" transform="translate(-5.28 -2.16) scale(1.44)" />
-            </svg>
-          </div>
-          <div class="person-info">
-            <div class="person-name" :class="{ unnamed: !row.p.name }">
-              {{ row.p.name || t('directory.common.unnamed') }}
-            </div>
-            <div class="person-meta">
-              <span v-if="row.p.birth?.year">{{
-                t('directory.common.born', { year: row.p.birth.year })
-              }}</span>
-              <span v-if="row.p.birth?.year && row.p.occupation"> · </span>
-              <span v-if="row.p.occupation" class="person-occ">{{ row.p.occupation }}</span>
-            </div>
-            <div v-if="row.p.location" class="person-location">
-              <UiIcon name="map-pin" :size="12" />
-              <span class="person-location-text">{{ row.p.location }}</span>
-            </div>
-          </div>
-          <div class="gender-dot" :style="{ background: genderColor(row.p.gender) }"></div>
+          <button
+            type="button"
+            class="person-card"
+            :class="{ selected: store.selectedPersonId === row.p.id }"
+            :aria-current="store.selectedPersonId === row.p.id ? 'true' : undefined"
+            draggable="true"
+            @click="store.selectPerson(row.p.id)"
+            @dragstart="onDragStart(row.p, $event)"
+            @dragend="store.draggingPersonId = null"
+          >
+            <span class="avatar" :style="{ background: avatarGradient(row.p.gender, row.p.id) }">
+              <img
+                v-if="row.p.primary_image && imageUrl(row.p.primary_image)"
+                class="avatar-img"
+                :src="imageUrl(row.p.primary_image)"
+                alt=""
+              />
+              <svg v-else class="avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
+                <path :d="PERSON_ICON_PATH" transform="translate(-5.28 -2.16) scale(1.44)" />
+              </svg>
+            </span>
+            <span class="person-info">
+              <span class="person-name" :class="{ unnamed: !row.p.name }">
+                {{ row.p.name || t('directory.common.unnamed') }}
+              </span>
+              <span class="person-meta">
+                <span v-if="row.p.birth?.year">{{
+                  t('directory.common.born', { year: row.p.birth.year })
+                }}</span>
+                <span v-if="row.p.birth?.year && row.p.occupation"> · </span>
+                <span v-if="row.p.occupation" class="person-occ">{{ row.p.occupation }}</span>
+              </span>
+              <span v-if="row.p.location" class="person-location">
+                <UiIcon name="map-pin" :size="12" />
+                <span class="person-location-text">{{ row.p.location }}</span>
+              </span>
+            </span>
+            <span class="gender-dot" :style="{ background: genderColor(row.p.gender) }"></span>
+          </button>
         </div>
       </div>
 
@@ -64,7 +78,22 @@
 
     <!-- Add Person Footer -->
     <div class="sidebar-footer">
-      <button class="btn btn-primary sidebar-add" @click="store.openForm()">
+      <!-- Keyboard / click alternative to dragging a person onto a group ring -->
+      <div v-if="groupChoices.length" class="sidebar-group">
+        <label class="sidebar-group-label" :for="groupSelectId">{{
+          t('a11y.directory.addToGroup', { name: selectedName })
+        }}</label>
+        <select
+          :id="groupSelectId"
+          class="sidebar-group-select"
+          :value="''"
+          @change="addSelectedToGroup($event)"
+        >
+          <option value="">{{ t('a11y.directory.chooseGroup') }}</option>
+          <option v-for="g in groupChoices" :key="g.id" :value="g.id">{{ g.name }}</option>
+        </select>
+      </div>
+      <button type="button" class="btn btn-primary sidebar-add" @click="store.openForm()">
         <UiIcon name="plus" :size="16" />
         {{ t('dock.addNoun', { noun: nounLabel(store.noun).toLowerCase() }) }}
       </button>
@@ -73,7 +102,7 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, useId } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { nounLabel } from '../lib/dataLabels'
@@ -86,6 +115,21 @@ import SearchField from './ui/SearchField.vue'
 const store = useMainStore()
 const { t } = useI18n()
 const searchQuery = ref('')
+const groupSelectId = useId()
+
+// Drag-to-group has a non-drag alternative: with the Groups view up and someone
+// selected, a select lists the groups they are not yet in.
+const groupChoices = computed(() => {
+  if (store.activeView !== 'groups' || !store.selectedPersonId) return []
+  const pid = store.selectedPersonId
+  return (store.activeGroups || []).filter((g) => !(g.member_ids || []).includes(pid))
+})
+const selectedName = computed(() => store.selectedPerson?.name || t('directory.common.unnamed'))
+function addSelectedToGroup(e) {
+  const tagId = e.target.value
+  e.target.value = ''
+  if (tagId && store.selectedPersonId) store.addPersonToGroup(store.selectedPersonId, tagId)
+}
 
 // Default human silhouette (Material "person" icon, 24×24 viewBox) — matches the graph nodes
 const PERSON_ICON_PATH =
@@ -164,7 +208,7 @@ const visiblePersons = computed(() => {
   }
   const out = []
   for (let i = lo; i < n && offs[i] < bottom; i++) {
-    out.push({ p: list[i], y: offs[i], h: (list[i].location ? ROW_LOC : ROW_PLAIN) - 3 })
+    out.push({ p: list[i], i, y: offs[i], h: (list[i].location ? ROW_LOC : ROW_PLAIN) - 3 })
   }
   return out
 })
@@ -240,16 +284,26 @@ function avatarGradient(gender, id) {
   position: relative;
 }
 
-.person-card {
+.person-row {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
+}
+
+.person-card {
+  width: 100%;
+  height: 100%;
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 9px 10px;
+  border: none;
   border-radius: 10px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
   cursor: pointer;
   transition: background 0.13s;
 }
@@ -263,7 +317,14 @@ function avatarGradient(gender, id) {
   outline: 1px solid rgba(var(--accent-rgb), 0.3);
 }
 
+.person-card:focus-visible,
+.person-card.selected:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -1px;
+}
+
 .avatar {
+  display: block;
   width: 36px;
   height: 36px;
   border-radius: 50%;
@@ -288,11 +349,13 @@ function avatarGradient(gender, id) {
 }
 
 .person-info {
+  display: block;
   flex: 1;
   min-width: 0;
 }
 
 .person-name {
+  display: block;
   font-size: 13px;
   font-weight: 600;
   color: var(--t1);
@@ -308,6 +371,7 @@ function avatarGradient(gender, id) {
 }
 
 .person-meta {
+  display: block;
   font-size: 12px;
   color: var(--t2);
   margin-top: 1px;
@@ -337,6 +401,7 @@ function avatarGradient(gender, id) {
 }
 
 .gender-dot {
+  display: block;
   width: 7px;
   height: 7px;
   border-radius: 50%;
@@ -370,6 +435,27 @@ function avatarGradient(gender, id) {
 .sidebar-add {
   width: 100%;
   gap: 6px;
+}
+.sidebar-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+.sidebar-group-label {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--t2);
+}
+.sidebar-group-select {
+  min-height: var(--ctl-sm);
+  padding: 0 8px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-sm, 6px);
+  background: var(--surface);
+  color: var(--t1);
+  font: inherit;
+  font-size: var(--fs-sm);
 }
 
 /* ── 水墨 ink theme: the roster is a paper list; names are brushed, the
@@ -408,6 +494,10 @@ function avatarGradient(gender, id) {
     linear-gradient(90deg, rgba(179, 53, 42, 0.1), rgba(179, 53, 42, 0.02) 70%, transparent),
     transparent;
   box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-theme='ink'] .person-card.selected:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -1px;
 }
 :root[data-theme='ink'] .avatar {
   box-shadow:

@@ -11,6 +11,7 @@
         <button
           v-for="(s, i) in STYLES"
           :key="s.id"
+          type="button"
           class="gst-tile"
           :class="['gst-' + s.id, { on: st.zoneStyle === s.id }]"
           :style="{ '--i': i, '--ga': colA, '--gb': colB }"

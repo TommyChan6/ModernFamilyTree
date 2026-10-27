@@ -1,7 +1,13 @@
 <template>
   <Transition name="cp">
     <div v-if="open" class="cp-backdrop ink-veil" @click.self="close">
-      <div class="cp-panel ink-mount ink-unroll ink-rollers">
+      <div
+        ref="panelRef"
+        class="cp-panel ink-mount ink-unroll ink-rollers"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('a11y.palette.title')"
+      >
         <div class="cp-search-row">
           <SearchField
             ref="inputRef"
@@ -16,12 +22,21 @@
           />
           <kbd class="cp-kbd">Esc</kbd>
         </div>
-        <div ref="listEl" class="cp-results">
-          <button
+        <div
+          :id="LIST_ID"
+          ref="listEl"
+          class="cp-results"
+          role="listbox"
+          :aria-label="t('a11y.palette.results')"
+        >
+          <div
             v-for="(p, i) in results"
+            :id="optId(p)"
             :key="p.id"
             class="cp-item"
             :class="{ active: i === cursor }"
+            role="option"
+            :aria-selected="i === cursor"
             @mouseenter="cursor = i"
             @click="pick(p)"
           >
@@ -34,8 +49,11 @@
               <template v-if="p.birth?.year && p.occupation"> · </template>
               {{ p.occupation }}
             </span>
-          </button>
+          </div>
           <div v-if="!results.length" class="cp-empty">{{ t('commands.noMatches') }}</div>
+        </div>
+        <div class="sr-only" role="status" aria-live="polite">
+          {{ t('a11y.palette.count', { n: results.length }) }}
         </div>
       </div>
     </div>
@@ -44,6 +62,7 @@
 
 <script setup>
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
 import SearchField from './ui/SearchField.vue'
 import { useI18n } from '../i18n'
@@ -58,6 +77,28 @@ const query = ref('')
 const cursor = ref(0)
 const inputRef = ref(null)
 const listEl = ref(null)
+const panelRef = ref(null)
+const LIST_ID = 'cp-listbox'
+
+// Esc is handled on the search input itself, so no onClose here.
+useModalA11y(panelRef)
+
+const optId = (p) => `cp-opt-${p.id}`
+
+// The shared SearchField pins role="searchbox"; this palette is a combobox over
+// a listbox, so the input is re-roled and wired to the active option here.
+function syncCombobox() {
+  const input = inputRef.value?.el
+  if (!input) return
+  input.setAttribute('role', 'combobox')
+  input.setAttribute('aria-autocomplete', 'list')
+  input.setAttribute('aria-haspopup', 'listbox')
+  input.setAttribute('aria-expanded', results.value.length ? 'true' : 'false')
+  input.setAttribute('aria-controls', LIST_ID)
+  const active = results.value[cursor.value]
+  if (active) input.setAttribute('aria-activedescendant', optId(active))
+  else input.removeAttribute('aria-activedescendant')
+}
 
 const results = computed(() => {
   const q = query.value.toLowerCase().trim()
@@ -75,6 +116,7 @@ const results = computed(() => {
 watch(results, () => {
   cursor.value = 0
 })
+watch([open, results, cursor], () => nextTick(syncCombobox), { flush: 'post' })
 
 function move(delta) {
   if (!results.value.length) return

@@ -2,6 +2,8 @@
   <div
     v-if="visible"
     class="time-slider"
+    role="group"
+    :aria-label="t('a11y.time.group')"
     :class="{
       'ts-clean': store.cleanView,
       'ts-timeline': store.activeView === 'timeline',
@@ -76,6 +78,14 @@
           class="ts-thumb ts-thumb-start"
           :class="{ 'ts-thumb-grabbed': dragNub === 'start' }"
           :style="{ top: startPct + '%' }"
+          role="slider"
+          tabindex="0"
+          aria-orientation="vertical"
+          :aria-label="t('a11y.time.startYear')"
+          :aria-valuemin="Math.floor(range.minYear)"
+          :aria-valuemax="Math.floor(range.maxYear)"
+          :aria-valuenow="Math.floor(startYear ?? range.minYear)"
+          @keydown="onThumbKey($event, 'start')"
         >
           <div class="ts-thumb-core"></div>
         </div>
@@ -83,6 +93,14 @@
           class="ts-thumb ts-thumb-end"
           :class="{ 'ts-thumb-grabbed': dragNub === 'end' }"
           :style="{ top: pct + '%' }"
+          role="slider"
+          tabindex="0"
+          aria-orientation="vertical"
+          :aria-label="t('a11y.time.year')"
+          :aria-valuemin="Math.floor(range.minYear)"
+          :aria-valuemax="Math.floor(range.maxYear)"
+          :aria-valuenow="readoutYear"
+          @keydown="onThumbKey($event, 'end')"
         >
           <div class="ts-thumb-core"></div>
         </div>
@@ -93,6 +111,7 @@
     <!-- Transport -->
     <div class="ts-controls">
       <button
+        type="button"
         class="ts-btn ts-btn-play"
         :title="playLabel"
         :aria-label="playLabel"
@@ -105,6 +124,7 @@
         />
       </button>
       <button
+        type="button"
         class="ts-btn"
         :disabled="!active"
         :title="t('timeSlider.stop')"
@@ -114,6 +134,7 @@
         <UiIcon name="square" :size="13" />
       </button>
       <button
+        type="button"
         class="ts-btn ts-btn-census"
         :class="{ 'ts-btn-active': censusOpen }"
         :title="t('census.toggle')"
@@ -127,6 +148,7 @@
         <div class="ts-ctrl-sep"></div>
         <div class="ts-btn-row">
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :title="t('timeSlider.prevEvent')"
             :aria-label="t('timeSlider.prevEvent')"
@@ -135,6 +157,7 @@
             <UiIcon name="skip-back" :size="12" />
           </button>
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :title="t('timeSlider.nextEvent')"
             :aria-label="t('timeSlider.nextEvent')"
@@ -145,42 +168,52 @@
         </div>
         <div class="ts-btn-row">
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :title="t('timeSlider.backYear')"
+            :aria-label="t('timeSlider.backYear')"
             @click="tt.stepYears(-1)"
           >
             −1
           </button>
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :title="t('timeSlider.fwdYear')"
+            :aria-label="t('timeSlider.fwdYear')"
             @click="tt.stepYears(1)"
           >
             +1
           </button>
         </div>
         <button
+          type="button"
           class="ts-btn ts-btn-speed"
           :title="t('timeSlider.speed', { speed: speedLabel })"
+          :aria-label="t('timeSlider.speed', { speed: speedLabel })"
           @click="tt.cycleSpeed()"
         >
           {{ speedLabel }}
         </button>
         <div class="ts-btn-row">
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :class="{ 'ts-btn-active': reversed }"
             :title="t('timeSlider.reverse')"
             :aria-label="t('timeSlider.reverse')"
+            :aria-pressed="reversed"
             @click="tt.toggleReversed()"
           >
             <UiIcon name="arrow-down-up" :size="12" />
           </button>
           <button
+            type="button"
             class="ts-btn ts-btn-sm"
             :class="{ 'ts-btn-active': looping }"
             :title="t('timeSlider.loop')"
             :aria-label="t('timeSlider.loop')"
+            :aria-pressed="looping"
             @click="tt.toggleLooping()"
           >
             <UiIcon name="infinity" :size="12" />
@@ -362,6 +395,27 @@ function onTrackDown(e) {
 function onTrackMove(e) {
   applyDrag(e.clientY)
 }
+
+// Keyboard twin of the drag: the nubs are sliders. Up/Left = earlier,
+// Down/Right = later (the way the nub moves on screen); PageUp/PageDown = 10
+// years; Home/End = the ends of the span.
+function onThumbKey(e, nub) {
+  if (e.altKey || e.ctrlKey || e.metaKey) return
+  const r = range.value
+  const cur = nub === 'start' ? (startYear.value ?? r.minYear) : (year.value ?? r.maxYear)
+  let next = null
+  if (e.key === 'ArrowUp' || e.key === 'ArrowLeft') next = cur - 1
+  else if (e.key === 'ArrowDown' || e.key === 'ArrowRight') next = cur + 1
+  else if (e.key === 'PageUp') next = cur - 10
+  else if (e.key === 'PageDown') next = cur + 10
+  else if (e.key === 'Home') next = r.minYear
+  else if (e.key === 'End') next = r.maxYear
+  if (next == null) return
+  e.preventDefault()
+  tt.pause()
+  if (nub === 'start') tt.setStartYear(next)
+  else tt.setYear(next)
+}
 function onTrackUp() {
   dragNub.value = null
   window.removeEventListener('pointermove', onTrackMove)
@@ -414,7 +468,9 @@ onBeforeUnmount(() => {
   /* Sits below the view header (≈72px tall with the toggle pills) so the
      title stays readable. */
   top: 82px;
-  bottom: 14px;
+  /* clear of the bottom control bar (≈44px tall at 14px) — they used to overlap, which
+     half-covered its first buttons (WCAG 2.5.8 target size) */
+  bottom: 70px;
   width: 58px;
   z-index: 6;
   display: flex;
@@ -457,7 +513,7 @@ onBeforeUnmount(() => {
   user-select: none;
 }
 .ts-readout-cap {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 1.4px;
   color: var(--t3);
@@ -470,10 +526,10 @@ onBeforeUnmount(() => {
   transition: color 0.2s ease;
 }
 .ts-on .ts-readout-year {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ts-readout-span {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   color: var(--t3);
@@ -555,15 +611,22 @@ onBeforeUnmount(() => {
 .ts-thumb {
   position: absolute;
   left: 50%;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   transform: translate(-50%, -50%);
   pointer-events: none;
   z-index: 2;
 }
+.ts-thumb:focus-visible {
+  outline: none;
+}
+.ts-thumb:focus-visible .ts-thumb-core {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 3px;
+}
 .ts-thumb-core {
   position: absolute;
-  inset: 3px;
+  inset: 6px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--t1);
@@ -648,10 +711,10 @@ onBeforeUnmount(() => {
   height: 30px;
   background: var(--adim);
   border-color: rgba(var(--accent-rgb), 0.4);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ts-btn-play:hover {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent, #fff);
 }
 .ts-flip {
@@ -662,14 +725,14 @@ onBeforeUnmount(() => {
   gap: 4px;
 }
 .ts-btn-sm {
-  width: 21px;
-  height: 21px;
+  width: 24px;
+  height: 24px;
   font-size: 12px;
   border-radius: 6px;
 }
 .ts-btn-speed {
   width: 46px;
-  height: 21px;
+  height: 24px;
   font-size: 11px;
   border-radius: 6px;
   letter-spacing: 0.4px;
@@ -677,7 +740,7 @@ onBeforeUnmount(() => {
 .ts-btn-active {
   background: var(--adim);
   border-color: rgba(var(--accent-rgb), 0.5);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ts-ctrl-sep {
   width: 26px;
@@ -856,7 +919,7 @@ onBeforeUnmount(() => {
 :root[data-theme='ink'] .ts-btn-play:hover {
   background:
     var(--ink-paper-light, none) center / 200px 200px,
-    var(--accent);
+    var(--accent-strong);
   background-blend-mode: multiply, normal;
   color: var(--on-accent);
 }
@@ -890,7 +953,7 @@ onBeforeUnmount(() => {
   color: var(--ec);
 }
 .ts-era-name {
-  font-size: 10px;
+  font-size: var(--fs-xs);
   font-weight: 750;
   color: var(--t1);
   white-space: nowrap;

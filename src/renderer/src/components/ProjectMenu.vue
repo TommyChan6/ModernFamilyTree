@@ -3,7 +3,7 @@
     <button
       class="btn btn-ghost pmenu-btn"
       :class="{ 'is-active': open }"
-      aria-haspopup="menu"
+      aria-haspopup="dialog"
       :aria-expanded="open"
       @click.stop="open = !open"
     >
@@ -17,14 +17,16 @@
     </button>
 
     <Transition name="pmenu">
-      <div v-if="open" class="pmenu ink-unroll" role="menu" @click.stop>
+      <div
+        v-if="open"
+        ref="menuRef"
+        class="pmenu ink-unroll"
+        role="dialog"
+        :aria-label="t('projectMenu.button')"
+        @click.stop
+      >
         <!-- Save model -->
-        <button
-          class="pmenu-item"
-          role="menuitem"
-          :title="t('projectMenu.saveHint')"
-          @click="emitAnd('save')"
-        >
+        <button class="pmenu-item" :title="t('projectMenu.saveHint')" @click="emitAnd('save')">
           <UiIcon class="pmenu-icon" name="save" :size="16" />
           {{ t('projectMenu.save') }}
           <span v-if="store.hasUnsavedChanges" class="pmenu-badge">{{
@@ -34,7 +36,6 @@
         </button>
         <button
           class="pmenu-item"
-          role="menuitem"
           :disabled="!store.hasUnsavedChanges"
           :title="t('projectMenu.revertHint')"
           @click="emitAnd('revert')"
@@ -45,30 +46,15 @@
 
         <div class="pmenu-sep"></div>
 
-        <button
-          class="pmenu-item"
-          role="menuitem"
-          :title="t('projectMenu.exportHint')"
-          @click="emitAnd('export')"
-        >
+        <button class="pmenu-item" :title="t('projectMenu.exportHint')" @click="emitAnd('export')">
           <UiIcon class="pmenu-icon" name="file-down" :size="16" />
           {{ t('projectMenu.exportJson') }}
         </button>
-        <button
-          class="pmenu-item"
-          role="menuitem"
-          :title="t('projectMenu.importHint')"
-          @click="emitAnd('import')"
-        >
+        <button class="pmenu-item" :title="t('projectMenu.importHint')" @click="emitAnd('import')">
           <UiIcon class="pmenu-icon" name="file-up" :size="16" />
           {{ t('projectMenu.importJson') }}
         </button>
-        <button
-          class="pmenu-item"
-          role="menuitem"
-          :title="t('fingerprint.open')"
-          @click="openFingerprint"
-        >
+        <button class="pmenu-item" :title="t('fingerprint.open')" @click="openFingerprint">
           <UiIcon class="pmenu-icon" name="fingerprint" :size="16" />
           {{ t('fingerprint.menu') }}
         </button>
@@ -83,6 +69,7 @@
               type="number"
               class="pmenu-date-input"
               :value="store.currentDate?.year || ''"
+              :aria-label="t('projectMenu.present')"
               :placeholder="t('projectMenu.presentPh')"
               min="1"
               max="2200"
@@ -131,6 +118,7 @@ import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { generationCount } from './graph/graphInsights.js'
+import { useModalA11y } from '../lib/a11y'
 import UiIcon from './ui/UiIcon.js'
 
 // The Project ▾ dropdown in the top bar: Save/Revert, project file
@@ -140,6 +128,10 @@ const { t } = useI18n()
 const emit = defineEmits(['save', 'revert', 'export', 'import'])
 
 const open = ref(false)
+const menuRef = ref(null)
+// A non-modal popover: focus moves in, Tab is kept inside, focus returns to the
+// Project button on close (Escape is handled by onKey below).
+useModalA11y(menuRef)
 
 function emitAnd(evt) {
   open.value = false
@@ -280,7 +272,7 @@ onUnmounted(() => {
   color: var(--t3);
 }
 .pmenu-item:hover:not(:disabled) .pmenu-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pmenu-badge {
@@ -358,7 +350,7 @@ onUnmounted(() => {
 .pmenu-date-input {
   flex: 1;
   min-width: 0;
-  height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
   padding: 0 10px;
   font-size: 13px;
   font-weight: 500;
@@ -381,7 +373,7 @@ onUnmounted(() => {
 
 .pmenu-date-clear:hover {
   background: rgba(var(--danger-rgb), 0.12);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .pmenu-hint {
@@ -442,7 +434,7 @@ onUnmounted(() => {
 }
 :root[data-theme='ink'] .pmenu-badge {
   border-radius: 2px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: transparent;
   box-shadow: inset 0 0 0 1px rgba(179, 53, 42, 0.5);
 }

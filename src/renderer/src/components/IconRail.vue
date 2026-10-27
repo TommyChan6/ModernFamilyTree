@@ -15,6 +15,7 @@
         :class="{ active: store.activeView === v.id }"
         :aria-label="t('rail.' + v.id)"
         :aria-current="store.activeView === v.id ? 'page' : undefined"
+        :aria-keyshortcuts="i < 9 ? 'Alt+' + (i + 1) : undefined"
         :data-tip="t('rail.' + v.id)"
         :data-key="i < 9 ? '  ·  Alt+' + (i + 1) : ''"
         @click="store.activeView = v.id"
@@ -28,6 +29,7 @@
     <button
       class="rail-btn rail-add"
       :aria-label="t('rail.addPerson')"
+      aria-keyshortcuts="Alt+N"
       :data-tip="t('rail.addPerson')"
       data-key="  ·  Alt+N"
       @click="store.openForm()"
@@ -42,6 +44,7 @@
       class="rail-btn rail-style"
       :class="{ active: store.settingsOpen }"
       :aria-label="t('rail.style')"
+      :aria-pressed="store.settingsOpen"
       :data-tip="t('rail.style')"
       @click="store.toggleSettings()"
     >
@@ -145,7 +148,7 @@ const STEP = 44 // button height (40) + gap (4)
 }
 
 .rail-btn.active {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rail-style.active {
@@ -175,7 +178,7 @@ const STEP = 44 // button height (40) + gap (4)
   transform: rotate(90deg) scale(1.1);
 }
 .rail-add:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .rail-style:hover .rail-icon {
@@ -321,11 +324,11 @@ const STEP = 44 // button height (40) + gap (4)
   }
 }
 :root[data-theme='ink'] .rail-style.active {
-  color: var(--accent);
+  color: var(--accent-text);
   background: radial-gradient(closest-side, rgba(179, 53, 42, 0.2), transparent);
 }
 :root[data-theme='ink'] .rail-add:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 /* a single dab of ink between the views and the actions */
 :root[data-theme='ink'] .rail-sep {

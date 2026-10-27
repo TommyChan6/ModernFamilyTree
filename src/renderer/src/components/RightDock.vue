@@ -2,6 +2,7 @@
   <!-- Collapsed: a slim strip with just the expand handle -->
   <aside v-if="collapsed" class="right-dock collapsed">
     <button
+      type="button"
       class="dock-collapse"
       :title="t('dock.expand')"
       :aria-label="t('dock.expand')"
@@ -13,21 +14,34 @@
 
   <aside v-else class="right-dock">
     <div class="dock-tabs">
+      <div v-tablist class="dock-tablist" role="tablist" :aria-label="t('dock.inspector')">
+        <button
+          id="dock-tab-inspector"
+          type="button"
+          role="tab"
+          class="dock-tab"
+          :class="{ active: store.inspectorTab === 'inspector' }"
+          :aria-selected="store.inspectorTab === 'inspector'"
+          aria-controls="dock-panel"
+          @click="store.inspectorTab = 'inspector'"
+        >
+          {{ t('dock.inspector') }}
+        </button>
+        <button
+          id="dock-tab-directory"
+          type="button"
+          role="tab"
+          class="dock-tab"
+          :class="{ active: store.inspectorTab === 'directory' }"
+          :aria-selected="store.inspectorTab === 'directory'"
+          aria-controls="dock-panel"
+          @click="store.inspectorTab = 'directory'"
+        >
+          {{ t('rail.directory') }}
+        </button>
+      </div>
       <button
-        class="dock-tab"
-        :class="{ active: store.inspectorTab === 'inspector' }"
-        @click="store.inspectorTab = 'inspector'"
-      >
-        {{ t('dock.inspector') }}
-      </button>
-      <button
-        class="dock-tab"
-        :class="{ active: store.inspectorTab === 'directory' }"
-        @click="store.inspectorTab = 'directory'"
-      >
-        {{ t('rail.directory') }}
-      </button>
-      <button
+        type="button"
         class="dock-collapse"
         :title="t('dock.collapse')"
         :aria-label="t('dock.collapse')"
@@ -38,7 +52,13 @@
     </div>
 
     <!-- Inspector: the selected entity's details + quick edit -->
-    <div v-if="store.inspectorTab === 'inspector'" class="dock-body inspector">
+    <div
+      v-if="store.inspectorTab === 'inspector'"
+      id="dock-panel"
+      class="dock-body inspector"
+      role="tabpanel"
+      aria-labelledby="dock-tab-inspector"
+    >
       <template v-if="person">
         <div class="insp-hero">
           <div
@@ -84,10 +104,10 @@
         </div>
 
         <div class="insp-actions">
-          <button class="btn btn-ghost btn-sm" @click="store.selectPerson(person.id)">
+          <button type="button" class="btn btn-ghost btn-sm" @click="store.selectPerson(person.id)">
             {{ t('dock.openProfile') }}
           </button>
-          <button class="btn btn-primary btn-sm" @click="store.openForm(person)">
+          <button type="button" class="btn btn-primary btn-sm" @click="store.openForm(person)">
             <UiIcon name="pencil" :size="14" />
             {{ t('dock.edit') }}
           </button>
@@ -105,7 +125,13 @@
     </div>
 
     <!-- Directory: the searchable, draggable roster -->
-    <RightSidebar v-else class="dock-body" />
+    <RightSidebar
+      v-else
+      id="dock-panel"
+      class="dock-body"
+      role="tabpanel"
+      aria-labelledby="dock-tab-directory"
+    />
   </aside>
 </template>
 
@@ -178,6 +204,14 @@ function avatarGradient(gender, id) {
   border-bottom: 1px solid var(--border);
 }
 
+.dock-tablist {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
 .dock-tab {
   flex: 1;
   padding: 7px 10px 9px;
@@ -199,7 +233,7 @@ function avatarGradient(gender, id) {
 }
 
 .dock-tab.active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-bottom-color: var(--accent);
 }
 
@@ -209,6 +243,8 @@ function avatarGradient(gender, id) {
   justify-content: center;
   width: var(--ctl-sm);
   height: var(--ctl-sm);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -420,7 +456,7 @@ function avatarGradient(gender, id) {
   height: 84px;
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 :root[data-theme='ink'] .insp-empty-icon .ui-icon {
   width: 24px;

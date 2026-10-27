@@ -5,8 +5,8 @@
       class="shp"
       :class="{ above: placement.above }"
       :style="{ left: placement.x + 'px', top: placement.y + 'px', width: placement.w + 'px' }"
-      role="listbox"
-      :aria-multiselectable="multi"
+      role="dialog"
+      :aria-label="multi ? t('sheet.picker.findGroup') : t('sheet.picker.findOption')"
       @pointerdown.stop
     >
       <div class="shp-search">
@@ -16,13 +16,25 @@
           size="sm"
           :clearable="false"
           :placeholder="multi ? t('sheet.picker.findGroup') : t('sheet.picker.findOption')"
+          :aria-controls="`${uid}-list`"
+          :aria-activedescendant="hotId"
           @keydown="onKey"
         />
       </div>
-      <div ref="listEl" class="shp-list">
+      <div
+        :id="`${uid}-list`"
+        ref="listEl"
+        class="shp-list"
+        role="listbox"
+        :aria-multiselectable="multi"
+        :aria-label="multi ? t('sheet.picker.findGroup') : t('sheet.picker.findOption')"
+      >
         <button
           v-for="(o, i) in shown"
+          :id="`${uid}-o${i}`"
           :key="o.id"
+          type="button"
+          tabindex="-1"
           class="shp-opt"
           :class="{ hot: i === hot, on: isOn(o.id) }"
           :style="{ '--i': Math.min(i, 12), '--oc': o.color || 'var(--accent)' }"
@@ -38,6 +50,11 @@
         </button>
         <button
           v-if="canCreate"
+          :id="`${uid}-o${shown.length}`"
+          type="button"
+          tabindex="-1"
+          role="option"
+          aria-selected="false"
           class="shp-opt shp-create"
           :class="{ hot: hot === shown.length }"
           @pointerenter="hot = shown.length"
@@ -56,7 +73,12 @@
         </div>
       </div>
       <div class="shp-foot">
-        <button v-if="!multi && selected.length" class="shp-clear" @click="$emit('clear')">
+        <button
+          v-if="!multi && selected.length"
+          type="button"
+          class="shp-clear"
+          @click="$emit('clear')"
+        >
           {{ t('sheet.picker.clear') }}
         </button>
         <span class="shp-hint">
@@ -69,7 +91,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, nextTick, useId } from 'vue'
 import UiIcon from '../ui/UiIcon.js'
 import SearchField from '../ui/SearchField.vue'
 import { useI18n } from '../../i18n'
@@ -94,6 +116,10 @@ const inputEl = ref(null)
 const listEl = ref(null)
 const query = ref(props.initialQuery)
 const hot = ref(0)
+const uid = useId()
+const hotId = computed(() =>
+  hot.value < shown.value.length || canCreate.value ? `${uid}-o${hot.value}` : undefined
+)
 
 const selectedSet = computed(() => new Set(props.selected))
 const isOn = (id) => selectedSet.value.has(id)
@@ -273,7 +299,7 @@ defineExpose({ contains: (el) => !!rootEl.value?.contains(el) })
 }
 .shp-check {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0;
   transform: scale(0.4);
   transition:
@@ -292,7 +318,7 @@ defineExpose({ contains: (el) => !!rootEl.value?.contains(el) })
 }
 .shp-plus {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .shp-empty {
   padding: 14px 8px;

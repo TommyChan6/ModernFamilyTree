@@ -7,35 +7,73 @@
       <span class="chp-title">
         <UiIcon class="chp-title-ic" name="scroll-text" :size="14" />{{ t('chronicle.pane.title') }}
       </span>
-      <button class="chp-new" :title="t('chronicle.editor.newEra')" @click="newEra">
+      <button
+        type="button"
+        class="chp-new"
+        :title="t('chronicle.editor.newEra')"
+        :aria-label="t('chronicle.editor.newEra')"
+        @click="newEra"
+      >
         <UiIcon name="plus" :size="14" />{{ t('chronicle.pane.era') }}
       </button>
-      <button class="chp-new chp-new-ev" :title="t('chronicle.editor.newEvent')" @click="newEvent">
+      <button
+        type="button"
+        class="chp-new chp-new-ev"
+        :title="t('chronicle.editor.newEvent')"
+        :aria-label="t('chronicle.editor.newEvent')"
+        @click="newEvent"
+      >
         <UiIcon name="plus" :size="14" />{{ t('chronicle.pane.event') }}
       </button>
     </div>
 
-    <div class="chp-tabs" role="tablist">
+    <div v-tablist class="chp-tabs" role="tablist" :aria-label="t('chronicle.pane.title')">
       <span
         class="chp-thumb"
+        aria-hidden="true"
         :style="{ transform: `translateX(${tab === 'events' ? 100 : 0}%)` }"
       ></span>
-      <button class="chp-tab" :class="{ on: tab === 'eras' }" @click="tab = 'eras'">
+      <button
+        :id="uid + '-tab-eras'"
+        type="button"
+        role="tab"
+        class="chp-tab"
+        :class="{ on: tab === 'eras' }"
+        :aria-selected="tab === 'eras'"
+        :aria-controls="uid + '-panel'"
+        @click="tab = 'eras'"
+      >
         {{ t('chronicle.pane.eras') }} <b>{{ store.eras.length }}</b>
       </button>
-      <button class="chp-tab" :class="{ on: tab === 'events' }" @click="tab = 'events'">
+      <button
+        :id="uid + '-tab-events'"
+        type="button"
+        role="tab"
+        class="chp-tab"
+        :class="{ on: tab === 'events' }"
+        :aria-selected="tab === 'events'"
+        :aria-controls="uid + '-panel'"
+        @click="tab = 'events'"
+      >
         {{ t('chronicle.pane.events') }} <b>{{ store.events.length }}</b>
       </button>
     </div>
 
     <!-- ── Eras ── -->
-    <div v-if="tab === 'eras'" class="chp-body">
+    <div
+      v-if="tab === 'eras'"
+      :id="uid + '-panel'"
+      class="chp-body"
+      role="tabpanel"
+      :aria-labelledby="uid + '-tab-eras'"
+    >
       <div class="chp-presets">
         <span class="chp-sub">{{ t('chronicle.pane.quickStart') }}</span>
         <div class="chp-pack-row">
           <button
             v-for="(p, i) in ERA_PACKS"
             :key="p.id"
+            type="button"
             class="chp-pack"
             :style="{ '--i': i }"
             :title="packHint(p)"
@@ -49,23 +87,25 @@
         <UiIcon class="chp-empty-ic" name="hourglass" :size="24" :stroke="1.7" />
         {{ t('chronicle.pane.erasEmpty') }}
       </div>
-      <div class="chp-list">
+      <div class="chp-list" role="list">
         <div
           v-for="(e, i) in eraRows"
           :key="e.id"
+          role="listitem"
           class="chp-era cp-stagger"
           :style="{ '--i': i, '--c': e.color }"
           @click="$emit('jump', e.jumpYear)"
         >
           <UiIcon class="chp-era-ic" :name="hasIcon(e.icon) ? e.icon : 'diamond'" :size="16" />
-          <span class="chp-era-text">
+          <button type="button" class="chp-era-text chp-jump" :title="t('a11y.chronicle.jump')">
             <span class="chp-era-name">{{ defaultNameLabel(e.name) }}</span>
             <span class="chp-era-span">{{ e.span }}</span>
-            <span class="chp-era-bar">
+            <span class="chp-era-bar" aria-hidden="true">
               <span :style="{ left: e.l + '%', width: e.w + '%' }"></span>
             </span>
-          </span>
+          </button>
           <button
+            type="button"
             class="chp-edit"
             :title="t('chronicle.editor.editEra')"
             :aria-label="t('chronicle.editor.editEra')"
@@ -78,7 +118,13 @@
     </div>
 
     <!-- ── Events ── -->
-    <div v-else class="chp-body">
+    <div
+      v-else
+      :id="uid + '-panel'"
+      class="chp-body"
+      role="tabpanel"
+      :aria-labelledby="uid + '-tab-events'"
+    >
       <SearchField
         v-if="store.events.length > 5"
         v-model="q"
@@ -89,26 +135,30 @@
         <UiIcon class="chp-empty-ic" name="swords" :size="24" :stroke="1.7" />
         {{ store.events.length ? t('chronicle.pane.noMatch') : t('chronicle.pane.eventsEmpty') }}
       </div>
-      <div class="chp-list">
+      <div class="chp-list" role="list">
         <div
           v-for="(ev, i) in eventRows"
           :key="ev.id"
+          role="listitem"
           class="chp-ev cp-stagger"
           :style="{ '--i': i, '--c': ev.color }"
           @click="$emit('jump', ev.year)"
           @pointerenter="$emit('hover', ev.id)"
           @pointerleave="$emit('hover', null)"
+          @focusin="$emit('hover', ev.id)"
+          @focusout="$emit('hover', null)"
         >
           <span class="chp-ev-disc"><UiIcon :name="ev.icon" :size="14" /></span>
-          <span class="chp-ev-text">
+          <button type="button" class="chp-ev-text chp-jump" :title="t('a11y.chronicle.jump')">
             <span class="chp-ev-title" :class="'imp-' + ev.importance">{{
               defaultNameLabel(ev.title)
             }}</span>
             <span class="chp-ev-meta">
               {{ ev.when }}<template v-if="ev.cast"> · {{ ev.cast }}</template>
             </span>
-          </span>
+          </button>
           <button
+            type="button"
             class="chp-edit"
             :title="t('chronicle.editor.editEvent')"
             :aria-label="t('chronicle.editor.editEvent')"
@@ -123,7 +173,7 @@
 </template>
 
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, useId } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { ERA_PACKS, presetEras, eventKind } from '../../../../shared/chronicle'
 import { toOrdinal, format } from '../../../../shared/calendarMath'
@@ -142,6 +192,7 @@ defineEmits(['jump', 'hover'])
 const store = useMainStore()
 const { t } = useI18n()
 const kin = useKinship()
+const uid = useId()
 const tab = ref('eras')
 const q = ref('')
 
@@ -335,7 +386,7 @@ async function applyPack(p) {
 }
 .chp-tab b {
   margin-left: 3px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .chp-tab.on {
   color: var(--t1);
@@ -443,6 +494,15 @@ async function applyPack(p) {
   min-width: 0;
   flex: 1;
 }
+.chp-jump {
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
 .chp-era-name,
 .chp-ev-title {
   font-size: 12.5px;
@@ -507,6 +567,8 @@ async function applyPack(p) {
   flex-shrink: 0;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: var(--r-sm);
@@ -523,6 +585,8 @@ async function applyPack(p) {
 }
 .chp-era:hover .chp-edit,
 .chp-ev:hover .chp-edit,
+.chp-era:focus-within .chp-edit,
+.chp-ev:focus-within .chp-edit,
 .chp-edit:focus-visible {
   opacity: 1;
 }

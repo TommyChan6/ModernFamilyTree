@@ -1,7 +1,17 @@
 <template>
   <div ref="containerEl" class="space3d" :class="{ ink: store.isInk }">
-    <canvas ref="glCanvasEl" class="space3d-gl"></canvas>
-    <canvas ref="overlayEl" class="space3d-overlay"></canvas>
+    <canvas ref="glCanvasEl" class="space3d-gl" aria-hidden="true"></canvas>
+    <!-- Interactive surface: arrows orbit / dolly (onCanvasKeydown); Tab is never
+         captured. Its text twin is the CanvasAlt list at the end of this view. -->
+    <canvas
+      ref="overlayEl"
+      class="space3d-overlay"
+      role="application"
+      tabindex="0"
+      :aria-label="t('a11y.graph3d.canvasLabel')"
+      aria-describedby="graph3d-alt-summary"
+      @keydown="onCanvasKeydown"
+    ></canvas>
 
     <div class="space3d-badge" :class="{ 'space3d-badge-hidden': store.cleanView }">
       <UiIcon class="badge-flask" name="flask-conical" :size="14" />{{ t('graph3d.badge') }}
@@ -23,8 +33,15 @@
     <!-- Controls hints / tutorial card -->
     <Transition name="hints">
       <div v-if="helpOpen" class="hints-scrim" @click.self="closeHelp">
-        <div class="hints-card">
+        <div
+          ref="hintsCardEl"
+          class="hints-card"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="graph3d-help-title"
+        >
           <button
+            type="button"
             class="hints-close"
             :title="t('graph3d.help.close')"
             :aria-label="t('graph3d.help.close')"
@@ -33,7 +50,7 @@
             <UiIcon name="x" :size="16" />
           </button>
           <div class="hints-emblem"><UiIcon name="orbit" :size="24" /></div>
-          <div class="hints-title">{{ t('graph3d.help.title') }}</div>
+          <div id="graph3d-help-title" class="hints-title">{{ t('graph3d.help.title') }}</div>
           <div class="hints-sub">{{ t('graph3d.help.sub') }}</div>
           <div class="hints-cols">
             <div class="hints-col">
@@ -55,15 +72,40 @@
             {{ t('graph3d.help.tipLabel') }} <strong>{{ t('graph3d.help.layers') }}</strong>
             {{ t('graph3d.help.tipMid') }} <kbd>G</kbd>{{ t('graph3d.help.tipEnd') }}
           </div>
-          <button class="hints-gotit" @click="closeHelp">{{ t('graph3d.help.gotIt') }}</button>
+          <button type="button" class="hints-gotit" @click="closeHelp">
+            {{ t('graph3d.help.gotIt') }}
+          </button>
         </div>
       </div>
     </Transition>
+
+    <!-- Text alternative to the 3D picture (WCAG 1.1.1) -->
+    <CanvasAlt id="graph3d-alt" :label="t('a11y.graph.altLabel')">
+      <p id="graph3d-alt-summary">
+        {{ t('a11y.graph3d.altSummary', { count: store.persons.length }) }}
+      </p>
+      <p>{{ altSelectionText }}</p>
+      <button type="button" class="btn btn-sm btn-outline" @click="openDirectoryFromAlt">
+        {{ t('a11y.graph.altOpenDirectory') }}
+      </button>
+      <p v-if="altModel.total > altModel.rows.length">
+        {{ t('a11y.graph.altTruncated', { shown: altModel.rows.length, total: altModel.total }) }}
+      </p>
+      <ul class="space3d-alt-list">
+        <li
+          v-for="r in altModel.rows"
+          :key="r.id"
+          :aria-current="store.selectedPersonIds.includes(r.id) ? 'true' : undefined"
+        >
+          {{ altRowText(r) }}
+        </li>
+      </ul>
+    </CanvasAlt>
   </div>
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import * as d3 from 'd3'
 import { forceSimulation, forceLink, forceManyBody, forceCenter, forceCollide } from 'd3-force-3d'
 import { useMainStore } from '../store/index.js'
@@ -89,6 +131,11 @@ import {
 } from './graph/graph3d/layout3D.js'
 import { withAlpha } from './webgl/overlayUtils.js'
 import MiniMap from './MiniMap.vue'
+import CanvasAlt from './ui/CanvasAlt.vue'
+import { useModalA11y } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
+import { buildAltRows, ALT_LIMIT } from './graph/graphAlt'
+import { useKinship } from './kinship/useKinship'
 
 const props = defineProps({
   sceneId: { type: String, default: null },
@@ -111,6 +158,53 @@ const containerEl = ref(null)
 const glCanvasEl = ref(null)
 const overlayEl = ref(null)
 const helpOpen = ref(false)
+const hintsCardEl = ref(null)
+// Escape already closes the help card (onKeydown below), so no onClose here.
+useModalA11y(hintsCardEl)
+const kinship = useKinship()
+
+// ── Text alternative (CanvasAlt) ────────────────────────────────────────────
+const altModel = computed(() =>
+  buildAltRows(store.persons, kinship.index.value, kinship.personName, ALT_LIMIT, {
+    born: t('a11y.graph.born'),
+    died: t('a11y.graph.died')
+  })
+)
+const altSelectionText = computed(() => {
+  const ids = store.selectedPersonIds
+  if (!ids.length) return t('a11y.graph.altNoSelection')
+  return t('a11y.graph.altSelected', {
+    names: ids
+      .slice(0, 12)
+      .map((id) => kinship.personName(id))
+      .join(', ')
+  })
+})
+function altRowText(r) {
+  const parts = [r.years ? `${r.name} (${r.years})` : r.name]
+  if (r.parents.length) parts.push(t('a11y.graph.altParents', { names: r.parents.join(', ') }))
+  if (r.spouses.length) parts.push(t('a11y.graph.altPartners', { names: r.spouses.join(', ') }))
+  if (r.childCount) parts.push(t('a11y.graph.altChildren', { n: r.childCount }))
+  return parts.join('; ')
+}
+function openDirectoryFromAlt() {
+  store.activeView = 'directory'
+}
+
+// Reduced motion: the camera never spins by itself for people who asked for
+// stillness (a saved auto-rotate is not restored), and flipping the OS setting
+// while the view is open switches it off at once.
+const reduceMq =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : null
+const prefersReduced = () => !!reduceMq?.matches
+function onReduceChange() {
+  if (prefersReduced() && autoRotateOn.value) {
+    autoRotateOn.value = false
+    renderer?.setAutoRotate(false)
+  }
+}
 const autoRotateOn = ref(false)
 const layeredOn = ref(false)
 
@@ -481,7 +575,7 @@ function enterScene() {
   nodes3d = []
   const cfg = boundWorking?.config?.space || {}
   layeredOn.value = !!cfg.layered
-  autoRotateOn.value = !!cfg.autoRotate
+  autoRotateOn.value = !!cfg.autoRotate && !prefersReduced()
   renderer.setAutoRotate(autoRotateOn.value)
   syncData()
   if (layeredOn.value && nodes3d.length) applyLayers(true)
@@ -764,6 +858,30 @@ function onDblClick(e) {
   }
 }
 
+// Arrow keys on the focused canvas (WCAG 2.1.1): left / right orbit the camera
+// round its target (Shift = a bigger turn), up / down dolly in / out.
+function onCanvasKeydown(e) {
+  if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey || !renderer) return
+  const step = (e.shiftKey ? 30 : 10) * (Math.PI / 180)
+  if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+    const a = e.key === 'ArrowLeft' ? step : -step
+    const c = renderer.camera.position
+    const tg = renderer.controls.target
+    const x = c.x - tg.x
+    const z = c.z - tg.z
+    c.x = tg.x + x * Math.cos(a) - z * Math.sin(a)
+    c.z = tg.z + x * Math.sin(a) + z * Math.cos(a)
+    renderer.controls.update()
+    renderer.requestRedraw()
+    minimapRef.value?.redraw()
+    writeBack()
+  } else if (e.key === 'ArrowUp') dollyIn()
+  else if (e.key === 'ArrowDown') dollyOut()
+  else return
+  e.preventDefault()
+  e.stopPropagation()
+}
+
 function onKeydown(e) {
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)) return
@@ -771,7 +889,12 @@ function onKeydown(e) {
   const k = e.key.toLowerCase()
   if (k === 'escape' && helpOpen.value) {
     closeHelp()
-  } else if (k === 'f') {
+    return
+  }
+  // Everything below is a bare-character shortcut (WCAG 2.1.4); the graph view
+  // is mounted under other views too, so only react while it is the one shown.
+  if (store.activeView !== 'graph' || !singleKeyAllowed(e)) return
+  if (k === 'f') {
     fitAll()
   } else if (k === 'r') {
     toggleAutoRotate()
@@ -822,6 +945,7 @@ onMounted(() => {
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
   window.addEventListener('keydown', onKeydown)
+  reduceMq?.addEventListener?.('change', onReduceChange)
 
   resizeObserver = new ResizeObserver(() => {
     const r = container.getBoundingClientRect()
@@ -855,6 +979,7 @@ onUnmounted(() => {
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)
   window.removeEventListener('keydown', onKeydown)
+  reduceMq?.removeEventListener?.('change', onReduceChange)
   renderer?.dispose()
   renderer = null
 })
@@ -948,6 +1073,23 @@ watch(
 .space3d-overlay {
   touch-action: none;
 }
+/* Keyboard focus: an inset ring (the canvas fills the view). Mouse focus stays quiet. */
+.space3d-overlay:focus {
+  outline: none;
+}
+.space3d-overlay:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.space3d-alt-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.space3d-alt-list li[aria-current='true'] {
+  font-weight: 700;
+}
 
 /* Experimental badge */
 .space3d-badge {
@@ -980,7 +1122,7 @@ watch(
   opacity: 0;
 }
 .badge-flask {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Star chart sits under the Experimental badge (compound selector so it
@@ -1026,7 +1168,7 @@ watch(
   height: 44px;
   border-radius: 12px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .hints-title {
   font-size: 17px;
@@ -1087,7 +1229,7 @@ watch(
   padding: 8px 12px;
 }
 .hints-tip strong {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .hints-gotit {
@@ -1099,7 +1241,7 @@ watch(
   padding: 0 20px;
   border: none;
   border-radius: 8px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;

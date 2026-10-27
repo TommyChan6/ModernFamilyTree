@@ -2,15 +2,33 @@
   <Teleport to="body">
     <Transition name="legal">
       <div v-if="open" class="legal-backdrop" @click.self="$emit('close')">
-        <div class="legal-box" role="dialog" aria-modal="true">
+        <div
+          ref="boxRef"
+          class="legal-box"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('auth.termsPrivacy')"
+        >
           <header class="legal-head">
-            <div class="legal-tabs">
-              <button class="legal-tab" :class="{ active: tab === 'terms' }" @click="tab = 'terms'">
+            <div v-tablist class="legal-tabs" role="tablist">
+              <button
+                id="legal-tab-terms"
+                class="legal-tab"
+                :class="{ active: tab === 'terms' }"
+                role="tab"
+                :aria-selected="tab === 'terms'"
+                aria-controls="legal-panel"
+                @click="tab = 'terms'"
+              >
                 Terms of Service
               </button>
               <button
+                id="legal-tab-privacy"
                 class="legal-tab"
                 :class="{ active: tab === 'privacy' }"
+                role="tab"
+                :aria-selected="tab === 'privacy'"
+                aria-controls="legal-panel"
                 @click="tab = 'privacy'"
               >
                 Privacy Policy
@@ -18,15 +36,21 @@
             </div>
             <button
               class="icon-btn legal-close"
-              title="Close"
-              aria-label="Close"
+              :title="t('settings.close')"
+              :aria-label="t('settings.close')"
               @click="$emit('close')"
             >
               <UiIcon name="x" :size="16" />
             </button>
           </header>
 
-          <div class="legal-body">
+          <div
+            id="legal-panel"
+            class="legal-body"
+            role="tabpanel"
+            tabindex="0"
+            :aria-labelledby="'legal-tab-' + tab"
+          >
             <template v-if="tab === 'terms'">
               <h3>Terms of Service</h3>
               <p class="legal-updated">Last updated: July 2026</p>
@@ -91,12 +115,17 @@
 <script setup>
 import { ref, watch } from 'vue'
 import UiIcon from './ui/UiIcon.js'
+import { useI18n } from '../i18n'
+import { useModalA11y } from '../lib/a11y'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
   initialTab: { type: String, default: 'terms' }
 })
-defineEmits(['close'])
+const emit = defineEmits(['close'])
+const { t } = useI18n()
+const boxRef = ref(null)
+useModalA11y(boxRef, { onClose: () => emit('close') })
 
 const tab = ref(props.initialTab)
 watch(

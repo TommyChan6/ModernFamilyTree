@@ -9,6 +9,8 @@
         <button
           v-for="(l, i) in LOOKS"
           :key="l.id"
+          type="button"
+          :aria-pressed="lookActive(l)"
           class="tst-look"
           :class="{ on: lookActive(l) }"
           :style="{ '--i': i, '--lc': l.color }"
@@ -30,6 +32,8 @@
         <button
           v-for="(f, i) in looks"
           :key="f.id"
+          type="button"
+          :aria-pressed="st.lifelineStyle === f.id"
           class="tst-tile"
           :class="{ on: st.lifelineStyle === f.id }"
           :style="{ '--i': i }"
@@ -153,6 +157,8 @@
         <button
           v-for="(a, i) in AMBIENTS"
           :key="a.id"
+          type="button"
+          :aria-pressed="st.ambientFx === a.id"
           class="tst-chip"
           :class="{ on: st.ambientFx === a.id }"
           :style="{ '--i': i }"

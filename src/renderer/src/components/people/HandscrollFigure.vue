@@ -3,9 +3,12 @@
        paper, or a brushed initial in an ensō), the name in a vertical
        calligraphy column with the dates beside it, and their name seal. -->
   <button
+    type="button"
     class="hf"
     :class="{ child: role === 'child', sel: selected, dead: deceased }"
     :title="person.name || t('directory.card.unnamed')"
+    :aria-label="personLabel(person)"
+    :aria-current="selected ? 'true' : undefined"
     @click="$emit('open', person.id)"
   >
     <span class="hf-bloom" :style="{ backgroundImage: `url(${bloom})` }"></span>
@@ -38,6 +41,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from '../../i18n'
+import { personLabel } from './personLabel'
 import { hashStr } from '../../lib/inkArt'
 import { useThumbnail } from './useThumbnail.js'
 import { washMaskUrl, bloomUrl, ensoUrl, useInkSeal, isCjkName } from './inkPeopleArt'
@@ -101,7 +105,9 @@ const seal = useInkSeal(
   outline: none;
 }
 .hf:focus-visible .hf-roundel {
-  box-shadow: 0 0 0 2px rgba(var(--ink-cinnabar-rgb), 0.6);
+  box-shadow:
+    0 0 0 2px var(--bg),
+    0 0 0 4px var(--focus-color);
 }
 /* 晕染 — an ink bloom that spreads behind the figure on hover */
 .hf-bloom {

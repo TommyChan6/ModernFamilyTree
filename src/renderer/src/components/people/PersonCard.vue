@@ -1,7 +1,9 @@
 <template>
   <button
     ref="cardEl"
+    type="button"
     class="pcard"
+    :aria-current="selected ? 'true' : undefined"
     :class="[
       'st-' + cardStyle,
       `g-${person.gender || 'other'}`,
@@ -407,6 +409,8 @@ const lifeSpanText = computed(() => {
   return ''
 })
 const lifeText = computed(() => lifeSpanText.value || t('directory.card.datesUnknown'))
+// (The button's accessible name comes from its visible content — WCAG 2.5.3 label-in-name —
+// so the name, dates and gender each face shows are all spoken without an aria-label override.)
 
 const tagPills = computed(() =>
   (props.tags || []).slice(0, 2).map((tag) => ({
@@ -762,7 +766,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   line-height: 1;
 }
 .pcard-hp small {
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   opacity: 0.85;
   margin-left: 1px;
@@ -910,7 +914,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
     letter-spacing 0.3s ease;
 }
 .pcard:hover .pcard-name {
-  color: var(--accent-c);
+  color: color-mix(in srgb, var(--accent-c) 60%, var(--t1));
   letter-spacing: 0.1px;
 }
 /* Accent underline that grows from the centre on hover (its own element so the
@@ -999,7 +1003,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
 .pcard-stat-val {
   font-size: 13px;
   font-weight: 800;
-  color: var(--accent-c);
+  color: color-mix(in srgb, var(--accent-c) 60%, var(--t1));
   line-height: 1.1;
   transition: text-shadow 0.3s ease;
 }
@@ -1247,7 +1251,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   padding: 0 1px 5px;
 }
 .ho-stage {
-  font-size: 8.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.5px;
   color: var(--t3);
@@ -1276,7 +1280,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
 }
 .ho-hp i {
   font-style: normal;
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 800;
   margin-right: 2px;
   vertical-align: 2px;
@@ -1414,7 +1418,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   color: var(--t1);
 }
 .ho-atk small {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--t3);
   white-space: nowrap;
   overflow: hidden;
@@ -1431,7 +1435,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
     text-shadow 0.3s ease;
 }
 .st-holo:hover .ho-dmg {
-  color: var(--accent-c);
+  color: color-mix(in srgb, var(--accent-c) 60%, var(--t1));
   text-shadow: 0 0 12px color-mix(in srgb, var(--accent-c) 60%, transparent);
 }
 
@@ -1476,7 +1480,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   transition-delay: 0.2s;
 }
 .ho-set {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--t3);
   letter-spacing: 0.4px;
@@ -1606,7 +1610,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   font-family: Consolas, 'Courier New', monospace;
 }
 .ne-id {
-  font-size: 10.5px;
+  font-size: 11px;
   color: color-mix(in srgb, var(--accent-c) 70%, #9aa);
   letter-spacing: 0.5px;
 }
@@ -1614,7 +1618,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.8px;
 }
@@ -1995,7 +1999,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   align-items: center;
   gap: 8px;
   color: #d4af37;
-  font-size: 10px;
+  font-size: 11px;
 }
 .ar-divider::before,
 .ar-divider::after {

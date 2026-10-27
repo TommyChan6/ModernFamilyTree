@@ -5,6 +5,7 @@
       <span class="cs-eyebrow">{{ t('census.title') }}</span>
       <span class="cs-head-year">{{ snap.year }}</span>
       <button
+        type="button"
         class="cs-close"
         :title="t('census.close')"
         :aria-label="t('census.close')"
@@ -91,6 +92,7 @@
           <dt>{{ t('census.oldest') }}</dt>
           <dd>
             <button
+              type="button"
               class="cs-person"
               :title="t('census.selectPerson', { name: oldest.name })"
               @click="selectOldest"
@@ -433,7 +435,7 @@ function clearBarHover() {
   height: var(--ctl-xs, 24px);
 }
 .cs-head-ic {
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 .cs-eyebrow {
@@ -447,7 +449,7 @@ function clearBarHover() {
   font-size: 12px;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .cs-close {
   margin-left: auto;
@@ -510,7 +512,7 @@ function clearBarHover() {
   color: var(--green, var(--accent));
 }
 .cs-trend-down {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .cs-nobody {
   font-size: 11px;

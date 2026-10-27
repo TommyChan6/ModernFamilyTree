@@ -12,20 +12,32 @@
         ><UiIcon class="kp-title-ic" name="dna" :size="14" />{{ t('kinship.title') }}</span
       >
       <KinLangPicker />
-      <button class="kp-quiz" :title="t('kinship.pane.quizTitle')" @click="$emit('quiz')">
+      <button
+        type="button"
+        class="kp-quiz"
+        :title="t('kinship.pane.quizTitle')"
+        @click="$emit('quiz')"
+      >
         <UiIcon name="dices" :size="14" />{{ t('kinship.pane.quiz') }}
       </button>
     </div>
 
-    <div class="kp-tabs" role="tablist">
-      <span class="kp-tab-thumb" :style="{ transform: `translateX(${tabIdx * 100}%)` }"></span>
+    <div v-tablist class="kp-tabs" role="tablist" :aria-label="t('kinship.title')">
+      <span
+        class="kp-tab-thumb"
+        aria-hidden="true"
+        :style="{ transform: `translateX(${tabIdx * 100}%)` }"
+      ></span>
       <button
         v-for="tb in TABS"
+        :id="uid + '-tab-' + tb.id"
         :key="tb.id"
+        type="button"
         class="kp-tab"
         :class="{ on: tab === tb.id }"
         role="tab"
         :aria-selected="tab === tb.id"
+        :aria-controls="uid + '-panel'"
         @click="tab = tb.id"
       >
         <UiIcon :name="tb.icon" :size="14" />{{ t(tb.labelKey) }}
@@ -48,6 +60,7 @@
       <span v-else class="kp-hint">{{ t('kinship.pane.selectToBegin') }}</span>
       <button
         v-if="selectedId && selectedId !== anchorId"
+        type="button"
         class="kp-use"
         :title="t('kinship.pane.useName', { name: personName(selectedId) })"
         @click="$emit('update:anchorId', selectedId)"
@@ -59,10 +72,19 @@
     </div>
 
     <!-- ── Lens ─────────────────────────────────────────────────────────── -->
-    <div v-if="tab === 'lens'" key="lens" class="kp-body">
+    <div
+      v-if="tab === 'lens'"
+      :id="uid + '-panel'"
+      key="lens"
+      class="kp-body"
+      role="tabpanel"
+      :aria-labelledby="uid + '-tab-lens'"
+    >
       <button
+        type="button"
         class="kp-eye"
         :class="{ on: lensOn && anchorId }"
+        :aria-pressed="!!(lensOn && anchorId)"
         :disabled="!anchorId"
         @click="$emit('update:lensOn', !lensOn)"
       >
@@ -79,12 +101,19 @@
         </span>
       </button>
 
-      <div class="kp-filter" :class="{ dim: !lensOn }">
+      <div
+        class="kp-filter"
+        :class="{ dim: !lensOn }"
+        role="group"
+        :aria-label="t('a11y.kinship.filter')"
+      >
         <button
           v-for="f in FILTERS"
           :key="f.id"
+          type="button"
           class="kp-chip"
           :class="{ on: filter === f.id }"
+          :aria-pressed="filter === f.id"
           :title="t(`kinship.filters.${f.id}.title`)"
           @click="$emit('update:filter', f.id)"
         >
@@ -111,6 +140,7 @@
         <button
           v-for="(c, i) in closest"
           :key="c.id"
+          type="button"
           class="kp-row cp-stagger"
           :style="{ '--i': i + 3, '--kc': palette[c.cls] }"
           @click="$emit('focus-person', c.id)"
@@ -123,13 +153,21 @@
     </div>
 
     <!-- ── Kin walker ───────────────────────────────────────────────────── -->
-    <div v-else-if="tab === 'walk'" key="walk" class="kp-body">
+    <div
+      v-else-if="tab === 'walk'"
+      :id="uid + '-panel'"
+      key="walk"
+      class="kp-body"
+      role="tabpanel"
+      :aria-labelledby="uid + '-tab-walk'"
+    >
       <div class="kp-walk-grid">
         <div v-for="row in WALK_ROWS" :key="row.id" class="kp-walk-row">
           <span class="kp-walk-label">{{ t(`kinship.walk.${row.id}`) }}</span>
           <button
             v-for="tk in row.toks"
             :key="tk"
+            type="button"
             class="kp-tok"
             :disabled="!anchorId || chain.length >= 8"
             @click="chain.push(tk)"
@@ -144,8 +182,10 @@
           <button
             v-for="(tk, i) in chain"
             :key="i + tk"
+            type="button"
             class="kp-chain-tok"
             :title="t('kinship.walk.removeStep')"
+            :aria-label="`${t('kinship.walk.removeStep')}: ${tokenLabel(tk, kinLang)}`"
             @click="chain.splice(i, 1)"
           >
             {{ tokenLabel(tk, kinLang) }}<UiIcon class="kp-chain-x" name="x" :size="12" />
@@ -154,6 +194,7 @@
         <span v-if="!chain.length" class="kp-hint">{{ t('kinship.walk.tapSteps') }}</span>
         <button
           v-else
+          type="button"
           class="kp-clear"
           :title="t('kinship.walk.clear')"
           :aria-label="t('kinship.walk.clear')"
@@ -164,7 +205,7 @@
       </div>
       <div v-if="chain.length" class="kp-phrase">“{{ chainPhrase(chain, kinLang) }}”</div>
 
-      <div v-if="chain.length" class="kp-sub">
+      <div v-if="chain.length" class="kp-sub" role="status">
         {{
           walkResults.length
             ? t('kinship.walk.found', { n: walkResults.length })
@@ -175,6 +216,7 @@
         <button
           v-for="(c, i) in walkResults"
           :key="c.id"
+          type="button"
           class="kp-row cp-stagger"
           :style="{ '--i': i, '--kc': palette[c.cls] || 'var(--accent)' }"
           @click="$emit('focus-person', c.id)"
@@ -187,7 +229,14 @@
     </div>
 
     <!-- ── Insights ─────────────────────────────────────────────────────── -->
-    <div v-else key="insights" class="kp-body kp-insights">
+    <div
+      v-else
+      :id="uid + '-panel'"
+      key="insights"
+      class="kp-body kp-insights"
+      role="tabpanel"
+      :aria-labelledby="uid + '-tab-insights'"
+    >
       <div class="kp-stat-row">
         <div class="kp-stat" style="--i: 0">
           <b>{{ insights.islands.length }}</b
@@ -214,6 +263,7 @@
         <button
           v-for="(l, i) in insights.linchpins"
           :key="l.id"
+          type="button"
           class="kp-row cp-stagger"
           :style="{ '--i': i, '--kc': 'var(--accent)' }"
           :title="
@@ -240,6 +290,7 @@
         <button
           v-for="(f, i) in insights.founders"
           :key="f.id"
+          type="button"
           class="kp-row cp-stagger"
           :style="{ '--i': i + 5, '--kc': 'var(--kin-blood)' }"
           @click="$emit('focus-person', f.id)"
@@ -259,6 +310,7 @@
         <button
           v-for="(tc, i) in insights.tangled"
           :key="tc.a + tc.b"
+          type="button"
           class="kp-row cp-stagger"
           :style="{ '--i': i + 8, '--kc': 'var(--kin-spouse)' }"
           @click="$emit('trace-pair', [tc.a, tc.b])"
@@ -274,9 +326,10 @@
           <UiIcon name="tree-palm" :size="12" />{{ t('kinship.insights.islandsHead') }}
         </div>
         <div class="kp-islands">
-          <span
+          <button
             v-for="(isl, i) in insights.islands.slice(0, 18)"
             :key="i"
+            type="button"
             class="kp-isl cp-stagger"
             :style="{
               '--i': i,
@@ -288,8 +341,14 @@
                 name: personName(isl[0])
               })
             "
+            :aria-label="
+              t(isl.length === 1 ? 'kinship.insights.islandOne' : 'kinship.insights.islandOther', {
+                n: isl.length,
+                name: personName(isl[0])
+              })
+            "
             @click="$emit('focus-person', isl[0])"
-          ></span>
+          ></button>
         </div>
       </template>
       <div v-if="!insights.linchpins.length && !insights.founders.length" class="kp-hint">
@@ -300,7 +359,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, useId, watch } from 'vue'
 import { useKinship, kinClass, kinPalette } from './useKinship'
 import { walkChain, linchpins, founders, tangledCouples, islands } from './kinshipGraph'
 import { chainPhrase, tokenLabel } from './kinshipNames'
@@ -309,6 +368,7 @@ import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 
 const { t } = useI18n()
+const uid = useId()
 
 const props = defineProps({
   anchorId: { type: String, default: null },
@@ -598,7 +658,7 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
   height: var(--ctl-xs);
   border: 1px dashed var(--border-strong);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: var(--r-pill);
   padding: 0 10px 0 8px;
   font-family: var(--font);
@@ -720,6 +780,7 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
   background: transparent;
   color: var(--t2);
   border-radius: var(--r-pill);
+  min-height: 24px;
   padding: 2px 9px;
   font-family: var(--font);
   font-size: 11.5px;
@@ -731,8 +792,8 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
     border-color 0.2s ease;
 }
 .kp-chip.on {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
   color: var(--on-accent);
 }
 
@@ -927,6 +988,8 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
   margin-left: auto;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -1003,6 +1066,20 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
   padding: 4px 2px;
 }
 .kp-isl {
+  display: grid;
+  place-items: center;
+  width: max(var(--s), 24px);
+  height: max(var(--s), 24px);
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+  transition: transform 0.2s var(--ease-spring);
+  animation: cp-row-in 0.44s var(--ease-out) backwards;
+}
+.kp-isl::before {
+  content: '';
   width: var(--s);
   height: var(--s);
   border-radius: 50%;
@@ -1011,9 +1088,6 @@ const maxCut = computed(() => Math.max(1, ...insights.value.linchpins.map((l) =>
     var(--kin-social),
     color-mix(in srgb, var(--kin-social) 40%, transparent)
   );
-  cursor: pointer;
-  transition: transform 0.2s var(--ease-spring);
-  animation: cp-row-in 0.44s var(--ease-out) backwards;
 }
 .kp-isl:hover {
   transform: scale(1.2);

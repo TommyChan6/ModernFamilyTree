@@ -8,6 +8,7 @@
     step="0.05"
     :value="modelValue"
     :aria-label="ariaLabel"
+    :aria-valuetext="valueText || undefined"
     :style="trackStyle"
     @input="onInput"
     @change="onChange"
@@ -27,6 +28,8 @@ const props = defineProps({
   modelValue: { type: Number, required: true },
   kind: { type: String, default: 'sentiment' }, // 'sentiment' | 'intensity'
   ariaLabel: { type: String, default: '' },
+  // Spoken value ("Warm", "60%") — the raw −1..1 number means nothing aloud.
+  valueText: { type: String, default: '' },
   ghost: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update:modelValue', 'change'])
@@ -60,7 +63,7 @@ function onChange(e) {
   cursor: pointer;
 }
 .fs-range:focus-visible {
-  outline: 2px solid rgba(var(--accent-rgb), 0.6);
+  outline: 2px solid var(--focus-color);
   outline-offset: 2px;
   border-radius: 6px;
 }

@@ -1,5 +1,11 @@
 <template>
-  <aside class="mi" @pointerdown.stop @wheel.stop @keydown.stop="onKey">
+  <aside
+    class="mi"
+    :aria-label="t('a11y.map.inspectorLabel')"
+    @pointerdown.stop
+    @wheel.stop
+    @keydown.stop="onKey"
+  >
     <!-- ── a feature ─────────────────────────────────────────────────────── -->
     <template v-if="feature">
       <header class="mi-head">
@@ -11,6 +17,7 @@
             class="mi-name"
             :value="feature.name || ''"
             :placeholder="t('map.inspector.namePh')"
+            :aria-label="t('map.inspector.namePh')"
             @input="patch({ name: $event.target.value }, 'name')"
           />
           <div v-if="measureText" class="mi-measure">
@@ -36,6 +43,7 @@
             :key="k.id"
             class="mi-chip"
             :class="{ on: feature.kind === k.id }"
+            :aria-pressed="feature.kind === k.id"
             @click="patch({ kind: k.id })"
           >
             <UiIcon :name="k.icon" :size="14" />
@@ -52,6 +60,7 @@
             :key="g.glyph"
             class="mi-glyph"
             :class="{ on: feature.icon === g.glyph }"
+            :aria-pressed="feature.icon === g.glyph"
             :title="t('map.tools.' + g.id.replace(':', '_'))"
             :aria-label="t('map.tools.' + g.id.replace(':', '_'))"
             @click="patch({ icon: g.glyph })"
@@ -65,6 +74,7 @@
         <div class="mi-label">{{ t('map.inspector.group') }}</div>
         <select
           class="mi-select"
+          :aria-label="t('map.inspector.group')"
           :value="feature.tag_id || ''"
           @change="onTag($event.target.value)"
         >
@@ -80,6 +90,7 @@
           <button
             class="mi-swatch mi-swatch-auto"
             :class="{ on: !feature.color }"
+            :aria-pressed="!feature.color"
             :title="t('map.inspector.styleColor')"
             :aria-label="t('map.inspector.styleColor')"
             @click="patch({ color: '' })"
@@ -91,12 +102,16 @@
             :key="c"
             class="mi-swatch"
             :class="{ on: feature.color === c }"
+            :aria-pressed="feature.color === c"
+            :aria-label="t('a11y.map.swatch', { color: c })"
+            :title="c"
             :style="{ background: c }"
             @click="patch({ color: c })"
           ></button>
           <label class="mi-swatch mi-swatch-custom" :title="t('map.inspector.custom')">
             <input
               type="color"
+              :aria-label="t('map.inspector.custom')"
               :value="feature.color || '#888888'"
               @input="patch({ color: $event.target.value }, 'color')"
             />
@@ -116,6 +131,8 @@
           min="0.3"
           max="4"
           step="0.1"
+          :aria-label="t('map.inspector.size')"
+          :aria-valuetext="(feature.size || 1).toFixed(1) + '×'"
           :value="feature.size || 1"
           @input="patch({ size: +$event.target.value }, 'size')"
         />
@@ -132,6 +149,8 @@
           min="-90"
           max="90"
           step="1"
+          :aria-label="t('map.inspector.rotate')"
+          :aria-valuetext="Math.round(((feature.rot || 0) * 180) / Math.PI) + '°'"
           :value="Math.round(((feature.rot || 0) * 180) / Math.PI)"
           @input="patch({ rot: (+$event.target.value * Math.PI) / 180 }, 'rot')"
         />
@@ -187,6 +206,7 @@
         <textarea
           class="mi-notes"
           rows="3"
+          :aria-label="t('map.inspector.notes')"
           :value="feature.note || ''"
           :placeholder="t('map.inspector.notesPh')"
           @input="patch({ note: $event.target.value }, 'note')"
@@ -270,17 +290,20 @@
             :key="k.t + ':' + i"
             class="mi-stop"
             :class="{ here: isHere(i) }"
+            :aria-current="isHere(i) ? 'true' : undefined"
           >
             <span class="mi-stop-dot"></span>
             <input
               class="mi-stop-year"
               type="number"
+              :aria-label="t('a11y.map.stopYear', { n: i + 1 })"
               :value="k.t"
               @change="onStopYear(i, $event.target.value)"
             />
             <input
               class="mi-stop-note"
               :value="k.note || ''"
+              :aria-label="t('a11y.map.stopNote', { n: i + 1 })"
               :placeholder="t('map.inspector.stopNotePh')"
               @input="onStopNote(i, $event.target.value)"
             />
@@ -307,7 +330,12 @@
       </section>
 
       <footer class="mi-actions">
-        <button class="mi-act mi-act-wide" :class="{ on: following }" @click="emit('follow')">
+        <button
+          class="mi-act mi-act-wide"
+          :class="{ on: following }"
+          :aria-pressed="following"
+          @click="emit('follow')"
+        >
           <UiIcon name="video" :size="16" />
           <span class="mi-act-text">{{
             following ? t('map.inspector.following') : t('map.inspector.follow')
@@ -560,6 +588,15 @@ defineExpose({ focusName })
 .mi-name:focus {
   border-color: var(--accent);
 }
+.mi-name:focus-visible,
+.mi-stop-note:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.mi-swatch-custom:focus-within {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
 .mi-person {
   font-size: 16px;
   font-weight: 700;
@@ -636,7 +673,7 @@ defineExpose({ focusName })
 .mi-chip.on {
   border-color: var(--accent);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mi-glyphs {
   display: grid;
@@ -662,7 +699,7 @@ defineExpose({ focusName })
 .mi-glyph.on {
   border-color: var(--accent);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mi-select,
 .mi-notes,
@@ -694,8 +731,8 @@ defineExpose({ focusName })
   gap: 5px;
 }
 .mi-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid var(--surface);
   box-shadow: 0 0 0 1px var(--border);
@@ -812,7 +849,7 @@ defineExpose({ focusName })
 .mi-act.on {
   background: var(--adim);
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mi-act-wide {
   flex: 1;
@@ -829,7 +866,7 @@ defineExpose({ focusName })
 }
 .mi-danger:hover {
   background: rgba(var(--danger-rgb), 0.18);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .mi-stops {
   display: flex;

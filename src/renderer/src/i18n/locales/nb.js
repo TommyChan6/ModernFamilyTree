@@ -1280,7 +1280,7 @@ export default {
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: 'Gjør om' },
         { keys: 'Alt + 1 … 7', desc: 'Bytt visning (Graf, Katalog, Relasjoner …)' },
         { keys: 'Alt + N', desc: 'Legg til en person' },
-        { keys: 'Hold Tab', desc: 'Handlingshjulet i grafen' },
+        { keys: 'Hold W', desc: 'Handlingshjulet i grafen' },
         { keys: 'Shift + klikk på to personer', desc: 'Spor koblingen mellom dem' },
         { keys: '?', desc: 'Vis denne hjelpen' },
         { keys: 'Esc', desc: 'Lukk en dialog' }
@@ -2245,7 +2245,7 @@ export default {
       select: 'Velg',
       edit: 'Rediger',
       modeTitle: '{label} — {hint}',
-      gear: 'Tilpass redigeringsmoduser (eller hold Tab for hjulet)',
+      gear: 'Tilpass redigeringsmoduser (eller hold W for hjulet)',
       gearAria: 'Tilpass redigeringsmoduser',
       focus: 'Fokus — fremhev personer',
       legend: 'Forklaring',
@@ -5664,5 +5664,233 @@ export default {
       japanese: 'Japansk',
       chinese: 'Kinesisk (pinyin)'
     }
+  },
+  // a11y:begin
+  a11y: {
+    shell: {
+      skipToContent: 'Hopp til hovedinnhold'
+    },
+    settings: {
+      singleKey: 'Enkelttast-snarveier',
+      singleKeyHint:
+        'Snarveier som bruker en enkelt bokstav, et siffer eller et tegn (som T, Q, E eller 1–6) kan slås av, slik at de ikke kolliderer med taleinndata eller skjermlesere. Ctrl/Alt-kombinasjoner, Esc og piltaster fungerer fortsatt.'
+    },
+    export: {
+      preview: 'Forhåndsvisning av eksport',
+      width: 'Bredde i piksler',
+      height: 'Høyde i piksler',
+      filename: 'Filnavn'
+    },
+    billing: {
+      interval: 'Faktureringsperiode',
+      included: 'Inkludert',
+      notIncluded: 'Ikke inkludert'
+    },
+    account: {
+      menu: 'Konto'
+    },
+    user: {
+      avatarColour: 'Avatarfarge {n}'
+    },
+    projects: {
+      filter: 'Filtrer prosjekter',
+      sortBy: 'Sorter prosjekter etter',
+      view: 'Oppsett',
+      colourAuto: 'Automatisk farge',
+      colourN: 'Farge {n}'
+    },
+    auth: {
+      mode: 'Logg inn eller opprett konto',
+      working: 'Jobber…'
+    },
+    directory: {
+      addToGroup: 'Legg til {name} i en gruppe',
+      chooseGroup: 'Velg en gruppe …'
+    },
+    scenes: {
+      rename: 'Scenenavn'
+    },
+    palette: {
+      title: 'Gå til en person',
+      results: 'Treff',
+      count: '{n} treff'
+    },
+    chronicle: {
+      jump: 'Hopp til denne datoen',
+      kind: 'Type hendelse'
+    },
+    relTypes: {
+      name: 'Typenavn',
+      weight: 'Strukturell vekt (frastøt til strukturell)'
+    },
+    quiz: {
+      correctAnswer: 'Riktig svar',
+      yourAnswer: 'Ditt svar (feil)'
+    },
+    kinship: {
+      filter: 'Filtrer etter slektskap'
+    },
+    time: {
+      group: 'Tidsreise',
+      year: 'År',
+      startYear: 'Startår'
+    },
+    personForm: {
+      sections: 'Skjemadeler',
+      reorder: 'Endre rekkefølge på {name} (pil opp og ned)',
+      moved: '{name} flyttet til plass {pos} av {n}'
+    },
+    profile: {
+      openPortrait: 'Åpne portrett',
+      photoN: 'Bilde {n} av {total} {role}',
+      photoViewer: 'Bildevisning'
+    },
+    rels: {
+      typeFilter: 'Filtrer etter relasjonstype',
+      sortedAsc: '{column}, sortert stigende',
+      sortedDesc: '{column}, sortert synkende'
+    },
+    people: {
+      sortBy: 'Sorter etter',
+      stage: 'Personkarusell. Bruk piltastene for å bla og Enter for å åpne.',
+      stagePosition: 'Plassering i listen',
+      jumpToLetter: 'Hopp til bokstav',
+      boardMoveHint: 'Trykk Enter for å åpne. Bruk piltastene for å flytte kortet.',
+      zoomToGroup: 'Zoom til gruppe {group} ({n})'
+    },
+    sheet: {
+      formulaBar: 'Celleverdi',
+      renameColumn: 'Kolonnenavn',
+      editCell: 'Rediger {col} for {name}',
+      cellMenu: 'Cellehandlinger',
+      widen: 'Gjør kolonnen bredere',
+      narrow: 'Gjør kolonnen smalere'
+    },
+    style: {
+      chapters: 'Stilkapitler'
+    },
+    browse: {
+      tree: 'Slektstre med {n} personer. Velg en person for å se båndene.'
+    },
+    home: {
+      skip: 'Hopp til sideinnhold',
+      sections: 'Sideseksjoner',
+      galleryFilter: 'Filtrer fellesskapets trær',
+      viewTabs: 'Visninger',
+      pauseDemo: 'Pause den automatiske demoen'
+    },
+    graph: {
+      canvasLabel: 'Slektsgraf',
+      altLabel: 'Slektsgrafen som liste',
+      altSummary:
+        '{count} personer. Piltastene panorerer visningen; Shift gir større steg. Alt pluss en piltast flytter den valgte personen. Ctrl pluss en piltast hopper til nærmeste person i den retningen. Enter åpner profilen, mellomrom legger den gjeldende personen til eller fjerner den fra utvalget, Escape fjerner utvalget. Pluss, minus, null og Home zoomer og tilpasser; hakeparenteser eller Page Up og Page Down flytter mellom personer; hold W for å åpne handlingshjulet (enkelttastsnarveier kan slås av i innstillingene). Tab forlater lerretet.',
+      altNoSelection: 'Ingen er valgt.',
+      altSelected: 'Valgt: {names}.',
+      altOpenDirectory: 'Åpne katalogen',
+      altTruncated:
+        'Viser {shown} av {total} personer, eldste først. Åpne katalogen for å se alle.',
+      altParents: 'foreldre {names}',
+      altPartners: 'partnere {names}',
+      altChildren: '{n} barn',
+      altDynamics:
+        'Dynamikklinsen er på: bånd og personer farges fra kald (minus) til varm (pluss) etter følelsen.',
+      born: 'født',
+      died: 'døde',
+      focusNode: '{name}, {index} av {total}',
+      noPeople: 'Det er ingen å velge.',
+      nobodyThatWay: 'Ingen i den retningen.',
+      locked: 'Personene er låst. Lås dem opp for å flytte dem.',
+      nothingSelected: 'Velg en person først.',
+      moved: 'Flyttet {name}',
+      movedMany: 'Flyttet {count} personer',
+      selected: 'Valgte {name}',
+      selectedAdd: 'La {name} til i utvalget',
+      deselected: 'Fjernet {name} fra utvalget',
+      wheelLabel:
+        'Handlingshjul. Piltastene velger en redigeringsmodus; Enter eller å slippe tasten tar den i bruk.',
+      wcfgDirections: 'Hjulets retninger',
+      actionPane: 'Handlinger for utvalget',
+      dynamicsRamp: 'Følelsesskala fra kald (minus) til varm (pluss)'
+    },
+    graph3d: {
+      canvasLabel: 'Slektsgraf i 3D',
+      altSummary:
+        '{count} personer i en 3D-visning. Venstre og høyre piltast sirkler kameraet rundt (Shift for større sving); opp og ned piltast går nærmere eller lenger unna. F viser alle, R slår automatisk rotasjon av og på, G slår generasjonslag av og på og ? åpner hjelp (enkelttastsnarveier kan slås av i innstillingene). Tab forlater lerretet.'
+    },
+    groups: {
+      canvasLabel: 'Gruppelerret',
+      altLabel: 'Grupper og medlemmene deres som liste',
+      altSummary:
+        '{groups} grupper, {people} personer i prosjektet. Piltastene panorerer lerretet (Shift for større steg); pluss og minus zoomer og 0 tilpasser alt. Tab forlater lerretet. Bruk skjemaet under for å legge noen til i en gruppe uten å dra.',
+      chipHint: 'Dra til en gruppe, eller trykk Enter for å velge gruppe',
+      colorSwatch: 'Farge {color}',
+      addButton: 'Legg til',
+      genderUnknown: 'kjønn ikke oppgitt',
+      added: 'La {name} til i {group}',
+      addPerson: 'Person som skal legges til',
+      choosePerson: 'Velg en person',
+      chooseGroup: 'Velg en gruppe',
+      memberCount: '{n} medlemmer',
+      hiddenGroup: 'skjult',
+      moreMembers: 'og {n} flere medlemmer som ikke er listet her',
+      altOverflow: '{n} medlemmer er ikke listet. Bruk katalogen for de fullstendige listene.'
+    },
+    timeline: {
+      canvasLabel:
+        'Tidslinjelerret. Piltaster panorerer, pluss og minus zoomer, hakeparenteser hopper mellom liv, Enter åpner profilen.',
+      altLabel: 'Tidslinjen som tekst',
+      summary:
+        '{people} liv på tidslinjen, {couples} ekteskap, {families} familier med barn, {eras} epoker og {events} hendelser.',
+      keysHelp:
+        'Når tidslinjen har fokus: piltaster panorerer (hold Shift for større steg), pluss, minus og 0 zoomer og tilpasser, [ og ] velger forrige eller neste liv etter fødselsår, Enter åpner profilen, og Alt+Shift+piltaster flytter de valgte livene ett år tidligere eller senere.',
+      openDirectory: 'Åpne katalogen (full liste over personer)',
+      livesHeading: 'Liv, etter fødselsår',
+      living: 'i live',
+      more: '…og {n} til. Åpne katalogen for å se alle.',
+      erasHeading: 'Epoker',
+      eventsHeading: 'Hendelser',
+      lifeSelected: '{name}, {span}',
+      marriageDialog: 'Rediger ekteskap: {names}',
+      marriageStatus: 'Ekteskapsstatus',
+      linkDialog: 'Velg forholdet mellom de to livene'
+    },
+    map: {
+      canvasLabel:
+        'Kartlerret. Piltaster panorerer visningen eller flytter det valgte, Page Up og Page Down velger forrige eller neste objekt eller person, Enter åpner inspektøren.',
+      altLabel: 'Kartet som tekst',
+      summary: '{name}: {features} objekter og {people} personer plassert, vist for år {year}.',
+      keysHelp:
+        'Velg et element nedenfor, eller trykk Page Down eller Page Up på kartet, for å velge det. Piltaster panorerer visningen eller flytter det valgte. Enter åpner inspektøren.',
+      more: '…og {n} til. Bruk Søk (Ctrl+F) for å nå resten.',
+      selected: 'Valgte {name}',
+      contextMenu: 'Karthandlinger',
+      inspectorLabel: 'Inspektør',
+      keysPan: 'Panorer visningen (ingenting valgt)',
+      keysSelect: 'Velg forrige / neste element',
+      keysInspector: 'Åpne inspektøren for det valgte',
+      singleKeyNote:
+        'Enkelttast-snarveier kan slås av i Innstillinger → Generelt hvis de kolliderer med talestyring eller hjelpemidler.',
+      notAlive: 'ikke i live dette året',
+      placePerson: '{name}: plasser på kartet',
+      flyToPerson: '{name}: på kartet, gå til',
+      stopYear: 'År for stopp {n}',
+      stopNote: 'Notat for stopp {n}',
+      swatch: 'Farge {color}',
+      toolsLabel: 'Kartverktøy',
+      yearValue: 'År {year}'
+    },
+    character: {
+      stageLabel: 'Karakterforhåndsvisning: {name}, stilen {style}',
+      untitled: 'Navnløst utseende',
+      stage3d: '3D-karakterforhåndsvisning. Bruk kontrollene ved siden av for å endre utseendet.',
+      cardLabel: '{name}, karakterkort, stilen {style}',
+      stylesLabel: 'Kunststil',
+      inspectorTabs: 'Inspektørseksjoner',
+      wardrobe: 'Garderobedeler',
+      locked: 'låst',
+      preset: 'Fargeforhåndsinnstilling {n}',
+      swatch: 'Farge {color}'
+    }
   }
+  // a11y:end
 }

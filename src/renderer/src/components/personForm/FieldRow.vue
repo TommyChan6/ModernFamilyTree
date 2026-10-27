@@ -5,7 +5,11 @@
       class="fr-handle"
       type="button"
       :title="t('personForm.row.dragHint')"
+      :aria-label="t('a11y.personForm.reorder', { name: fieldLabel(def) })"
+      aria-keyshortcuts="ArrowUp ArrowDown"
       @pointerdown.prevent="emit('drag-start', $event)"
+      @keydown.up.prevent="emit('move', -1)"
+      @keydown.down.prevent="emit('move', 1)"
     >
       <span></span><span></span>
     </button>
@@ -41,6 +45,7 @@
         <input
           class="fr-tf-input"
           type="number"
+          :aria-label="fieldLabel(def) + ' — ' + t('personForm.input.from')"
           :placeholder="t('personForm.input.from')"
           :value="draft.timeframe?.from?.year ?? ''"
           @input="setTimeframe('from', $event.target.value)"
@@ -49,6 +54,7 @@
         <input
           class="fr-tf-input"
           type="number"
+          :aria-label="fieldLabel(def) + ' — ' + t('personForm.input.to')"
           :placeholder="t('personForm.input.to')"
           :value="draft.timeframe?.to?.year ?? ''"
           @input="setTimeframe('to', $event.target.value)"
@@ -114,11 +120,13 @@
                 type="color"
                 class="fr-opt-color"
                 :title="t('personForm.row.optionColor')"
+                :aria-label="t('personForm.row.optionColor')"
               />
               <input
                 v-model="opt.label"
                 type="text"
                 class="fr-opt-label"
+                :aria-label="t('personForm.row.optionPh')"
                 :placeholder="t('personForm.row.optionPh')"
               />
               <button
@@ -152,22 +160,33 @@
     <!-- options menu -->
     <div class="fr-menu-anchor">
       <button
+        ref="menuBtn"
         class="fr-menu-btn"
         type="button"
         :title="t('personForm.row.options')"
         :aria-label="t('personForm.row.options')"
+        aria-haspopup="true"
+        :aria-expanded="menuOpen"
         @pointerdown.stop
         @click.stop="menuOpen = !menuOpen"
       >
         <UiIcon name="ellipsis" :size="16" />
       </button>
       <Transition name="fr-pop">
-        <div v-if="menuOpen" class="fr-menu" @pointerdown.stop @click.stop>
-          <button class="fr-mi" @click="openEditor">
+        <div
+          v-if="menuOpen"
+          class="fr-menu"
+          role="group"
+          :aria-label="t('personForm.row.options')"
+          @pointerdown.stop
+          @click.stop
+          @keydown.esc.stop="closeMenu"
+        >
+          <button class="fr-mi" type="button" @click="openEditor">
             <UiIcon class="fr-mi-ic" name="pencil" :size="14" />{{ t('personForm.row.editTrait')
             }}<span class="fr-mi-hint">{{ t('personForm.row.editTraitHint') }}</span>
           </button>
-          <button class="fr-mi" @click="toggleLock">
+          <button class="fr-mi" type="button" @click="toggleLock">
             <UiIcon class="fr-mi-ic" :name="def.locked ? 'lock-open' : 'lock'" :size="14" />{{
               def.locked ? t('personForm.row.unlock') : t('personForm.lock')
             }}
@@ -177,12 +196,19 @@
                 : t('personForm.row.onEveryForm')
             }}</span>
           </button>
-          <div class="fr-mi" role="button" tabindex="0" @click="toggleDisplay">
-            <UiIcon
-              class="fr-mi-ic"
-              :name="draft.display_in_graph ? 'eye' : 'eye-off'"
-              :size="14"
-            />{{ t('personForm.row.showInGraph') }}
+          <div class="fr-mi fr-mi-split">
+            <button
+              class="fr-mi-inner"
+              type="button"
+              :aria-pressed="!!draft.display_in_graph"
+              @click="toggleDisplay"
+            >
+              <UiIcon
+                class="fr-mi-ic"
+                :name="draft.display_in_graph ? 'eye' : 'eye-off'"
+                :size="14"
+              />{{ t('personForm.row.showInGraph') }}
+            </button>
             <button
               v-if="def.locked"
               class="fr-mi-apply"
@@ -193,14 +219,14 @@
               {{ t('personForm.row.applyAll') }}
             </button>
           </div>
-          <button v-if="advanced" class="fr-mi" @click="toggleTimeframe">
+          <button v-if="advanced" class="fr-mi" type="button" @click="toggleTimeframe">
             <UiIcon class="fr-mi-ic" name="hourglass" :size="14" />{{
               def.has_timeframe
                 ? t('personForm.row.removeTimeframe')
                 : t('personForm.row.setTimeframe')
             }}
           </button>
-          <button class="fr-mi" @click="openEffects">
+          <button class="fr-mi" type="button" @click="openEffects">
             <UiIcon class="fr-mi-ic" name="sparkles" :size="14" />{{ t('auras.entry.trait')
             }}<span class="fr-mi-hint">{{ t('auras.entry.traitHint') }}</span>
           </button>
@@ -212,6 +238,7 @@
                 v-for="s in slotTargets"
                 :key="s.slot"
                 class="fr-mi-slot"
+                type="button"
                 :disabled="!s.ok"
                 :title="s.ok ? s.label : t('personForm.row.slotRejects', { type: meta.label })"
                 :aria-label="s.label"
@@ -222,15 +249,20 @@
             </div>
           </div>
           <div class="fr-mi-sep"></div>
-          <button class="fr-mi" @click="duplicate">
+          <button class="fr-mi" type="button" @click="duplicate">
             <UiIcon class="fr-mi-ic" name="copy" :size="14" />{{ t('personForm.row.duplicate') }}
           </button>
-          <button v-if="!def.locked && attached" class="fr-mi" @click="removeFromPerson">
+          <button
+            v-if="!def.locked && attached"
+            class="fr-mi"
+            type="button"
+            @click="removeFromPerson"
+          >
             <UiIcon class="fr-mi-ic" name="circle-minus" :size="14" />{{
               t('personForm.row.removeFromThis', { noun: nounLabel(store.noun).toLowerCase() })
             }}
           </button>
-          <button class="fr-mi fr-mi-danger" @click="deleteDef">
+          <button class="fr-mi fr-mi-danger" type="button" @click="deleteDef">
             <UiIcon class="fr-mi-ic" name="trash-2" :size="14" />{{
               t('personForm.row.deleteTrait')
             }}
@@ -260,7 +292,7 @@ const props = defineProps({
   advanced: { type: Boolean, default: false },
   attached: { type: Boolean, default: false }
 })
-const emit = defineEmits(['update', 'drag-start', 'remove-from-person'])
+const emit = defineEmits(['update', 'drag-start', 'move', 'remove-from-person'])
 const { t } = useI18n()
 
 // Curated trait icons for the config editor (search widens to every icon).
@@ -300,6 +332,7 @@ const TRAIT_ICONS = [
 
 const store = useMainStore()
 const menuOpen = ref(false)
+const menuBtn = ref(null)
 const editing = ref(false)
 const meta = computed(() => typeMeta(props.def.type))
 const hasUnit = computed(() => ['number', 'slider', 'number_range'].includes(props.def.type))
@@ -315,6 +348,12 @@ function onDocClick() {
 }
 onMounted(() => document.addEventListener('pointerdown', onDocClick))
 onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocClick))
+
+// Esc on the open menu closes it and hands focus back to its button.
+function closeMenu() {
+  menuOpen.value = false
+  menuBtn.value?.focus()
+}
 
 function setTimeframe(side, raw) {
   const cur = props.draft.timeframe || { from: null, to: null }
@@ -456,6 +495,9 @@ async function deleteDef() {
   gap: 3px;
   padding: 8px 5px;
   margin-top: 2px;
+  min-width: 24px;
+  min-height: 24px;
+  align-items: center;
   border: none;
   background: transparent;
   cursor: grab;
@@ -464,7 +506,8 @@ async function deleteDef() {
   transition: opacity 0.15s;
   touch-action: none;
 }
-.fr:hover .fr-handle {
+.fr:hover .fr-handle,
+.fr:focus-within .fr-handle {
   opacity: 1;
 }
 .fr-handle:active {
@@ -520,7 +563,7 @@ async function deleteDef() {
   color: var(--t3);
 }
 .fr-eye {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* timeframe */
@@ -553,6 +596,13 @@ async function deleteDef() {
 }
 .fr-tf-input:focus {
   border-color: var(--accent);
+}
+.fr-tf-input:focus-visible,
+.fr-cfg-field input[type='text']:focus-visible,
+.fr-cfg-field input[type='number']:focus-visible,
+.fr-opt-label:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .fr-tf-dash {
   color: var(--t3);
@@ -685,7 +735,7 @@ async function deleteDef() {
 }
 .fr-opt-x:hover {
   background: rgba(var(--danger-rgb), 0.1);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .fr-opt-add {
   align-self: flex-start;
@@ -703,7 +753,7 @@ async function deleteDef() {
   cursor: pointer;
 }
 .fr-opt-add:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 .fr-cfg-actions {
@@ -735,6 +785,7 @@ async function deleteDef() {
     background 0.12s;
 }
 .fr:hover .fr-menu-btn,
+.fr:focus-within .fr-menu-btn,
 .fr.menuOpen .fr-menu-btn {
   opacity: 1;
 }
@@ -790,6 +841,27 @@ async function deleteDef() {
 .fr-mi:hover {
   background: var(--hover);
 }
+.fr-mi-split {
+  padding: 0;
+}
+.fr-mi-inner {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.fr-mi-split .fr-mi-apply {
+  margin-right: 9px;
+}
 .fr-mi-ic {
   flex-shrink: 0;
   color: var(--t2);
@@ -807,7 +879,7 @@ async function deleteDef() {
   margin-left: auto;
   border: 1px solid var(--border);
   background: var(--elevated);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font);
   font-size: 11.5px;
   font-weight: 600;
@@ -819,7 +891,7 @@ async function deleteDef() {
   border-color: var(--accent);
 }
 .fr-mi-danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .fr-mi-danger:hover {
   background: rgba(var(--danger-rgb), 0.1);

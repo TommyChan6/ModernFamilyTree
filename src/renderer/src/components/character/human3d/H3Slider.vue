@@ -22,6 +22,7 @@
         :step="step"
         :value="modelValue"
         :aria-label="label"
+        :aria-valuetext="String(display)"
         :style="fillStyle"
         @input="onInput"
         @change="onChange"
@@ -126,7 +127,7 @@ function reset() {
   display: flex;
   align-items: center;
   gap: 6px;
-  min-height: 18px;
+  min-height: 24px;
 }
 
 .h3s-label {
@@ -153,7 +154,7 @@ function reset() {
 }
 
 .h3s.changed .h3s-value {
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 
@@ -162,8 +163,8 @@ function reset() {
   align-items: center;
   justify-content: center;
   flex: 0 0 auto;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 6px;
@@ -173,13 +174,13 @@ function reset() {
 }
 
 .h3s-reset:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: rgba(var(--accent-rgb), 0.12);
 }
 
 .h3s-track-wrap {
   position: relative;
-  height: 18px;
+  height: 24px;
   display: flex;
   align-items: center;
 }
@@ -188,7 +189,7 @@ function reset() {
   -webkit-appearance: none;
   appearance: none;
   width: 100%;
-  height: 18px;
+  height: 24px;
   margin: 0;
   background: transparent;
   cursor: pointer;
@@ -229,9 +230,9 @@ function reset() {
 .h3s-input::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 14px;
-  height: 14px;
-  margin-top: -5px;
+  width: 20px;
+  height: 20px;
+  margin-top: -8px;
   border-radius: 50%;
   background: var(--surface, #fff);
   border: 2px solid var(--accent);
@@ -240,8 +241,8 @@ function reset() {
 }
 
 .h3s-input::-moz-range-thumb {
-  width: 12px;
-  height: 12px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
   background: var(--surface, #fff);
   border: 2px solid var(--accent);
@@ -254,12 +255,14 @@ function reset() {
 }
 
 .h3s-input:focus-visible {
-  outline: none;
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+  border-radius: 6px;
 }
 
 .h3s-notch {
   position: absolute;
-  top: 4px;
+  top: 7px;
   width: 2px;
   height: 10px;
   margin-left: -1px;

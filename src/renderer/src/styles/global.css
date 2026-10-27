@@ -23,12 +23,28 @@
   --accent-2: #b07cf5; /* gradient partner, derived from the accent at runtime */
   --on-accent: #ffffff;
   --adim: rgba(var(--accent-rgb), 0.14);
+  /* WCAG-safe accent family (derived per accent by lib/accent.js accentVars):
+     solid fills carry --on-accent at ≥4.5:1; -text-* is the accent as TEXT and
+     -focus-* as a focus ring, on dark / light surfaces. The theme blocks pick
+     the right pair as --accent-text / --focus-color. */
+  --accent-strong: #3766f1;
+  --accent-strong-hover: #1f54ef;
+  --accent-strong-2: #8a46f7;
+  --accent-text-d: #7a99f6;
+  --accent-text-l: #1046eb;
+  --focus-d: #6c8ef5;
+  --focus-l: #4b74f3;
+  --accent-text: var(--accent-text-d);
+  --focus-color: var(--focus-d);
 
   --pink: #f06292;
   --amber: #f5a623;
   --green: #4caf72;
-  --danger: #ef5350;
+  --danger: #ef5350; /* fills + dots */
+  --danger-text: #ff6b68; /* as text/icons on dark surfaces: ≥4.5:1 on elevated + danger tint */
+  --danger-solid: #d73b38; /* fill behind white text (4.6:1) */
   --danger-rgb: 239, 83, 80;
+  color-scheme: dark;
   /* Kinship classes (lens rings, labels, chips) — hex so canvases can read them */
   --kin-blood: #f2b54a;
   --kin-spouse: #f06292;
@@ -41,7 +57,10 @@
 
   --t1: #eef0f9;
   --t2: #b3b8cb; /* 8.6:1 on --surface */
-  --t3: #8088a0; /* 4.8:1 on --surface — hints and captions must stay readable */
+  --t3: #8c94ac; /* ≥4.5:1 on --surface, --elevated, --hover and --bg — hints and captions must stay readable */
+  /* Form-control boundary: ≥3:1 against the surface (WCAG 1.4.11); --border
+     stays faint for decorative dividers. */
+  --control-border: rgba(255, 255, 255, 0.4);
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
@@ -93,17 +112,28 @@
   --hover: #dde3f0;
   --border: rgba(0, 0, 0, 0.08);
   --border-strong: rgba(0, 0, 0, 0.16);
-  --danger: #e53935;
-  --danger-rgb: 229, 57, 53;
-  --kin-blood: #d18a12;
-  --kin-spouse: #d6457a;
-  --kin-marriage: #1f9aa0;
-  --kin-step: #7a5ae0;
-  --kin-social: #2f9e62;
-  --kin-distant: #7a8296;
+  --accent-text: var(--accent-text-l);
+  --focus-color: var(--focus-l);
+  --danger: #c01f1b;
+  --danger-text: #c01f1b;
+  --danger-solid: #c01f1b;
+  --danger-rgb: 192, 31, 27;
+  /* The dark-theme status/kin hues are far too pale as text on light surfaces
+     (2.0–3.4:1); these are the same hues darkened to ≥4.5:1 on --elevated/--hover. */
+  --pink: #b02a58;
+  --amber: #8a5a00;
+  --green: #26704a;
+  --kin-blood: #8a5a00;
+  --kin-spouse: #b02a58;
+  --kin-marriage: #146a70;
+  --kin-step: #5a3dc0;
+  --kin-social: #26704a;
+  --kin-distant: #5c647e;
   --t1: #1a1d2e;
   --t2: #3d4358;
-  --t3: #646c86; /* 5.2:1 on white */
+  --t3: #5c647e; /* ≥4.5:1 on white, --bg, --elevated and --hover */
+  --control-border: rgba(0, 0, 0, 0.5);
+  color-scheme: light;
   --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
   --shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
   --shadow-lg: 0 18px 48px rgba(20, 24, 40, 0.18);
@@ -139,6 +169,21 @@ body {
   background: rgba(var(--accent-rgb), 0.35);
 }
 
+/* Screen-reader-only text; `.sr-only-focusable` (skip links) appears on focus. */
+.sr-only,
+.sr-only-focusable:not(:focus):not(:focus-within) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* ── Baseline for EVERY button ───────────────────────────────────────────── */
 /* Zero-specificity (:where) so component styles always win — this only fills
    the gaps: inherited font, a tactile press, a disabled cursor, and one
@@ -154,11 +199,31 @@ body {
 :where(button):disabled {
   cursor: not-allowed;
 }
+/* One opaque keyboard focus ring for everything focusable (WCAG 2.4.7/2.4.11,
+   ≥3:1 against the surface via the per-theme --focus-color). Fields get an
+   inset-friendly offset; native checkboxes/ranges, tabindex'd divs, summaries
+   and ARIA widgets are included so none relies on a faint box-shadow. */
 button:focus-visible,
 a:focus-visible,
-[role='button']:focus-visible {
-  outline: 2px solid var(--accent);
+summary:focus-visible,
+[tabindex]:not([tabindex='-1']):focus-visible,
+[role='button']:focus-visible,
+[role='tab']:focus-visible,
+[role='menuitem']:focus-visible,
+[role='option']:focus-visible,
+[role='switch']:focus-visible,
+[role='radio']:focus-visible,
+input[type='checkbox']:focus-visible,
+input[type='radio']:focus-visible,
+input[type='range']:focus-visible {
+  outline: 2px solid var(--focus-color);
   outline-offset: 2px;
+}
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 /* ── Buttons ──────────────────────────────────────────────────────────────── */
@@ -191,7 +256,6 @@ a:focus-visible,
     border-color var(--dur) ease,
     box-shadow var(--dur-slow) ease,
     opacity var(--dur) ease;
-  outline: none;
   white-space: nowrap;
   color: var(--t1);
   background: var(--elevated);
@@ -204,9 +268,11 @@ a:focus-visible,
   background: var(--hover);
 }
 
+/* Disabled controls are exempt from 1.4.3, but keep them legible: dim with a
+   dashed outline + muted text rather than relying on opacity alone. */
 .btn:disabled,
 .btn.is-disabled {
-  opacity: 0.45;
+  opacity: 0.6;
   cursor: not-allowed;
   box-shadow: none;
 }
@@ -214,8 +280,8 @@ a:focus-visible,
 .btn-primary {
   background: linear-gradient(
     135deg,
-    var(--accent),
-    color-mix(in srgb, var(--accent) 78%, var(--accent-2))
+    var(--accent-strong),
+    color-mix(in srgb, var(--accent-strong) 78%, var(--accent-strong-2))
   );
   color: var(--on-accent);
   box-shadow:
@@ -226,8 +292,8 @@ a:focus-visible,
 .btn-primary:hover:not(:disabled) {
   background: linear-gradient(
     135deg,
-    var(--accent-hover),
-    color-mix(in srgb, var(--accent-hover) 74%, var(--accent-2))
+    var(--accent-strong-hover),
+    color-mix(in srgb, var(--accent-strong-hover) 74%, var(--accent-strong-2))
   );
   box-shadow:
     0 1px 0 rgba(255, 255, 255, 0.18) inset,
@@ -243,7 +309,7 @@ a:focus-visible,
   background: linear-gradient(
     105deg,
     transparent 30%,
-    rgba(255, 255, 255, 0.28) 50%,
+    rgba(255, 255, 255, 0.12) 50%,
     transparent 70%
   );
   transform: translateX(-120%);
@@ -256,7 +322,7 @@ a:focus-visible,
 
 .btn-soft {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .btn-soft:hover:not(:disabled) {
   background: rgba(var(--accent-rgb), 0.24);
@@ -285,7 +351,7 @@ a:focus-visible,
 
 .btn-danger {
   background: rgba(var(--danger-rgb), 0.13);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .btn-danger:hover:not(:disabled) {
@@ -293,11 +359,11 @@ a:focus-visible,
 }
 
 .btn-danger-solid {
-  background: var(--danger);
+  background: var(--danger-solid);
   color: #fff;
 }
 .btn-danger-solid:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 86%, #000);
+  background: color-mix(in srgb, var(--danger-solid) 86%, #000);
   box-shadow: 0 4px 16px rgba(var(--danger-rgb), 0.4);
 }
 
@@ -412,13 +478,16 @@ a:focus-visible,
   color: var(--t1);
 }
 
-.icon-btn.is-active {
+.icon-btn.is-active,
+.icon-btn[aria-pressed='true'] {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
+  /* not colour alone (1.4.1): an underline marks the active state too */
+  box-shadow: inset 0 -2px 0 currentColor;
 }
 
 .icon-btn:disabled {
-  opacity: 0.3;
+  opacity: 0.45;
 }
 
 .icon-btn svg {
@@ -449,7 +518,7 @@ a:focus-visible,
   align-items: center;
   justify-content: center;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
   border-radius: 10px;
@@ -464,7 +533,7 @@ a:focus-visible,
   gap: 5px;
   padding: 3px 10px;
   border-radius: var(--r-pill);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--elevated);
   color: var(--t2);
   font-family: var(--font);
@@ -484,10 +553,13 @@ a:focus-visible,
   border-color: var(--border-strong);
 }
 .chip.is-active,
-.chip.active {
+.chip.active,
+.chip[aria-pressed='true'] {
   background: var(--adim);
-  border-color: rgba(var(--accent-rgb), 0.45);
-  color: var(--accent);
+  border-color: var(--accent-text);
+  color: var(--accent-text);
+  /* a second, non-colour cue: the active chip has a doubled outline */
+  box-shadow: inset 0 0 0 1px var(--accent-text);
 }
 
 /* ── Segmented control ────────────────────────────────────────────────────── */
@@ -498,7 +570,7 @@ a:focus-visible,
   padding: 3px;
   border-radius: var(--r-md);
   background: var(--elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
 }
 .seg-btn {
   flex: 1;
@@ -527,10 +599,14 @@ a:focus-visible,
   color: var(--t1);
 }
 .seg-btn.active,
-.seg-btn.is-active {
+.seg-btn.is-active,
+.seg-btn[aria-pressed='true'],
+.seg-btn[aria-checked='true'] {
   background: var(--surface);
   color: var(--t1);
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    var(--shadow-sm),
+    inset 0 0 0 1px var(--control-border);
 }
 
 /* ── Switch (a styled checkbox) ───────────────────────────────────────────── */
@@ -543,7 +619,7 @@ input[type='checkbox'].switch {
   height: 20px;
   padding: 0;
   border-radius: var(--r-pill);
-  border: 1px solid var(--border-strong);
+  border: 1px solid var(--control-border);
   background: var(--elevated);
   cursor: pointer;
   transition:
@@ -564,8 +640,8 @@ input[type='checkbox'].switch::after {
     background var(--dur) ease;
 }
 input[type='checkbox'].switch:checked {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--focus-color);
+  border-color: var(--focus-color);
 }
 input[type='checkbox'].switch:checked::after {
   transform: translateX(14px);
@@ -665,7 +741,7 @@ textarea {
   font-size: 13px;
   color: var(--t1);
   background: var(--elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-sm);
   padding: 8px 11px;
   width: 100%;
@@ -679,13 +755,13 @@ textarea {
 input:hover:not(:focus):not(:disabled),
 select:hover:not(:focus):not(:disabled),
 textarea:hover:not(:focus):not(:disabled) {
-  border-color: var(--border-strong);
+  border-color: var(--t3);
 }
 
 input:focus,
 select:focus,
 textarea:focus {
-  border-color: var(--accent);
+  border-color: var(--focus-color);
   box-shadow: var(--focus-ring);
 }
 
@@ -714,6 +790,11 @@ select {
   padding-right: 30px;
   cursor: pointer;
 }
+/* The chevron is a data-URI so it can't read a token: the light theme gets a
+   darker one (≥3:1 on --elevated, WCAG 1.4.11). Ink/medieval paint their own. */
+[data-theme='light'] select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%23564c3e' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+}
 
 /* Native checkboxes/radios pick up the accent (the reset above strips their
    look via `appearance: none`, so restore it). Same specificity as `input`, so
@@ -722,11 +803,11 @@ input:where([type='checkbox']:not(.switch), [type='radio']) {
   appearance: auto;
   width: auto;
   padding: 0;
-  accent-color: var(--accent);
+  accent-color: var(--focus-color);
   box-shadow: none;
 }
 input:where([type='range']) {
-  accent-color: var(--accent);
+  accent-color: var(--focus-color);
 }
 input:where([type='color']) {
   padding: 2px;
@@ -956,5 +1037,76 @@ input:where([type='color']) {
   }
   :where(button):not(:disabled):active {
     scale: none;
+  }
+  /* A loading indicator is essential motion: slow it rather than freeze it,
+     otherwise a busy button just looks dead. */
+  .spinner,
+  .btn.is-loading::after {
+    animation-duration: 1.8s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+
+/* ── Contrast preferences (WCAG 1.4.11, 1.4.1) ───────────────────────────── */
+/* "More contrast": firm up hairlines and dim text in every theme. */
+@media (prefers-contrast: more) {
+  :root:root:root {
+    --border: var(--control-border);
+    --border-strong: var(--t2);
+    --t3: var(--t2);
+    --control-border: var(--t2);
+  }
+}
+
+/* Windows High Contrast / forced colours: states drawn only with background
+   or box-shadow vanish, so give them real borders/outlines in system colours. */
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight !important;
+    outline-offset: 2px;
+  }
+  .btn,
+  .icon-btn,
+  .chip,
+  .seg-btn,
+  .badge {
+    border: 1px solid ButtonText;
+  }
+  .btn-primary,
+  .chip.active,
+  .chip.is-active,
+  .seg-btn.active,
+  .seg-btn.is-active,
+  .icon-btn.is-active,
+  .icon-btn[aria-pressed='true'],
+  .chip[aria-pressed='true'],
+  .seg-btn[aria-pressed='true'],
+  .seg-btn[aria-checked='true'] {
+    border: 2px solid Highlight;
+    forced-color-adjust: none;
+    background: Canvas;
+    color: CanvasText;
+  }
+  input[type='checkbox'].switch {
+    forced-color-adjust: none;
+    border: 2px solid ButtonText;
+    background: Canvas;
+  }
+  input[type='checkbox'].switch::after {
+    background: ButtonText;
+  }
+  input[type='checkbox'].switch:checked {
+    background: Highlight;
+    border-color: Highlight;
+  }
+  input[type='checkbox'].switch:checked::after {
+    background: HighlightText;
+  }
+  .btn:disabled,
+  .btn.is-disabled,
+  .icon-btn:disabled {
+    opacity: 1;
+    color: GrayText;
+    border-color: GrayText;
   }
 }

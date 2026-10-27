@@ -1,17 +1,24 @@
 <template>
   <!-- A chronicle date: a year, optionally refined to a month and a day.
        Emits a year/month/day-precision DateValue, or null when the year is blank. -->
-  <div class="di" :class="{ empty: !year && year !== 0 }">
+  <div
+    class="di"
+    :class="{ empty: !year && year !== 0 }"
+    role="group"
+    :aria-labelledby="labelledby || undefined"
+  >
     <input
       class="di-year"
       type="number"
       :value="year"
+      :aria-label="placeholder || t('chronicle.date.year')"
       :placeholder="placeholder || t('chronicle.date.year')"
       step="1"
       @input="setYear($event.target.value)"
     />
     <select
       class="di-month"
+      :aria-label="t('chronicle.date.month')"
       :value="month || ''"
       :disabled="!hasYear"
       @change="setMonth($event.target.value)"
@@ -26,6 +33,7 @@
       min="1"
       max="31"
       :value="day || ''"
+      :aria-label="t('chronicle.date.day')"
       :placeholder="t('chronicle.date.day')"
       @input="setDay($event.target.value)"
     />
@@ -39,7 +47,9 @@ import { useI18n } from '../../i18n'
 const props = defineProps({
   modelValue: { type: Object, default: null },
   // Blank → the localized 'Year'.
-  placeholder: { type: String, default: '' }
+  placeholder: { type: String, default: '' },
+  // id of the element that names this date (the group label)
+  labelledby: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue'])
 
@@ -84,9 +94,9 @@ function setDay(v) {
 }
 .di input,
 .di select {
-  height: 30px;
+  min-height: 30px;
   border-radius: var(--r-sm);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--elevated);
   color: var(--t1);
   font-family: var(--font);
@@ -101,6 +111,11 @@ function setDay(v) {
 .di select:focus {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
+}
+.di input:focus-visible,
+.di select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .di-year {
   width: 84px;

@@ -19,7 +19,7 @@
         class="nd-pop"
         role="dialog"
         :aria-label="t('nameGen.title')"
-        @keydown.esc.stop.prevent="close"
+        @keydown.esc.stop.prevent="closeAndRefocus"
       >
         <div class="nd-head">
           <UiIcon class="nd-head-icon" name="dices" :size="14" />
@@ -29,7 +29,7 @@
             type="button"
             :title="t('nameGen.close')"
             :aria-label="t('nameGen.close')"
-            @click="close"
+            @click="closeAndRefocus"
           >
             <UiIcon name="x" :size="14" />
           </button>
@@ -63,6 +63,7 @@
             :key="s.full"
             class="chip nd-chip"
             :class="{ active: i === appliedIdx }"
+            :aria-pressed="i === appliedIdx"
             type="button"
             :style="{ '--i': i }"
             :title="t('nameGen.useName', { name: s.full })"
@@ -291,6 +292,11 @@ function onSourceChange(e) {
 function close() {
   open.value = false
 }
+// Closing from inside the popover hands focus back to the dice button.
+function closeAndRefocus() {
+  open.value = false
+  rootEl.value?.querySelector('.nd-dice')?.focus()
+}
 
 function onDocPointer(e) {
   if (open.value && rootEl.value && !rootEl.value.contains(e.target)) close()
@@ -323,7 +329,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
 }
 .nd-dice:hover,
 .nd.open .nd-dice {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.45);
   background: var(--adim);
 }
@@ -386,7 +392,7 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
   gap: 6px;
 }
 .nd-head-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .nd-title {
   flex: 1;
@@ -398,8 +404,8 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocPointer))
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 5px;

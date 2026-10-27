@@ -1,5 +1,10 @@
 <template>
-  <div class="codex" :class="['cx-' + (store.isLightTheme ? 'light' : 'dark')]">
+  <div
+    class="codex"
+    role="region"
+    :aria-label="t('directory.modes.codex.label')"
+    :class="['cx-' + (store.isLightTheme ? 'light' : 'dark')]"
+  >
     <!-- Empty codex -->
     <div v-if="!persons.length" class="cx-empty">
       <div class="cx-empty-icon"><UiIcon name="book-open" :size="44" :stroke="1.5" /></div>
@@ -34,6 +39,8 @@
             <button
               v-for="l in letters"
               :key="l.ch"
+              :aria-pressed="l.ch === activeLetter"
+              type="button"
               class="cx-jump-l"
               :class="{ on: l.ch === activeLetter }"
               :title="t('directory.codex.jumpTo', { ch: l.ch })"
@@ -55,29 +62,45 @@
         </header>
 
         <div ref="listEl" class="cx-list" @scroll.passive="onListScroll">
-          <div :key="enterKey" class="cx-list-sizer" :style="{ height: listHeight + 'px' }">
+          <div
+            :key="enterKey"
+            class="cx-list-sizer"
+            role="list"
+            :aria-label="t('rail.directory')"
+            :style="{ height: listHeight + 'px' }"
+          >
             <div
               class="cx-marker"
               :style="{ transform: `translateY(${INDEX_PAD + active * INDEX_ROW_H}px)` }"
               aria-hidden="true"
             ></div>
-            <button
+            <div
               v-for="r in rows"
               :key="r.p.id"
-              class="cx-row"
-              :class="{ on: r.i === active, dead: r.dead }"
-              :style="r.style"
-              @click="turnTo(r.i)"
+              class="a11y-li"
+              role="listitem"
+              :aria-setsize="persons.length"
+              :aria-posinset="r.i + 1"
             >
-              <span class="cx-row-no">{{ r.no }}</span>
-              <span class="cx-row-av" :style="{ '--rc': r.color }">
-                <IndexArt :person="r.p" />
-              </span>
-              <span class="cx-row-name">{{ r.p.name || t('directory.codex.unnamed') }}</span>
-              <span v-if="r.dead" class="cx-row-mark" :title="t('directory.codex.deceased')">
-                <UiIcon name="moon" :size="12" :label="t('directory.codex.deceased')" />
-              </span>
-            </button>
+              <button
+                type="button"
+                class="cx-row"
+                :class="{ on: r.i === active, dead: r.dead }"
+                :style="r.style"
+                :aria-current="r.i === active ? 'true' : undefined"
+                :aria-label="personLabel(r.p)"
+                @click="turnTo(r.i)"
+              >
+                <span class="cx-row-no">{{ r.no }}</span>
+                <span class="cx-row-av" :style="{ '--rc': r.color }">
+                  <IndexArt :person="r.p" />
+                </span>
+                <span class="cx-row-name">{{ r.p.name || t('directory.codex.unnamed') }}</span>
+                <span v-if="r.dead" class="cx-row-mark" :title="t('directory.codex.deceased')">
+                  <UiIcon name="moon" :size="12" :label="t('directory.codex.deceased')" />
+                </span>
+              </button>
+            </div>
           </div>
         </div>
       </aside>
@@ -108,9 +131,11 @@
               <div class="cx-hero">
                 <div class="cx-portrait">
                   <button
+                    type="button"
                     class="cx-frame"
                     :style="{ '--sc': L.e.genderColor }"
                     :title="t('directory.codex.openProfile')"
+                    :aria-label="`${t('directory.codex.openProfile')}: ${personLabel(L.e.p)}`"
                     :tabindex="L.kind === 'leaf' ? -1 : null"
                     @click="openProfile(L.e.p.id)"
                   >
@@ -282,6 +307,7 @@
                           <template v-for="(r, ri) in g.shown" :key="r.id">
                             <button
                               v-if="r.linked"
+                              type="button"
                               class="cx-rel"
                               :title="t('directory.codex.turnTo', { name: r.name })"
                               :tabindex="L.kind === 'leaf' ? -1 : null"
@@ -318,6 +344,7 @@
 
               <footer class="cx-foot">
                 <button
+                  type="button"
                   class="cx-turn"
                   :disabled="L.e.i <= 0"
                   :tabindex="L.kind === 'leaf' ? -1 : null"
@@ -331,6 +358,7 @@
                   t('directory.codex.folio', { i: L.e.i + 1, n: persons.length })
                 }}</span>
                 <button
+                  type="button"
                   class="cx-turn"
                   :disabled="L.e.i >= persons.length - 1"
                   :tabindex="L.kind === 'leaf' ? -1 : null"
@@ -342,6 +370,7 @@
                 </button>
                 <span class="cx-foot-sp"></span>
                 <button
+                  type="button"
                   class="cx-open"
                   :tabindex="L.kind === 'leaf' ? -1 : null"
                   @click="openProfile(L.e.p.id)"
@@ -377,6 +406,7 @@ import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick, h } from 'v
 import { useMainStore } from '../../store/index.js'
 import { ageOf, isDeceased } from './peopleLayout.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 import { useThumbnail } from './useThumbnail.js'
 import { useI18n } from '../../i18n'
 import { relTypeLabel, relRoleLabel, defaultNameLabel } from '../../lib/dataLabels'
@@ -1040,6 +1070,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 /* ── Palette: paper + ink + gilt, all derived from the theme tokens ── */
 .codex {
   --paper: color-mix(in srgb, var(--surface) 88%, var(--amber));
@@ -1153,8 +1186,8 @@ onBeforeUnmount(() => {
   display: none;
 }
 .cx-jump-l {
-  min-width: 19px;
-  height: 19px;
+  min-width: 24px;
+  height: 24px;
   padding: 0 3px;
   border: none;
   border-radius: 5px;
@@ -1175,7 +1208,7 @@ onBeforeUnmount(() => {
 }
 .cx-jump-l.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .cx-jump-no {
   margin-left: auto;
@@ -1202,6 +1235,10 @@ onBeforeUnmount(() => {
 }
 .cx-jump-no input:focus {
   border-color: var(--accent);
+}
+.cx-jump-no input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .cx-list {
@@ -1291,7 +1328,7 @@ onBeforeUnmount(() => {
   font-variant-numeric: tabular-nums;
 }
 .cx-row.on .cx-row-no {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .cx-row-av {
   --rc: var(--accent);
@@ -1788,7 +1825,7 @@ onBeforeUnmount(() => {
   border-left: 1px dotted color-mix(in srgb, var(--rule) 60%, transparent);
 }
 .cx-vitals dt {
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -1819,7 +1856,7 @@ onBeforeUnmount(() => {
   display: flex;
   justify-content: space-between;
   gap: 10px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 2px;
   text-transform: uppercase;
@@ -1919,7 +1956,7 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   font-family: var(--serif);
   font-style: normal;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--ink-3);
   font-variant-numeric: tabular-nums;
@@ -2100,7 +2137,7 @@ onBeforeUnmount(() => {
   fill: var(--ink);
 }
 .cx-ros-cap {
-  font-size: 8px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.6px;
   text-anchor: middle;
@@ -2125,7 +2162,7 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 1.6px;
   text-transform: uppercase;
@@ -2159,7 +2196,7 @@ onBeforeUnmount(() => {
   transition: color 0.15s;
 }
 .cx-rel:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration-style: solid;
   text-decoration-color: var(--accent);
 }

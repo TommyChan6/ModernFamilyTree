@@ -56,6 +56,7 @@
         'hover-person': hoverKind === 'person',
         'hover-zone': hoverKind === 'zone'
       }"
+      data-click-redundant
       @pointerdown="onStageDown"
       @pointermove="onStageHover"
       @pointerleave="onStageLeave"
@@ -66,8 +67,19 @@
       @dragleave="onSidebarDragLeave"
       @drop.prevent="onSidebarDrop"
     >
-      <canvas ref="glEl" class="fx-canvas"></canvas>
-      <canvas ref="overlayEl" class="fx-canvas"></canvas>
+      <canvas ref="glEl" class="fx-canvas" aria-hidden="true"></canvas>
+      <!-- Interactive surface: arrows pan, + / - / 0 zoom and fit (onCanvasKeydown);
+         Tab is never captured. People and their groups are listed in the CanvasAlt
+         at the end of the stage, which also has the no-drag "add to group" form. -->
+      <canvas
+        ref="overlayEl"
+        class="fx-canvas"
+        role="application"
+        tabindex="0"
+        :aria-label="t('a11y.groups.canvasLabel')"
+        aria-describedby="fx-alt-summary"
+        @keydown="onCanvasKeydown"
+      ></canvas>
 
       <!-- Empty state -->
       <div v-if="!activeFactions.length" class="fx-empty">
@@ -155,6 +167,7 @@
                   :class="{ on: focusGender === o.id, 'is-icon': !!o.icon }"
                   :title="o.icon ? t(o.labelKey) : undefined"
                   :aria-label="t(o.labelKey)"
+                  :aria-pressed="focusGender === o.id"
                   @click="focusGender = o.id"
                 >
                   <UiIcon v-if="o.icon" :name="o.icon" :size="14" />
@@ -171,6 +184,7 @@
                   class="fx-focus-chip"
                   :class="{ on: focusLife === o.id }"
                   :disabled="o.id !== 'all' && !store.currentDate"
+                  :aria-pressed="focusLife === o.id"
                   @click="focusLife = o.id"
                 >
                   {{ t(o.labelKey) }}
@@ -196,8 +210,10 @@
               :class="{ off: f.visible === false }"
               @mouseenter="hoverFactionId = f.visible === false ? null : f.id"
               @mouseleave="hoverFactionId = null"
+              @focusin="hoverFactionId = f.visible === false ? null : f.id"
+              @focusout="hoverFactionId = null"
             >
-              <span class="fx-mdot" :style="{ background: f.color }"></span>
+              <span class="fx-mdot" aria-hidden="true" :style="{ background: f.color }"></span>
               <span class="fx-mname" :title="defaultNameLabel(f.name)">{{
                 defaultNameLabel(f.name)
               }}</span>
@@ -238,15 +254,23 @@
         </div>
         <div class="fx-tray-hint">{{ t('groups.trayHint') }}</div>
         <div class="fx-tray-chips">
-          <div
+          <button
             v-for="p in trayChips"
             :key="p.id"
+            type="button"
             class="fx-chip"
+            :title="t('a11y.groups.chipHint')"
             @pointerdown.stop="onTrayChipDown(p, $event)"
+            @click.stop="onTrayChipClick(p, $event)"
           >
-            <span class="fx-chip-dot" :style="{ background: genderColor(p.gender) }"></span>
+            <span
+              class="fx-chip-dot"
+              aria-hidden="true"
+              :style="{ background: genderColor(p.gender) }"
+            ></span>
             <span class="fx-chip-name">{{ trunc(p.name, 16) }}</span>
-          </div>
+            <span class="sr-only">, {{ genderWord(p.gender) }}</span>
+          </button>
           <div v-if="trayOverflow" class="fx-chip fx-chip-more" :title="t('groups.trayMoreTitle')">
             {{ t('groups.trayMore', { n: trayOverflow }) }}
           </div>
@@ -257,14 +281,17 @@
       <Transition name="fxpop">
         <div
           v-if="fEdit"
+          ref="fEditEl"
           class="fx-popup fx-fedit"
+          role="dialog"
+          :aria-label="t('groups.editGroup')"
           :style="{ left: fEdit.px + 'px', top: fEdit.py + 'px' }"
           @pointerdown.stop
           @wheel.stop
           @click.stop
         >
           <div class="fx-popup-title">
-            <span class="fx-mdot" :style="{ background: fEdit.color }"></span>
+            <span class="fx-mdot" aria-hidden="true" :style="{ background: fEdit.color }"></span>
             {{ t('groups.editGroup') }}
           </div>
           <input
@@ -272,6 +299,7 @@
             v-model="fEdit.name"
             class="fx-input"
             :placeholder="t('groups.groupName')"
+            :aria-label="t('groups.groupName')"
             @keydown.enter="saveFactionEdit"
             @keydown.escape="fEdit = null"
           />
@@ -282,6 +310,8 @@
               class="fx-swatch"
               :class="{ active: fEdit.color === c }"
               :style="{ background: c }"
+              :aria-label="t('a11y.groups.colorSwatch', { color: c })"
+              :aria-pressed="fEdit.color === c"
               @click="fEdit.color = c"
             ></button>
           </div>
@@ -305,15 +335,23 @@
       <Transition name="fxpop">
         <div
           v-if="pPop && pPopPerson"
+          ref="pPopEl"
           class="fx-popup fx-ppop"
+          role="dialog"
+          :aria-label="pPopPerson.name || t('groups.unnamed')"
           :style="{ left: pPop.px + 'px', top: pPop.py + 'px' }"
           @pointerdown.stop
           @wheel.stop
           @click.stop
         >
           <div class="fx-popup-title">
-            <span class="fx-mdot" :style="{ background: genderColor(pPopPerson.gender) }"></span>
+            <span
+              class="fx-mdot"
+              aria-hidden="true"
+              :style="{ background: genderColor(pPopPerson.gender) }"
+            ></span>
             {{ pPopPerson.name || t('groups.unnamed') }}
+            <span class="sr-only">, {{ genderWord(pPopPerson.gender) }}</span>
           </div>
           <div class="fx-chips">
             <span
@@ -322,9 +360,10 @@
               class="fx-fchip"
               :style="{ borderColor: f.color }"
             >
-              <span class="fx-mdot" :style="{ background: f.color }"></span>
+              <span class="fx-mdot" aria-hidden="true" :style="{ background: f.color }"></span>
               {{ defaultNameLabel(f.name) }}
               <button
+                type="button"
                 class="fx-fchip-x"
                 :title="t('groups.removeFromGroup')"
                 :aria-label="t('groups.removeFromGroup')"
@@ -337,12 +376,18 @@
               t('groups.emptyTitle')
             }}</span>
           </div>
-          <select v-if="pPopAddable.length" class="fx-select" @change="onAddToFaction($event)">
-            <option value="" disabled selected>{{ t('groups.addToGroup') }}</option>
-            <option v-for="f in pPopAddable" :key="f.id" :value="f.id">
-              {{ defaultNameLabel(f.name) }}
-            </option>
-          </select>
+          <!-- Choose, then press Add: a bare @change would add on the first arrow key -->
+          <div v-if="pPopAddable.length" class="fx-add-row">
+            <select v-model="popAddId" class="fx-select" :aria-label="t('groups.addToGroup')">
+              <option value="" disabled>{{ t('groups.addToGroup') }}</option>
+              <option v-for="f in pPopAddable" :key="f.id" :value="f.id">
+                {{ defaultNameLabel(f.name) }}
+              </option>
+            </select>
+            <button type="button" class="fx-pbtn" :disabled="!popAddId" @click="onAddToFaction">
+              {{ t('a11y.groups.addButton') }}
+            </button>
+          </div>
           <div class="fx-popup-actions">
             <button class="fx-pbtn" @click="openPersonProfile">
               {{ t('groups.openProfile') }}
@@ -352,6 +397,52 @@
           </div>
         </div>
       </Transition>
+
+      <!-- Text alternative: groups with their members, plus the no-drag way to add
+         someone to a group (WCAG 1.1.1 / 2.5.7). Hidden until something in it has focus. -->
+      <CanvasAlt id="fx-alt" :label="t('a11y.groups.altLabel')">
+        <p id="fx-alt-summary">
+          {{
+            t('a11y.groups.altSummary', {
+              groups: activeFactions.length,
+              people: store.persons.length
+            })
+          }}
+        </p>
+        <form v-if="activeFactions.length" class="fx-alt-add" @submit.prevent="altAddToGroup">
+          <AppField v-slot="{ id }" :label="t('a11y.groups.addPerson')">
+            <select :id="id" v-model="altPerson" class="fx-select">
+              <option value="" disabled>{{ t('a11y.groups.choosePerson') }}</option>
+              <option v-for="p in altPeople" :key="p.id" :value="p.id">
+                {{ p.name || t('groups.unnamed') }}
+              </option>
+            </select>
+          </AppField>
+          <AppField v-slot="{ id }" :label="t('groups.addToGroup')">
+            <select :id="id" v-model="altGroup" class="fx-select">
+              <option value="" disabled>{{ t('a11y.groups.chooseGroup') }}</option>
+              <option v-for="f in activeFactions" :key="f.id" :value="f.id">
+                {{ defaultNameLabel(f.name) }}
+              </option>
+            </select>
+          </AppField>
+          <button type="submit" class="btn btn-sm btn-primary" :disabled="!altPerson || !altGroup">
+            {{ t('a11y.groups.addButton') }}
+          </button>
+        </form>
+        <section v-for="g in altGroups" :key="g.id" class="fx-alt-group">
+          <h3>
+            {{ g.name }} ({{ t('a11y.groups.memberCount', { n: g.total }) }}){{
+              g.hidden ? ' – ' + t('a11y.groups.hiddenGroup') : ''
+            }}
+          </h3>
+          <ul>
+            <li v-for="(m, i) in g.members" :key="i">{{ m }}</li>
+          </ul>
+          <p v-if="g.more > 0">{{ t('a11y.groups.moreMembers', { n: g.more }) }}</p>
+        </section>
+        <p v-if="altOverflow > 0">{{ t('a11y.groups.altOverflow', { n: altOverflow }) }}</p>
+      </CanvasAlt>
     </div>
 
     <!-- Scene tab strip (this view's scenes = the old scenario bar) -->
@@ -403,6 +494,11 @@ import MiniMap from './MiniMap.vue'
 import CanvasToggles from './CanvasToggles.vue'
 import UiIcon from './ui/UiIcon.js'
 import IconPicker from './ui/IconPicker.vue'
+import AppField from './ui/AppField.vue'
+import CanvasAlt from './ui/CanvasAlt.vue'
+import { announce, useModalA11y } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
+import { dirOfKey, panDelta } from './graph/graphKeyNav'
 import { confirmDialog } from '../lib/dialogs.js'
 import { translate as tr, useI18n } from '../i18n'
 import { nounLabel, defaultNameLabel } from '../lib/dataLabels'
@@ -823,6 +919,13 @@ function genderColor(g) {
   return store.graphSettings.unknownColor
 }
 
+/** The gender in words — colour alone never carries it (WCAG 1.4.1). */
+function genderWord(g) {
+  if (g === 'male') return tr('data.gender.male')
+  if (g === 'female') return tr('data.gender.female')
+  return tr('a11y.groups.genderUnknown')
+}
+
 function trunc(s, n) {
   s = s || tr('groups.unnamed')
   return s.length > n ? s.slice(0, n - 1) + '…' : s
@@ -1176,6 +1279,30 @@ function onWheel(e) {
   syncCam()
 }
 
+// Keyboard on the focused canvas (WCAG 2.1.1): arrows pan (Shift = bigger),
+// + / - zoom, 0 fits everything. The bare keys honour singleKeyAllowed().
+function onCanvasKeydown(e) {
+  if (e.defaultPrevented || e.target !== overlayEl.value) return
+  const dir = dirOfKey(e.key)
+  if (dir) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return
+    cancelTween()
+    const { dx, dy } = panDelta(dir, e.shiftKey)
+    tx.value += dx
+    ty.value += dy
+    syncCam()
+    e.preventDefault()
+    return
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (!singleKeyAllowed(e)) return
+  if (e.key === '+' || e.key === '=') zoomBy(1.3333)
+  else if (e.key === '-' || e.key === '_') zoomBy(0.75)
+  else if (e.key === '0') fitAll(true)
+  else return
+  e.preventDefault()
+}
+
 function onStageClick() {
   if (suppressClick) {
     suppressClick = false
@@ -1442,6 +1569,19 @@ function onTrayMove(e) {
   dropTargetId.value = over ? zoneAt(w)?.id || null : null
 }
 
+// Keyboard / assistive-tech activation of a tray chip (click with no pointer,
+// detail 0): open the person popup, which holds the no-drag "add to group" picker.
+// A real mouse click is the tap handled in onTrayUp (it opens the profile).
+function onTrayChipClick(p, e) {
+  if (e.detail !== 0) return
+  const el = e.currentTarget
+  const r = el.getBoundingClientRect()
+  const s = stageEl.value.getBoundingClientRect()
+  fEdit.value = null
+  const { px, py } = clampPopup(r.left - s.left, r.top - s.top - 230, 240, 220)
+  pPop.value = { id: p.id, px, py }
+}
+
 function onTrayUp(e) {
   window.removeEventListener('pointermove', onTrayMove)
   window.removeEventListener('pointerup', onTrayUp)
@@ -1624,10 +1764,72 @@ const pPopAddable = computed(() =>
     : []
 )
 
-function onAddToFaction(e) {
-  const fid = e.target.value
-  e.target.value = ''
-  if (fid && pPop.value) store.addPersonToGroup(pPop.value.id, fid)
+const popAddId = ref('')
+const fEditEl = ref(null)
+const pPopEl = ref(null)
+// Escape closes both popups; focus goes back to whatever opened them.
+useModalA11y(fEditEl, { onClose: () => (fEdit.value = null) })
+useModalA11y(pPopEl, { onClose: () => (pPop.value = null) })
+watch(pPop, () => (popAddId.value = ''))
+
+function onAddToFaction() {
+  const fid = popAddId.value
+  popAddId.value = ''
+  if (fid && pPop.value) {
+    const f = factionById.value.get(fid)
+    store.addPersonToGroup(pPop.value.id, fid)
+    announce(
+      tr('a11y.groups.added', {
+        name: pPopPerson.value?.name || tr('groups.unnamed'),
+        group: defaultNameLabel(f?.name || '')
+      })
+    )
+  }
+}
+
+// ── Text alternative: groups → members, capped, + the no-drag add form ────────
+const ALT_MEMBER_CAP = 300
+const altGroups = computed(() => {
+  let budget = ALT_MEMBER_CAP
+  return activeFactions.value.map((f) => {
+    const ids = f.member_ids || []
+    const shown = ids.slice(0, Math.max(0, budget))
+    budget -= shown.length
+    return {
+      id: f.id,
+      name: defaultNameLabel(f.name),
+      hidden: f.visible === false,
+      total: ids.length,
+      more: ids.length - shown.length,
+      members: shown.map((id) => {
+        const p = personById.value.get(id)
+        return `${p?.name || tr('groups.unnamed')} (${genderWord(p?.gender)})`
+      })
+    }
+  })
+})
+const altOverflow = computed(() => altGroups.value.reduce((n, g) => n + g.more, 0))
+const ALT_PEOPLE_CAP = 500
+const altPeople = computed(() =>
+  store.persons
+    .slice()
+    .sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+    .slice(0, ALT_PEOPLE_CAP)
+)
+const altPerson = ref('')
+const altGroup = ref('')
+async function altAddToGroup() {
+  if (!altPerson.value || !altGroup.value) return
+  const p = personById.value.get(altPerson.value)
+  const f = factionById.value.get(altGroup.value)
+  await store.addPersonToGroup(altPerson.value, altGroup.value)
+  announce(
+    tr('a11y.groups.added', {
+      name: p?.name || tr('groups.unnamed'),
+      group: defaultNameLabel(f?.name || '')
+    })
+  )
+  altPerson.value = ''
 }
 
 function openPersonProfile() {
@@ -1884,7 +2086,7 @@ onBeforeUnmount(() => {
 .fx-count {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
@@ -1949,6 +2151,36 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: 100%;
+}
+/* Keyboard focus on the canvas: an inset ring. Mouse focus stays quiet. */
+.fx-canvas:focus {
+  outline: none;
+}
+.fx-canvas:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.fx-add-row {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.fx-alt-add {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-end;
+  margin: 8px 0;
+}
+.fx-alt-group h3 {
+  margin: 10px 0 2px;
+  font-size: var(--fs-md);
+}
+.fx-alt-group ul {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
 }
 
 /* ── Zoom controls (shared control-bar style) ────────────── */
@@ -2039,8 +2271,8 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: 10px;
 }
-.fx-focus-row.fx-focus-off {
-  opacity: 0.55;
+.fx-focus-row.fx-focus-off .fx-focus-label {
+  color: var(--t3);
 }
 .fx-focus-label {
   font-size: 12px;
@@ -2084,7 +2316,7 @@ onBeforeUnmount(() => {
 .fx-focus-chip.on {
   background: var(--adim);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .fx-focus-chip:disabled {
   opacity: 0.5;
@@ -2111,7 +2343,11 @@ onBeforeUnmount(() => {
 .fx-mrow:hover {
   background: var(--hover);
 }
-.fx-mrow.off {
+.fx-mrow.off .fx-mname,
+.fx-mrow.off .fx-mcount {
+  color: var(--t3);
+}
+.fx-mrow.off .fx-mdot {
   opacity: 0.45;
 }
 .fx-mdot {
@@ -2140,8 +2376,8 @@ onBeforeUnmount(() => {
   border: none;
   background: transparent;
   color: var(--t3);
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 6px;
   cursor: pointer;
   display: flex;
@@ -2161,7 +2397,7 @@ onBeforeUnmount(() => {
 }
 .fx-mbtn:hover {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .fx-mfoot {
   font-size: 11px;
@@ -2201,7 +2437,7 @@ onBeforeUnmount(() => {
 .fx-tray-count {
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 0 6px;
   border-radius: 8px;
@@ -2226,6 +2462,7 @@ onBeforeUnmount(() => {
   background: var(--elevated);
   border: 1px solid var(--border);
   border-radius: 20px;
+  font-family: var(--font);
   font-size: 12.5px;
   font-weight: 600;
   color: var(--t2);
@@ -2305,8 +2542,8 @@ onBeforeUnmount(() => {
   flex-wrap: wrap;
 }
 .fx-swatch {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
@@ -2348,8 +2585,8 @@ onBeforeUnmount(() => {
   color: var(--t1);
 }
 .fx-pbtn.primary {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--accent-strong, var(--accent));
+  border-color: var(--accent-strong, var(--accent));
   color: var(--on-accent, #fff);
 }
 .fx-pbtn.primary:hover {
@@ -2357,7 +2594,7 @@ onBeforeUnmount(() => {
 }
 .fx-pbtn.danger {
   border-color: rgba(var(--danger-rgb), 0.35);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .fx-pbtn.danger:hover {
   background: rgba(var(--danger-rgb), 0.12);
@@ -2384,8 +2621,9 @@ onBeforeUnmount(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
+  margin: -4px -6px -4px 0;
   border: none;
   background: transparent;
   color: var(--t3);
@@ -2395,7 +2633,7 @@ onBeforeUnmount(() => {
   transition: color 0.12s;
 }
 .fx-fchip-x:hover {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .fx-nochips {
   font-size: 12px;

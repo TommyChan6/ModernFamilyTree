@@ -10,42 +10,59 @@
       <div class="hive-empty-text">{{ t('directory.stage.emptyText') }}</div>
     </div>
 
-    <div v-else class="hive-sizer" :style="{ height: totalH + 'px' }">
-      <div
-        v-for="c in cells"
-        :key="c.key"
-        class="hex"
-        :class="{
-          'hex-empty': !c.p,
-          'hex-enter': c.p && entering,
-          selected: c.p && store.selectedPersonId === c.p.id,
-          dead: c.p && c.dead
-        }"
-        :style="c.style"
-        @click="c.p && select(c.p.id)"
-      >
-        <template v-if="c.p">
-          <div class="hex-in" :style="{ '--hc': c.color }">
-            <div class="hex-body">
-              <HexArt :person="c.p" />
-              <div class="hex-scrim"></div>
-              <div class="hex-label">
-                <div class="hex-name">{{ c.p.name || t('directory.common.unnamed') }}</div>
-                <div class="hex-year">
-                  {{ c.p.birth?.year || '·'
-                  }}<UiIcon
-                    v-if="c.dead"
-                    class="hex-moon"
-                    name="moon"
-                    :size="11"
-                    :label="t('directory.common.deceased')"
-                  />
+    <div
+      v-else
+      class="hive-sizer"
+      role="list"
+      :aria-label="t('rail.directory')"
+      :style="{ height: totalH + 'px' }"
+    >
+      <template v-for="c in cells" :key="c.key">
+        <div
+          v-if="c.p"
+          class="a11y-li"
+          role="listitem"
+          :aria-setsize="persons.length"
+          :aria-posinset="c.n + 1"
+        >
+          <div
+            v-clickable
+            class="hex"
+            :class="{
+              'hex-enter': entering,
+              selected: store.selectedPersonId === c.p.id,
+              dead: c.dead
+            }"
+            :style="c.style"
+            :aria-label="personLabel(c.p)"
+            :aria-current="store.selectedPersonId === c.p.id ? 'true' : undefined"
+            @click="select(c.p.id)"
+          >
+            <template v-if="c.p">
+              <div class="hex-in" :style="{ '--hc': c.color }">
+                <div class="hex-body">
+                  <HexArt :person="c.p" />
+                  <div class="hex-scrim"></div>
+                  <div class="hex-label">
+                    <div class="hex-name">{{ c.p.name || t('directory.common.unnamed') }}</div>
+                    <div class="hex-year">
+                      {{ c.p.birth?.year || '·'
+                      }}<UiIcon
+                        v-if="c.dead"
+                        class="hex-moon"
+                        name="moon"
+                        :size="11"
+                        :label="t('directory.common.deceased')"
+                      />
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
+            </template>
           </div>
-        </template>
-      </div>
+        </div>
+        <div v-else class="hex hex-empty" :style="c.style" aria-hidden="true"></div>
+      </template>
     </div>
   </div>
 </template>
@@ -57,6 +74,7 @@ import { useI18n } from '../../i18n'
 import { isDeceased } from './peopleLayout.js'
 import { useThumbnail } from './useThumbnail.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 
 // The Hive: every person is a hexagon in a honeycomb. Native vertical scroll
 // with row windowing (only combs near the viewport exist in the DOM), a wave
@@ -164,6 +182,7 @@ const cells = computed(() => {
       out.push({
         key: p ? p.id : 'e' + i,
         p,
+        n: i,
         dead: p ? isDeceased(p, props.refYear) : false,
         color: p ? genderColor(p) : '',
         style: {
@@ -244,6 +263,9 @@ function select(id) {
 .hive-sizer {
   position: relative;
   width: 100%;
+}
+.a11y-li {
+  display: contents;
 }
 
 /* ── One comb ── */
@@ -364,7 +386,7 @@ function select(id) {
   text-shadow: 0 1px 4px rgba(0, 0, 0, 0.6);
 }
 .hex-year {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.62);
   font-variant-numeric: tabular-nums;

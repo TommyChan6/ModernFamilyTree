@@ -3,7 +3,7 @@
     <Transition name="ppage">
       <div v-if="store.projectsPageOpen && store.authUser" class="pp-root">
         <!-- Living night sky: parallax starfield + shooting stars (canvas) -->
-        <canvas ref="skyRef" class="pp-sky"></canvas>
+        <canvas ref="skyRef" class="pp-sky" aria-hidden="true"></canvas>
         <div class="pp-aurora">
           <div class="pp-blob pp-blob-a"></div>
           <div class="pp-blob pp-blob-b"></div>
@@ -21,9 +21,11 @@
           <div
             v-if="store.authUsage"
             class="pp-quota"
+            role="img"
             :title="t('projectsPage.quota', { used: quota.used, max: quota.max })"
+            :aria-label="t('projectsPage.quota', { used: quota.used, max: quota.max })"
           >
-            <svg viewBox="0 0 32 32" class="pp-quota-ring">
+            <svg viewBox="0 0 32 32" class="pp-quota-ring" aria-hidden="true">
               <circle class="pp-quota-track" cx="16" cy="16" r="13" />
               <circle
                 class="pp-quota-fill"
@@ -69,12 +71,13 @@
                 size="sm"
                 :placeholder="t('projectsPage.searchPh')"
               />
-              <div class="pp-chips">
+              <div class="pp-chips" role="group" :aria-label="t('a11y.projects.filter')">
                 <button
                   v-for="f in FILTERS"
                   :key="f.key"
                   class="pp-chip"
                   :class="{ active: filter === f.key }"
+                  :aria-pressed="filter === f.key"
                   @click="filter = f.key"
                 >
                   <UiIcon class="pp-chip-icon" :name="f.icon" :size="14" />
@@ -85,19 +88,29 @@
               <div class="pp-toolbar-right">
                 <label class="pp-sort">
                   <UiIcon class="pp-sort-glyph" name="arrow-down-up" :size="16" />
-                  <select v-model="sortBy" class="pp-sort-select">
+                  <select
+                    v-model="sortBy"
+                    class="pp-sort-select"
+                    :aria-label="t('a11y.projects.sortBy')"
+                  >
                     <option v-for="s in SORTS" :key="s" :value="s">
                       {{ t('projectsPage.sort.' + s) }}
                     </option>
                   </select>
                 </label>
-                <div class="pp-viewtoggle" :class="{ list: layout === 'list' }">
+                <div
+                  class="pp-viewtoggle"
+                  :class="{ list: layout === 'list' }"
+                  role="group"
+                  :aria-label="t('a11y.projects.view')"
+                >
                   <span class="pp-viewslider"></span>
                   <button
                     class="pp-viewbtn"
                     :class="{ on: layout === 'grid' }"
                     :title="t('projectsPage.view.grid')"
                     :aria-label="t('projectsPage.view.grid')"
+                    :aria-pressed="layout === 'grid'"
                     @click="layout = 'grid'"
                   >
                     <UiIcon name="layout-grid" :size="14" />
@@ -107,6 +120,7 @@
                     :class="{ on: layout === 'list' }"
                     :title="t('projectsPage.view.list')"
                     :aria-label="t('projectsPage.view.list')"
+                    :aria-pressed="layout === 'list'"
                     @click="layout = 'list'"
                   >
                     <UiIcon name="layout-list" :size="14" />
@@ -129,15 +143,20 @@
                   fresh: freshId === p.id
                 }"
                 :style="cardVars(p, i)"
+                data-click-redundant
                 @pointermove="tiltMove"
                 @pointerleave="tiltLeave"
                 @click="openProject(p)"
               >
                 <div class="pp-card-inner">
                   <!-- front -->
-                  <div class="pp-face pp-front">
+                  <div class="pp-face pp-front" :inert="confirmId === p.id ? '' : undefined">
                     <div class="pp-const">
-                      <svg :viewBox="'0 0 200 90'" preserveAspectRatio="xMidYMid slice">
+                      <svg
+                        :viewBox="'0 0 200 90'"
+                        preserveAspectRatio="xMidYMid slice"
+                        aria-hidden="true"
+                      >
                         <line
                           v-for="(e, li) in constellationOf(p).edges"
                           :key="'l' + li"
@@ -176,20 +195,26 @@
                         class="pp-star-btn"
                         :class="{ on: p.favorite, bursting: burstId === p.id }"
                         :title="t('projectsPage.favorite')"
-                        :aria-label="t('projectsPage.favorite')"
+                        :aria-label="t('projectsPage.favorite') + ': ' + defaultNameLabel(p.name)"
                         :aria-pressed="!!p.favorite"
                         @click.stop="toggleFavorite(p)"
                       >
                         <UiIcon name="star" :size="16" />
                       </button>
-                      <span v-if="renamingId !== p.id" class="pp-name">
+                      <button
+                        v-if="renamingId !== p.id"
+                        type="button"
+                        class="pp-name pp-name-btn"
+                        @click.stop="openProject(p)"
+                      >
                         {{ defaultNameLabel(p.name) }}
-                      </span>
+                      </button>
                       <input
                         v-else
                         ref="renameInputRef"
                         v-model="renameValue"
                         class="pp-rename"
+                        :aria-label="t('projectsPage.menu.rename')"
                         @click.stop
                         @keydown.enter.stop="confirmRename(p)"
                         @keydown.escape.stop="cancelRename"
@@ -201,32 +226,43 @@
                       <button
                         class="pp-kebab"
                         :title="t('projectsPage.actions')"
-                        :aria-label="t('projectsPage.actions')"
+                        :aria-label="t('projectsPage.actions') + ': ' + defaultNameLabel(p.name)"
+                        aria-haspopup="menu"
+                        :aria-expanded="menuId === p.id"
                         @click.stop="toggleMenu(p.id)"
                       >
                         <UiIcon name="ellipsis" :size="16" />
                       </button>
                       <Transition name="pp-menu">
-                        <div v-if="menuId === p.id" class="pp-menu" @click.stop>
-                          <button class="pp-menu-item" @click="menuOpen(p)">
+                        <div
+                          v-if="menuId === p.id"
+                          class="pp-menu"
+                          role="menu"
+                          tabindex="-1"
+                          :aria-label="t('projectsPage.actions')"
+                          @click.stop
+                          @keydown="onMenuKey"
+                        >
+                          <button class="pp-menu-item" role="menuitem" @click="menuOpen(p)">
                             <UiIcon name="arrow-up-right" :size="14" />{{
                               t('projectsPage.menu.open')
                             }}
                           </button>
-                          <button class="pp-menu-item" @click="menuRename(p)">
+                          <button class="pp-menu-item" role="menuitem" @click="menuRename(p)">
                             <UiIcon name="pencil" :size="14" />{{ t('projectsPage.menu.rename') }}
                           </button>
-                          <button class="pp-menu-item" @click="openEdit(p)">
+                          <button class="pp-menu-item" role="menuitem" @click="openEdit(p)">
                             <UiIcon name="square-pen" :size="14" />{{ t('projectsPage.menu.edit') }}
                           </button>
-                          <button class="pp-menu-item" @click="menuFingerprint(p)">
+                          <button class="pp-menu-item" role="menuitem" @click="menuFingerprint(p)">
                             <UiIcon name="fingerprint" :size="14" />{{ t('fingerprint.menu') }}
                           </button>
-                          <button class="pp-menu-item" @click="duplicate(p)">
+                          <button class="pp-menu-item" role="menuitem" @click="duplicate(p)">
                             <UiIcon name="copy" :size="14" />{{ t('projectsPage.menu.duplicate') }}
                           </button>
                           <button
                             class="pp-menu-item danger"
+                            role="menuitem"
                             :disabled="cards.length <= 1"
                             @click="menuDelete(p)"
                           >
@@ -243,14 +279,17 @@
                     <div class="pp-counts">
                       <span :title="t('account.usage.people')">
                         <UiIcon name="users" :size="14" />
+                        <span class="sr-only">{{ t('account.usage.people') }}</span>
                         {{ p.counts.persons }}
                       </span>
                       <span :title="t('rail.relationships')">
                         <UiIcon name="link" :size="14" />
+                        <span class="sr-only">{{ t('rail.relationships') }}</span>
                         {{ p.counts.relationships }}
                       </span>
                       <span :title="t('account.usage.photos')">
                         <UiIcon name="image" :size="14" />
+                        <span class="sr-only">{{ t('account.usage.photos') }}</span>
                         {{ p.counts.images }}
                       </span>
                     </div>
@@ -283,7 +322,11 @@
                   </div>
 
                   <!-- back (delete confirm) -->
-                  <div class="pp-face pp-backface" @click.stop>
+                  <div
+                    class="pp-face pp-backface"
+                    :inert="confirmId === p.id ? undefined : ''"
+                    @click.stop
+                  >
                     <UiIcon class="pp-back-warn" name="triangle-alert" :size="26" />
                     <h3 class="pp-back-title">
                       {{ t('projectsPage.deleteTitle', { name: defaultNameLabel(p.name) }) }}
@@ -344,11 +387,16 @@
                   fresh: freshId === p.id
                 }"
                 :style="cardVars(p, i)"
+                data-click-redundant
                 @click="openProject(p)"
               >
                 <template v-if="confirmId !== p.id">
                   <div class="pp-row-const">
-                    <svg viewBox="0 0 200 90" preserveAspectRatio="xMidYMid slice">
+                    <svg
+                      viewBox="0 0 200 90"
+                      preserveAspectRatio="xMidYMid slice"
+                      aria-hidden="true"
+                    >
                       <line
                         v-for="(e, li) in constellationOf(p).edges"
                         :key="'l' + li"
@@ -374,14 +422,20 @@
                   </div>
                   <div class="pp-row-main">
                     <div class="pp-row-toprow">
-                      <span v-if="renamingId !== p.id" class="pp-name">{{
-                        defaultNameLabel(p.name)
-                      }}</span>
+                      <button
+                        v-if="renamingId !== p.id"
+                        type="button"
+                        class="pp-name pp-name-btn"
+                        @click.stop="openProject(p)"
+                      >
+                        {{ defaultNameLabel(p.name) }}
+                      </button>
                       <input
                         v-else
                         ref="renameInputRef"
                         v-model="renameValue"
                         class="pp-rename"
+                        :aria-label="t('projectsPage.menu.rename')"
                         @click.stop
                         @keydown.enter.stop="confirmRename(p)"
                         @keydown.escape.stop="cancelRename"
@@ -398,14 +452,17 @@
                   <div class="pp-counts pp-row-counts">
                     <span :title="t('account.usage.people')">
                       <UiIcon name="users" :size="14" />
+                      <span class="sr-only">{{ t('account.usage.people') }}</span>
                       {{ p.counts.persons }}
                     </span>
                     <span :title="t('rail.relationships')">
                       <UiIcon name="link" :size="14" />
+                      <span class="sr-only">{{ t('rail.relationships') }}</span>
                       {{ p.counts.relationships }}
                     </span>
                     <span :title="t('account.usage.photos')">
                       <UiIcon name="image" :size="14" />
+                      <span class="sr-only">{{ t('account.usage.photos') }}</span>
                       {{ p.counts.images }}
                     </span>
                   </div>
@@ -426,7 +483,7 @@
                     class="pp-star-btn"
                     :class="{ on: p.favorite, bursting: burstId === p.id }"
                     :title="t('projectsPage.favorite')"
-                    :aria-label="t('projectsPage.favorite')"
+                    :aria-label="t('projectsPage.favorite') + ': ' + defaultNameLabel(p.name)"
                     :aria-pressed="!!p.favorite"
                     @click.stop="toggleFavorite(p)"
                   >
@@ -436,32 +493,43 @@
                     <button
                       class="pp-kebab"
                       :title="t('projectsPage.actions')"
-                      :aria-label="t('projectsPage.actions')"
+                      :aria-label="t('projectsPage.actions') + ': ' + defaultNameLabel(p.name)"
+                      aria-haspopup="menu"
+                      :aria-expanded="menuId === p.id"
                       @click.stop="toggleMenu(p.id)"
                     >
                       <UiIcon name="ellipsis" :size="16" />
                     </button>
                     <Transition name="pp-menu">
-                      <div v-if="menuId === p.id" class="pp-menu" @click.stop>
-                        <button class="pp-menu-item" @click="menuOpen(p)">
+                      <div
+                        v-if="menuId === p.id"
+                        class="pp-menu"
+                        role="menu"
+                        tabindex="-1"
+                        :aria-label="t('projectsPage.actions')"
+                        @click.stop
+                        @keydown="onMenuKey"
+                      >
+                        <button class="pp-menu-item" role="menuitem" @click="menuOpen(p)">
                           <UiIcon name="arrow-up-right" :size="14" />{{
                             t('projectsPage.menu.open')
                           }}
                         </button>
-                        <button class="pp-menu-item" @click="menuRename(p)">
+                        <button class="pp-menu-item" role="menuitem" @click="menuRename(p)">
                           <UiIcon name="pencil" :size="14" />{{ t('projectsPage.menu.rename') }}
                         </button>
-                        <button class="pp-menu-item" @click="openEdit(p)">
+                        <button class="pp-menu-item" role="menuitem" @click="openEdit(p)">
                           <UiIcon name="square-pen" :size="14" />{{ t('projectsPage.menu.edit') }}
                         </button>
-                        <button class="pp-menu-item" @click="menuFingerprint(p)">
+                        <button class="pp-menu-item" role="menuitem" @click="menuFingerprint(p)">
                           <UiIcon name="fingerprint" :size="14" />{{ t('fingerprint.menu') }}
                         </button>
-                        <button class="pp-menu-item" @click="duplicate(p)">
+                        <button class="pp-menu-item" role="menuitem" @click="duplicate(p)">
                           <UiIcon name="copy" :size="14" />{{ t('projectsPage.menu.duplicate') }}
                         </button>
                         <button
                           class="pp-menu-item danger"
+                          role="menuitem"
                           :disabled="cards.length <= 1"
                           @click="menuDelete(p)"
                         >
@@ -513,50 +581,69 @@
         <!-- ── Edit details dialog ─────────────────────────────────────── -->
         <Transition name="pp-modal">
           <div v-if="editDraft" class="pp-modal-backdrop ink-veil" @click.self="editDraft = null">
-            <div class="pp-modal ink-mount ink-unroll ink-rollers">
-              <h2 class="pp-modal-title">
+            <div
+              ref="modalRef"
+              class="pp-modal ink-mount ink-unroll ink-rollers"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="pp-modal-title"
+            >
+              <h2 id="pp-modal-title" class="pp-modal-title">
                 <UiIcon name="square-pen" :size="18" />
                 {{ t('projectsPage.editTitle') }}
               </h2>
 
-              <label class="pp-label">{{ t('projectsPage.editName') }}</label>
-              <input v-model="editDraft.name" class="pp-input" maxlength="60" />
+              <label class="pp-label" for="pp-edit-name">{{ t('projectsPage.editName') }}</label>
+              <input id="pp-edit-name" v-model="editDraft.name" class="pp-input" maxlength="60" />
 
-              <label class="pp-label">{{ t('projectsPage.editDesc') }}</label>
+              <label class="pp-label" for="pp-edit-desc">{{ t('projectsPage.editDesc') }}</label>
               <textarea
+                id="pp-edit-desc"
                 v-model="editDraft.description"
                 class="pp-input pp-textarea"
                 rows="3"
                 maxlength="200"
                 :placeholder="t('projectsPage.editDescPh')"
               ></textarea>
-              <div class="pp-charcount">{{ (editDraft.description || '').length }} / 200</div>
+              <div class="pp-charcount" aria-hidden="true">
+                {{ (editDraft.description || '').length }} / 200
+              </div>
 
-              <label class="pp-label">{{ t('projectsPage.editColor') }}</label>
-              <div class="pp-swatches">
+              <div id="pp-edit-color" class="pp-label">{{ t('projectsPage.editColor') }}</div>
+              <div class="pp-swatches" role="group" aria-labelledby="pp-edit-color">
                 <button
                   class="pp-swatch pp-swatch-auto"
                   :class="{ active: editDraft.hue === null }"
+                  :aria-label="t('a11y.projects.colourAuto')"
+                  :aria-pressed="editDraft.hue === null"
                   @click="editDraft.hue = null"
                 >
-                  A
+                  <span aria-hidden="true">A</span>
                 </button>
                 <button
-                  v-for="h in HUES"
+                  v-for="(h, i) in HUES"
                   :key="h"
                   class="pp-swatch"
                   :class="{ active: editDraft.hue === h }"
                   :style="{ background: `hsl(${h}, 72%, 55%)` }"
+                  :aria-label="t('a11y.projects.colourN', { n: i + 1 })"
+                  :aria-pressed="editDraft.hue === h"
                   @click="editDraft.hue = h"
                 ></button>
               </div>
 
-              <label class="pp-label">{{ t('projectsPage.editVisibility') }}</label>
-              <div class="pp-seg" :class="{ pub: editDraft.visibility === 'public' }">
+              <div id="pp-edit-vis" class="pp-label">{{ t('projectsPage.editVisibility') }}</div>
+              <div
+                class="pp-seg"
+                :class="{ pub: editDraft.visibility === 'public' }"
+                role="group"
+                aria-labelledby="pp-edit-vis"
+              >
                 <span class="pp-seg-slider"></span>
                 <button
                   class="pp-seg-btn"
                   :class="{ on: editDraft.visibility !== 'public' }"
+                  :aria-pressed="editDraft.visibility !== 'public'"
                   @click="editDraft.visibility = 'private'"
                 >
                   <UiIcon name="lock" :size="14" />
@@ -565,6 +652,7 @@
                 <button
                   class="pp-seg-btn"
                   :class="{ on: editDraft.visibility === 'public' }"
+                  :aria-pressed="editDraft.visibility === 'public'"
                   @click="editDraft.visibility = 'public'"
                 >
                   <UiIcon name="earth" :size="14" />
@@ -575,13 +663,14 @@
 
               <Transition name="pp-fade">
                 <div v-if="editDraft.visibility === 'public'" class="pp-access">
-                  <label class="pp-label">{{ t('projectsPage.editAccess') }}</label>
-                  <div class="pp-access-grid">
+                  <div id="pp-edit-access" class="pp-label">{{ t('projectsPage.editAccess') }}</div>
+                  <div class="pp-access-grid" role="group" aria-labelledby="pp-edit-access">
                     <button
                       v-for="m in ACCESS_MODES"
                       :key="m"
                       class="pp-access-opt"
                       :class="{ on: editDraft.access === m }"
+                      :aria-pressed="editDraft.access === m"
                       :title="t('browse.modes.' + m + '.desc')"
                       @click="editDraft.access = m"
                     >
@@ -595,7 +684,7 @@
 
               <div class="pp-modal-actions">
                 <Transition name="pp-fade">
-                  <span v-if="editError" class="pp-modal-error">{{ editError }}</span>
+                  <span v-if="editError" class="pp-modal-error" role="alert">{{ editError }}</span>
                 </Transition>
                 <button class="pp-btn-ghost" @click="editDraft = null">
                   {{ t('projectsPage.cancel') }}
@@ -610,7 +699,7 @@
 
         <!-- ── Toast ───────────────────────────────────────────────────── -->
         <Transition name="pp-toast">
-          <div v-if="toast" :key="toast.key" class="pp-toast" :class="toast.kind">
+          <div v-if="toast" :key="toast.key" class="pp-toast" :class="toast.kind" role="status">
             {{ toast.text }}
           </div>
         </Transition>
@@ -623,6 +712,7 @@
 import { ref, computed, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
+import { useModalA11y } from '../lib/a11y'
 import { defaultNameLabel } from '../lib/dataLabels'
 import { ACCESS_ICONS, ACCESS_MODES } from './browse/browseModel'
 import AdSlot from './billing/AdSlot.vue'
@@ -664,6 +754,9 @@ const freshId = ref(null) // newly created/duplicated card highlight
 const editDraft = ref(null) // { id, name, description, hue, visibility, access } or null
 const editError = ref('')
 const editSaving = ref(false)
+const modalRef = ref(null)
+// Escape is handled by onKeydown below (menu → edit dialog → confirm → page).
+useModalA11y(modalRef)
 
 async function load() {
   cards.value = await store.fetchProjectsOverview()
@@ -863,6 +956,24 @@ async function newProject() {
 
 function toggleMenu(id) {
   menuId.value = menuId.value === id ? null : id
+  if (menuId.value) {
+    nextTick(() => document.querySelector('.pp-menu .pp-menu-item:not(:disabled)')?.focus())
+  }
+}
+
+// Arrow keys / Home / End move between the open action menu's items.
+function onMenuKey(e) {
+  const keys = ['ArrowDown', 'ArrowUp', 'Home', 'End']
+  if (!keys.includes(e.key)) return
+  const items = [...e.currentTarget.querySelectorAll('.pp-menu-item:not(:disabled)')]
+  if (!items.length) return
+  e.preventDefault()
+  const i = items.indexOf(document.activeElement)
+  let to = 0
+  if (e.key === 'ArrowDown') to = (i + 1) % items.length
+  else if (e.key === 'ArrowUp') to = (i - 1 + items.length) % items.length
+  else if (e.key === 'End') to = items.length - 1
+  items[to].focus()
 }
 
 function menuOpen(p) {
@@ -1160,8 +1271,10 @@ watch(
 function onKeydown(e) {
   if (!store.projectsPageOpen || store.curtain.active) return
   if (e.key !== 'Escape') return
-  if (menuId.value) menuId.value = null
-  else if (editDraft.value) editDraft.value = null
+  if (menuId.value) {
+    document.querySelector('.pp-kebab[aria-expanded="true"]')?.focus()
+    menuId.value = null
+  } else if (editDraft.value) editDraft.value = null
   else if (confirmId.value) confirmId.value = null
   else if (renamingId.value) cancelRename()
   else close()
@@ -1366,7 +1479,7 @@ function fmtDate(s) {
   gap: 7px;
   border: none;
   border-radius: 999px;
-  background: linear-gradient(120deg, var(--accent), var(--accent-2));
+  background: linear-gradient(120deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;
@@ -1561,7 +1674,7 @@ function fmtDate(s) {
 }
 
 .pp-chip.active {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.5);
   background: var(--adim);
   box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.22);
@@ -1583,7 +1696,7 @@ function fmtDate(s) {
 
 .pp-chip.active .pp-chip-n {
   background: rgba(var(--accent-rgb), 0.22);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pp-toolbar-right {
@@ -1605,9 +1718,9 @@ function fmtDate(s) {
 }
 
 .pp-sort-select {
-  height: var(--ctl-md);
+  min-height: var(--ctl-md);
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 9px;
   background: var(--elevated);
   color: var(--t1);
@@ -1616,6 +1729,11 @@ function fmtDate(s) {
   font-weight: 500;
   outline: none;
   cursor: pointer;
+}
+
+.pp-sort-select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 .pp-viewtoggle {
@@ -1660,7 +1778,7 @@ function fmtDate(s) {
 }
 
 .pp-viewbtn.on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── Card grid ───────────────────────────────────────────────────────────── */
@@ -1926,6 +2044,26 @@ function fmtDate(s) {
   flex: 1;
 }
 
+.pp-name-btn {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  font-family: var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pp-name-btn:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.pp-rename:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
 .pp-rename {
   flex: 1;
   min-width: 0;
@@ -2017,8 +2155,8 @@ function fmtDate(s) {
   border-radius: 999px;
   background: var(--adim);
   border: 1px solid rgba(var(--accent-rgb), 0.4);
-  color: var(--accent);
-  font-size: 10px;
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
   font-weight: 800;
   letter-spacing: 0.6px;
   text-transform: uppercase;
@@ -2114,7 +2252,7 @@ function fmtDate(s) {
 }
 
 .pp-menu-item.danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .pp-menu-item.danger:hover {
@@ -2161,7 +2299,6 @@ function fmtDate(s) {
 .pp-desc.empty {
   color: var(--t3);
   font-style: italic;
-  opacity: 0.65;
 }
 
 .pp-counts {
@@ -2263,7 +2400,8 @@ function fmtDate(s) {
     transform 0.22s ease;
 }
 
-.pp-card:hover .pp-open {
+.pp-card:hover .pp-open,
+.pp-card:focus-within .pp-open {
   opacity: 1;
   transform: translateX(0);
 }
@@ -2355,7 +2493,7 @@ function fmtDate(s) {
   min-height: var(--ctl-md);
   border: none;
   border-radius: 9px;
-  background: var(--danger);
+  background: var(--danger-solid);
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;
@@ -2405,7 +2543,7 @@ function fmtDate(s) {
 
 .pp-card-new:hover {
   outline-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   transform: translateY(-3px);
 }
 
@@ -2588,7 +2726,6 @@ function fmtDate(s) {
 
 .pp-row-desc.empty {
   font-style: italic;
-  opacity: 0.6;
 }
 
 .pp-row-counts {
@@ -2723,7 +2860,7 @@ function fmtDate(s) {
 
 .pp-modal-title .ui-icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pp-label {
@@ -2738,7 +2875,7 @@ function fmtDate(s) {
 .pp-input {
   width: 100%;
   padding: 9px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--elevated);
   color: var(--t1);
@@ -2753,6 +2890,11 @@ function fmtDate(s) {
 .pp-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--adim);
+}
+
+.pp-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .pp-textarea {
@@ -2812,7 +2954,7 @@ function fmtDate(s) {
 .pp-swatch-auto.active {
   border-style: solid;
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pp-seg {
@@ -2861,7 +3003,7 @@ function fmtDate(s) {
 }
 
 .pp-seg-btn.on {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pp-ad {
@@ -2900,7 +3042,7 @@ function fmtDate(s) {
 .pp-access-opt.on {
   border-color: rgba(var(--accent-rgb), 0.6);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .pp-access-icon {
@@ -2937,7 +3079,7 @@ function fmtDate(s) {
 
 .pp-modal-error {
   margin-right: auto;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 12.5px;
 }
 
@@ -2964,7 +3106,7 @@ function fmtDate(s) {
   min-height: var(--ctl-md);
   border: none;
   border-radius: 10px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 13px;
@@ -3156,7 +3298,7 @@ function fmtDate(s) {
   border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
   background:
     var(--ink-paper-light, none) center / 256px 256px,
-    var(--accent);
+    var(--accent-strong);
   background-blend-mode: multiply, normal;
   box-shadow:
     inset 0 0 0 1px rgba(90, 15, 10, 0.3),

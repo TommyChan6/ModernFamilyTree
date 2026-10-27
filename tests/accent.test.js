@@ -4,6 +4,7 @@ import {
   normalizeHex,
   accentVars,
   luminance,
+  contrastRatio,
   ACCENT_PRESETS,
   DEFAULT_ACCENT
 } from '../src/renderer/src/lib/accent.js'
@@ -52,5 +53,49 @@ describe('accent color math', () => {
   it('handles greys (zero saturation) without NaN', () => {
     const v = accentVars('#808080')
     expect(Object.values(v).join(' ')).not.toMatch(/NaN/)
+  })
+
+  it('contrastRatio matches the WCAG reference values', () => {
+    expect(contrastRatio([0, 0, 0], [255, 255, 255])).toBeCloseTo(21, 5)
+    expect(contrastRatio([255, 255, 255], [255, 255, 255])).toBeCloseTo(1, 5)
+  })
+
+  describe('WCAG-safe derived tokens (every preset + the awkward mid-tones)', () => {
+    const hexes = [...ACCENT_PRESETS.map((p) => p.hex), '#808080', '#ffff00', '#000000', '#ffffff']
+    const DARK_TEXT_BG = parseHex('#2a3352')
+    const LIGHT_TEXT_BG = parseHex('#cdd5ec')
+    const rgb = (v) => parseHex(v)
+
+    it('solid accent fills carry a ≥4.5:1 label, and so do their hover/gradient partners', () => {
+      for (const hex of hexes) {
+        const v = accentVars(hex)
+        const on = rgb(v['--on-accent'])
+        for (const k of ['--accent-strong', '--accent-strong-hover', '--accent-strong-2']) {
+          expect(contrastRatio(rgb(v[k]), on), `${hex} ${k}`).toBeGreaterThanOrEqual(4.5)
+        }
+      }
+    })
+
+    it('keeps white labels on the default accent', () => {
+      expect(accentVars(DEFAULT_ACCENT)['--on-accent']).toBe('#ffffff')
+    })
+
+    it('accent text is ≥4.5:1 and the focus colour ≥3:1 on their themes', () => {
+      for (const hex of hexes) {
+        const v = accentVars(hex)
+        expect(contrastRatio(rgb(v['--accent-text-d']), DARK_TEXT_BG), hex).toBeGreaterThanOrEqual(
+          4.5
+        )
+        expect(contrastRatio(rgb(v['--accent-text-l']), LIGHT_TEXT_BG), hex).toBeGreaterThanOrEqual(
+          4.5
+        )
+        expect(contrastRatio(rgb(v['--focus-d']), parseHex('#181c27')), hex).toBeGreaterThanOrEqual(
+          3
+        )
+        expect(contrastRatio(rgb(v['--focus-l']), parseHex('#dde3f0')), hex).toBeGreaterThanOrEqual(
+          3
+        )
+      }
+    })
   })
 })

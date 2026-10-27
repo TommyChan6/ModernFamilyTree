@@ -2,6 +2,8 @@
   <div
     ref="rootEl"
     class="hs"
+    role="region"
+    :aria-label="t('directory.modes.handscroll.label')"
     :class="{ unrolling, grabbing: dragging, empty: !persons.length }"
     :style="rootVars"
     tabindex="-1"
@@ -45,7 +47,9 @@
 
               <div
                 v-else-if="it.kind === 'colophon'"
+                v-clickable
                 class="hs-colo"
+                :aria-label="personLabel(it.p)"
                 :style="{
                   left: it.x0 + 'px',
                   width: it.x1 - it.x0 + 'px',
@@ -137,7 +141,7 @@
           <span class="hs-hud-brush">長卷</span>
           <span class="hs-hud-sub">{{ countsText(persons.length) }}</span>
         </div>
-        <div ref="stripEl" class="hs-strip" @pointerdown.stop="onStripDown">
+        <div ref="stripEl" class="hs-strip" aria-hidden="true" @pointerdown.stop="onStripDown">
           <i class="hs-strip-line"></i>
           <i
             v-for="m in stripMarks"
@@ -180,6 +184,7 @@ import {
 } from './handscrollLayout'
 import { ensoUrl, oldPaperUrl, personSealUrl, useFixedSeal, useInkFontsReady } from './inkPeopleArt'
 import { sealDataUrl } from '../../lib/inkArt'
+import { personLabel } from './personLabel'
 
 // 长卷 The Handscroll: the family as one long painted scroll in the manner of
 // 清明上河图 / 千里江山图. It reads RIGHT-TO-LEFT — the frontispiece is at the
@@ -619,6 +624,7 @@ watch(bandW, () => kick())
   overflow: hidden;
   user-select: none;
   cursor: grab;
+  /* a11y:focus-managed — programmatic focus only (tabindex -1); its cards are the tab stops */
   outline: none;
   /* the table the scroll is laid out on */
   background: radial-gradient(120% 90% at 50% 40%, transparent 55%, rgba(0, 0, 0, 0.14)), var(--bg);

@@ -3,10 +3,12 @@
     ref="el"
     class="mcm"
     role="menu"
+    :aria-label="title || t('a11y.map.contextMenu')"
     :style="{ left: pos.x + 'px', top: pos.y + 'px' }"
     @pointerdown.stop
     @wheel.stop
     @contextmenu.prevent
+    @keydown="onKey"
   >
     <div v-if="title" class="mcm-title">{{ title }}</div>
     <template v-for="it in items" :key="it.id">
@@ -28,8 +30,9 @@
 </template>
 
 <script setup>
-import { nextTick, onMounted, ref } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import UiIcon from '../ui/UiIcon.js'
+import { translate as t } from '../../i18n'
 
 // The map's right-click menu: what you can do with the thing under the
 // pointer (a feature, a vertex, a person, or the empty map). Items arrive
@@ -45,6 +48,27 @@ const props = defineProps({
   bounds: { type: Object, required: true }
 })
 const emit = defineEmits(['pick'])
+
+// Arrow-key navigation (menu pattern) + focus hand-back to wherever the
+// right-click came from. Esc is handled by MapView's own key layer.
+const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
+function onKey(e) {
+  const stops = [...el.value.querySelectorAll('.mcm-item:not(:disabled)')]
+  const i = stops.indexOf(document.activeElement)
+  let to = -1
+  if (e.key === 'ArrowDown') to = (i + 1) % stops.length
+  else if (e.key === 'ArrowUp') to = (i - 1 + stops.length) % stops.length
+  else if (e.key === 'Home') to = 0
+  else if (e.key === 'End') to = stops.length - 1
+  if (to < 0 || !stops.length) return
+  e.preventDefault()
+  e.stopPropagation()
+  stops[to].focus()
+}
+onBeforeUnmount(() => {
+  const a = document.activeElement
+  if (opener?.isConnected && (!a || a === document.body || el.value?.contains(a))) opener.focus()
+})
 
 const el = ref(null)
 const pos = ref({ x: props.x, y: props.y })
@@ -114,14 +138,17 @@ onMounted(async () => {
 .mcm-item:hover:not(:disabled),
 .mcm-item:focus-visible {
   background: var(--hover);
-  outline: none;
+}
+.mcm-item:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
 }
 .mcm-item:disabled {
   color: var(--t3);
   cursor: default;
 }
 .mcm-item.danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .mcm-item.danger:hover {
   background: rgba(var(--danger-rgb), 0.14);

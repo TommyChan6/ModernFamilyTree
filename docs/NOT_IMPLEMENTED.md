@@ -672,7 +672,7 @@ All client-side, zero-cost. Most come from WILD_IDEAS.
 ### 10.11 Backups and accessibility
 - **Source:** MID_DEVELOPMENT §11
 - **Backups:** Not started · hosted. Verify Supabase backups and test a restore.
-- **Accessibility:** Not started as a pass. ARIA and keyboard navigation for the DOM views (Directory, Relationships, Sheet), contrast checks of the tokens, and a text alternative for the WebGL views (the life-story idea in §7.7 helps).
+- **Accessibility:** Done as a WCAG 2.2 AA pass — see [`accessibility.md`](./accessibility.md) (token contrast tests, shared modal/clickable/tablist helpers, canvas roles + text alternatives + keyboard model, single-key shortcut switch, axe-verified on all views/themes). Remaining: keyboard equivalents for map shape drawing and timeline click-to-place tools, a keyboard orbit for the 3D character, pointer-only hover cards, and a screen-reader speech review.
 
 ---
 

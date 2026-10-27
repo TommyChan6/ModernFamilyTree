@@ -2,7 +2,7 @@
   <header class="vh">
     <div class="vh-heading">
       <UiIcon v-if="icon" class="vh-icon" :name="icon" :size="18" />
-      <span class="vh-title">{{ title }}</span>
+      <h2 class="vh-title">{{ title }}</h2>
       <Transition name="vh-count" mode="out-in">
         <span v-if="count !== null" :key="count" class="vh-count">{{ count }}</span>
       </Transition>
@@ -60,7 +60,7 @@ defineProps({
   min-width: 0;
 }
 .vh-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   transform-origin: 50% 60%;
   animation: vh-breathe 5.5s ease-in-out infinite;
   filter: drop-shadow(0 2px 6px rgba(var(--accent-rgb), 0.35));
@@ -75,6 +75,7 @@ defineProps({
   }
 }
 .vh-title {
+  margin: 0;
   font-size: 16px;
   font-weight: 700;
   letter-spacing: -0.2px;
@@ -91,7 +92,7 @@ defineProps({
 .vh-count {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;

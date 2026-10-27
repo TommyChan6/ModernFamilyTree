@@ -19,7 +19,13 @@
         <!-- The painting: one landscape per person, parallaxed behind the leaves -->
         <div class="ps-land-wrap" aria-hidden="true">
           <Transition name="ps-land">
-            <canvas :key="seed" :ref="landRef" class="ps-land" :data-seed="seed"></canvas>
+            <canvas
+              :key="seed"
+              :ref="landRef"
+              class="ps-land"
+              :data-seed="seed"
+              aria-hidden="true"
+            ></canvas>
           </Transition>
         </div>
         <div class="ps-mist ps-mist-a" aria-hidden="true"></div>
@@ -40,9 +46,11 @@
               <!-- ── 引首 · the frontispiece: portrait, name, seal, inscription ── -->
               <section class="ps-leaf ps-hero" :class="seenCls('hero')" data-leaf="hero">
                 <button
+                  type="button"
                   class="ps-portrait"
                   :class="{ 'ps-portrait-photo': !!profile.portraitUrl }"
                   :title="profile.portraitIndex >= 0 ? t('profile.viewPortrait') : ''"
+                  :aria-label="profile.portraitIndex >= 0 ? t('profile.viewPortrait') : person.name"
                   @click="openPortrait"
                 >
                   <span class="ps-enso" :style="{ '--enso': `url(${ensoSrc})` }"></span>
@@ -64,7 +72,13 @@
                 <div class="ps-ident">
                   <div class="ps-name-row">
                     <h1 class="ps-name" :class="{ 'ps-name-v': cjkName }">
-                      <span v-for="(w, wi) in nameWords" :key="wi" class="ps-word">
+                      <span class="sr-only">{{ person.name }}</span>
+                      <span
+                        v-for="(w, wi) in nameWords"
+                        :key="wi"
+                        class="ps-word"
+                        aria-hidden="true"
+                      >
                         <span
                           v-for="(ch, ci) in w.chars"
                           :key="ci + ch"
@@ -210,6 +224,7 @@
                       </div>
                       <button
                         v-else
+                        type="button"
                         class="ps-bond ps-ink"
                         :class="{ 'ps-bond-ended': item.chip.ended }"
                         :style="{ '--d': item.d + 's', '--bc': item.chip.color }"
@@ -313,6 +328,7 @@
                     <div
                       v-for="ev in col"
                       :key="ev.k"
+                      v-clickable="!!ev.personId"
                       class="ps-ev ps-ink"
                       :class="['ps-ev-' + ev.kind, { 'ps-ev-link': !!ev.personId }]"
                       :style="{ '--d': ev.d + 's' }"
@@ -343,8 +359,16 @@
                   <button
                     v-for="(img, i) in profile.images"
                     :key="img.id"
+                    type="button"
                     class="ps-mount ps-ink"
                     :style="{ '--d': 0.15 + i * 0.12 + 's' }"
+                    :aria-label="
+                      t('a11y.profile.photoN', {
+                        n: i + 1,
+                        total: profile.images.length,
+                        role: img.role || ''
+                      })
+                    "
                     @click="emit('lightbox', i)"
                   >
                     <i class="ps-mount-rod ps-mount-rod-t"></i>
@@ -377,7 +401,12 @@
                       : t('profile.blankTextAnon')
                   }}
                 </div>
-                <button class="ps-blank-cta ps-ink" style="--d: 0.8s" @click="emit('edit')">
+                <button
+                  type="button"
+                  class="ps-blank-cta ps-ink"
+                  style="--d: 0.8s"
+                  @click="emit('edit')"
+                >
                   <UiIcon name="pencil" :size="16" />
                   {{ t('profile.startEditing') }}
                 </button>
@@ -1218,6 +1247,10 @@ watch(vertical, () => nextTick(scheduleLand))
   outline: none;
   scrollbar-width: thin;
   scrollbar-color: rgba(28, 26, 23, 0.25) transparent;
+}
+.ps-track:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
 }
 .ps-track::-webkit-scrollbar {
   height: 6px;

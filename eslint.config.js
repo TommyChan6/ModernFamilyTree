@@ -1,5 +1,6 @@
 import js from '@eslint/js'
 import pluginVue from 'eslint-plugin-vue'
+import vueA11y from 'eslint-plugin-vuejs-accessibility'
 import tseslint from 'typescript-eslint'
 import prettier from 'eslint-config-prettier'
 import globals from 'globals'
@@ -61,6 +62,36 @@ export default [
         'error',
         { argsIgnorePattern: '^_', varsIgnorePattern: '^_', caughtErrorsIgnorePattern: '^_' }
       ]
+    }
+  },
+
+  // Accessibility (WCAG) lint for Vue templates. Reported as warnings so a legacy
+  // template never blocks CI, but `npm run lint` lists every new offender;
+  // tests/a11yGuard.test.js holds the hard, zero-tolerance rules.
+  ...vueA11y.configs['flat/recommended'].map((cfg) => ({
+    ...cfg,
+    files: ['**/*.vue'],
+    rules: Object.fromEntries(
+      Object.entries(cfg.rules ?? {}).map(([name, level]) => [
+        name,
+        Array.isArray(level)
+          ? ['warn', ...level.slice(1)]
+          : level === 'off' || level === 0
+            ? level
+            : 'warn'
+      ])
+    )
+  })),
+  // Rules the plugin can't evaluate correctly here: it doesn't know the global
+  // `v-clickable` directive (which adds role + tabindex + Enter/Space), and its
+  // label-has-for ignores ids bound through slots / nested controls. The
+  // source guard test (tests/a11yGuard.test.js) enforces both properly.
+  {
+    files: ['**/*.vue'],
+    rules: {
+      'vuejs-accessibility/click-events-have-key-events': 'off',
+      'vuejs-accessibility/no-static-element-interactions': 'off',
+      'vuejs-accessibility/label-has-for': 'off'
     }
   },
 

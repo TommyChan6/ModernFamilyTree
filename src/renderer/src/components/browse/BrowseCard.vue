@@ -3,14 +3,17 @@
     class="bc"
     :class="['mode-' + project.access, { compact, liked }]"
     :style="{ '--h': project.hue, '--d': delay + 'ms' }"
-    tabindex="0"
-    role="button"
-    :aria-label="project.title"
-    @click="emit('open', project.id)"
-    @keydown.enter.prevent="emit('open', project.id)"
     @pointermove="tilt"
     @pointerleave="untilt"
   >
+    <!-- The card's one real control: a button stretched over the whole card, so
+         the like / save / author buttons are not nested inside another button. -->
+    <button
+      type="button"
+      class="bc-open"
+      :aria-label="project.title"
+      @click="emit('open', project.id)"
+    ></button>
     <div class="bc-cover">
       <div class="bc-sky"></div>
       <div class="bc-tree">
@@ -26,6 +29,7 @@
       </span>
       <div class="bc-quick" @click.stop>
         <button
+          type="button"
           class="bc-qbtn"
           :class="{ on: liked, pop: likePop }"
           :title="liked ? t('browse.card.unlike') : t('browse.card.like')"
@@ -37,6 +41,7 @@
           <UiIcon name="heart" :size="14" />
         </button>
         <button
+          type="button"
           class="bc-qbtn"
           :class="{ on: saved }"
           :title="saved ? t('browse.card.unsave') : t('browse.card.save')"
@@ -51,7 +56,7 @@
 
     <div class="bc-body">
       <h3 class="bc-title">{{ project.title }}</h3>
-      <button v-if="author" class="bc-author" @click.stop="emit('author', author.id)">
+      <button v-if="author" type="button" class="bc-author" @click.stop="emit('author', author.id)">
         <span class="bc-avatar" :style="{ '--ah': author.hue }">
           <UiIcon :name="author.avatar" :size="12" />
         </span>
@@ -168,7 +173,6 @@ function untilt(e) {
   box-shadow: var(--shadow-sm);
   overflow: hidden;
   cursor: pointer;
-  outline: none;
   transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
   transition:
     transform 0.25s var(--ease-out),
@@ -178,13 +182,27 @@ function untilt(e) {
   animation-delay: var(--d);
 }
 .bc:hover,
-.bc:focus-visible {
+.bc:has(.bc-open:focus-visible) {
   transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry)) translateY(-4px);
   box-shadow: var(--shadow-lg);
   border-color: hsl(var(--h) 70% 60% / 0.5);
 }
-.bc:focus-visible {
+.bc:has(.bc-open:focus-visible) {
   box-shadow: var(--shadow-lg), var(--focus-ring);
+}
+.bc-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.bc-open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
 }
 @keyframes bc-rise {
   from {
@@ -293,6 +311,7 @@ function untilt(e) {
 
 .bc-quick {
   position: absolute;
+  z-index: 2;
   left: 10px;
   bottom: 10px;
   display: flex;
@@ -368,6 +387,8 @@ function untilt(e) {
   font-size: 13.5px;
 }
 .bc-author {
+  position: relative;
+  z-index: 2;
   align-self: flex-start;
   display: inline-flex;
   align-items: center;
@@ -404,7 +425,7 @@ function untilt(e) {
 }
 .bc-verified {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bc-blurb {
   margin: 0;
@@ -433,7 +454,7 @@ function untilt(e) {
   align-items: center;
   gap: 4px;
   vertical-align: middle;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   margin-right: 4px;
 }
@@ -444,7 +465,7 @@ function untilt(e) {
   margin: 0;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bc-reason .ui-icon {
   flex-shrink: 0;
@@ -567,6 +588,6 @@ function untilt(e) {
   color: var(--t1);
 }
 :root[data-theme='ink'] .bc-qbtn.on:first-child {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 </style>

@@ -1,13 +1,20 @@
 <template>
   <div class="afb">
     <!-- collapsed -->
-    <button v-if="!open" class="afb-toggle" type="button" @click="open = true">
+    <button
+      v-if="!open"
+      class="afb-toggle"
+      type="button"
+      aria-haspopup="true"
+      :aria-expanded="false"
+      @click="open = true"
+    >
       <UiIcon name="plus" :size="14" />
       {{ t('personForm.addTrait') }}
     </button>
 
     <!-- expanded: type palette → name it → create -->
-    <div v-else class="afb-panel">
+    <div v-else class="afb-panel" @keydown.esc.stop="onEsc">
       <div v-if="!picked" class="afb-grid">
         <button
           v-for="(m, i) in FIELD_TYPE_META"
@@ -48,9 +55,9 @@
           v-model="label"
           class="afb-input"
           type="text"
+          :aria-label="t('personForm.nameTraitPh', { type: picked.label.toLowerCase() })"
           :placeholder="t('personForm.nameTraitPh', { type: picked.label.toLowerCase() })"
           @keydown.enter="create"
-          @keydown.esc="picked = null"
         />
         <label class="afb-lock" :title="t('personForm.lockHint')">
           <input v-model="locked" type="checkbox" /> {{ t('personForm.lock') }}
@@ -89,6 +96,12 @@ watch(picked, async (m) => {
     nameEl.value?.focus()
   }
 })
+
+// Esc steps back: naming → type palette → collapsed (and never reaches the form).
+function onEsc() {
+  if (picked.value) picked.value = null
+  else open.value = false
+}
 
 function create() {
   const l = label.value.trim()
@@ -132,7 +145,7 @@ function create() {
 }
 .afb-toggle:hover {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
 }
 
@@ -182,7 +195,7 @@ function create() {
 }
 .afb-glyph {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .afb-name {
   font-size: 12px;
@@ -197,6 +210,8 @@ function create() {
   justify-content: center;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: var(--r-xs);
@@ -245,6 +260,10 @@ function create() {
   font-family: var(--font);
   font-size: 13px;
   outline: none;
+}
+.afb-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .afb-input:focus {
   border-color: var(--accent);

@@ -1,7 +1,13 @@
 <template>
   <Teleport to="body">
     <Transition name="bpage">
-      <div v-if="store.browsePageOpen && store.authUser" class="bp-root">
+      <div
+        v-if="store.browsePageOpen && store.authUser"
+        class="bp-root"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="t('browse.brand')"
+      >
         <!-- Ambient canopy: drifting light pools + fireflies (CSS only) -->
         <div class="bp-canopy" aria-hidden="true">
           <div class="bp-pool a"></div>
@@ -12,8 +18,8 @@
         <!-- 水墨 ink theme: a paper forest — 山林 brushed down the side -->
         <InkBackdrop watermark="山林" />
 
-        <header class="bp-topbar">
-          <button class="bp-back" @click="close">
+        <header class="bp-topbar" :inert="overlayOpen ? '' : undefined">
+          <button type="button" class="bp-back" @click="close">
             <UiIcon class="bp-back-arrow" name="arrow-left" :size="16" />
             {{ t('browse.back') }}
           </button>
@@ -21,11 +27,18 @@
             <UiIcon name="compass" :size="18" />
             {{ t('browse.brand') }}
           </span>
-          <div class="bp-ticker" aria-live="polite">
+          <div
+            class="bp-ticker"
+            @mouseenter="stopTimers"
+            @mouseleave="startTimers"
+            @focusin="stopTimers"
+            @focusout="startTimers"
+          >
             <Transition name="tick" mode="out-in">
               <button
                 v-if="tickLine"
                 :key="tickIdx"
+                type="button"
                 class="bp-tick"
                 @click="openProject(tickLine.projectId)"
               >
@@ -39,13 +52,13 @@
               </button>
             </Transition>
           </div>
-          <button class="bp-surprise" :class="{ rolling }" @click="surprise">
+          <button type="button" class="bp-surprise" :class="{ rolling }" @click="surprise">
             <UiIcon class="bp-dice" name="dices" :size="16" />
             {{ t('browse.surprise') }}
           </button>
         </header>
 
-        <main ref="scrollRef" class="bp-scroll">
+        <main ref="scrollRef" class="bp-scroll" :inert="overlayOpen ? '' : undefined">
           <div class="bp-content">
             <!-- ── Hero ────────────────────────────────────────────────── -->
             <section class="bp-hero">
@@ -72,7 +85,13 @@
               </div>
               <div class="bp-try">
                 <span>{{ t('browse.try') }}</span>
-                <button v-for="s in SUGGESTIONS" :key="s" class="bp-try-chip" @click="query = s">
+                <button
+                  v-for="s in SUGGESTIONS"
+                  :key="s"
+                  type="button"
+                  class="bp-try-chip"
+                  @click="query = s"
+                >
                   {{ s }}
                 </button>
               </div>
@@ -92,6 +111,7 @@
                 <button
                   v-for="(m, i) in ACCESS_MODES"
                   :key="m"
+                  type="button"
                   class="bp-step"
                   :class="['mode-' + m, { on: filters.access.includes(m) }]"
                   :style="{ '--i': i }"
@@ -120,8 +140,10 @@
                 <button
                   v-for="g in GENRES"
                   :key="g"
+                  type="button"
                   class="bp-genre"
                   :class="{ on: filters.genre === g }"
+                  :aria-pressed="filters.genre === g"
                   @click="filters.genre = g"
                 >
                   <UiIcon :name="GENRE_ICON[g]" :size="14" />
@@ -134,8 +156,10 @@
                   <button
                     v-for="s in SIZES"
                     :key="s"
+                    type="button"
                     class="bp-seg-btn"
                     :class="{ on: filters.size === s }"
+                    :aria-pressed="filters.size === s"
                     :title="t('browse.sizesHint.' + s)"
                     @click="filters.size = s"
                   >
@@ -212,6 +236,7 @@
                   <button
                     v-for="(c, i) in COLLECTIONS"
                     :key="c.id"
+                    type="button"
                     class="bp-coll"
                     :style="{ '--h': c.hue, '--i': i }"
                     @click="openCollection(c.id)"
@@ -250,11 +275,13 @@
                     :key="p.id"
                     class="bp-creator"
                     :style="{ '--h': p.hue, '--d': i * 50 + 'ms' }"
-                    role="button"
-                    tabindex="0"
-                    @click="openProfile(p.id)"
-                    @keydown.enter="openProfile(p.id)"
                   >
+                    <button
+                      type="button"
+                      class="bp-creator-open"
+                      :aria-label="p.displayName"
+                      @click="openProfile(p.id)"
+                    ></button>
                     <span class="bp-creator-av"><UiIcon :name="p.avatar" :size="26" /></span>
                     <span class="bp-creator-name">{{ p.displayName }}</span>
                     <span class="bp-creator-handle">@{{ p.username }}</span>
@@ -271,8 +298,10 @@
                       {{ t('browse.profile.followers') }}
                     </span>
                     <button
+                      type="button"
                       class="bp-creator-follow"
                       :class="{ on: signals.isFollowing(p.id) }"
+                      :aria-pressed="signals.isFollowing(p.id)"
                       @click.stop="signals.toggleFollow(p.id)"
                     >
                       <UiIcon :name="signals.isFollowing(p.id) ? 'check' : 'plus'" :size="14" />
@@ -298,6 +327,7 @@
                   <button
                     v-for="p in myPublic"
                     :key="p.id"
+                    type="button"
                     class="bp-mine"
                     :style="{ '--h': hueOf(p) }"
                     @click="manageMine"
@@ -311,7 +341,7 @@
                       {{ t('browse.modes.' + (p.access || 'glasshouse') + '.short') }}
                     </span>
                   </button>
-                  <button class="bp-mine add" @click="manageMine">
+                  <button type="button" class="bp-mine add" @click="manageMine">
                     <span class="bp-mine-mode"><UiIcon name="plus" :size="20" /></span>
                     <span class="bp-mine-name">{{
                       myPublic.length ? t('browse.yoursManage') : t('browse.yoursEmpty')
@@ -341,6 +371,7 @@
                   <UiIcon :name="activeCollection.icon" :size="14" />
                   {{ collTitle(activeCollection) }}
                   <button
+                    type="button"
                     :title="t('browse.clear')"
                     :aria-label="t('browse.clear')"
                     @click="collectionId = null"
@@ -348,7 +379,7 @@
                     <UiIcon name="x" :size="12" />
                   </button>
                 </span>
-                <button v-if="filtering" class="bp-clear" @click="clearAll">
+                <button v-if="filtering" type="button" class="bp-clear" @click="clearAll">
                   {{ t('browse.clear') }}
                 </button>
               </div>
@@ -375,7 +406,9 @@
                 <UiIcon class="bp-empty-art" name="leaf" :size="52" :stroke="1.5" />
                 <h3>{{ t('browse.emptyTitle') }}</h3>
                 <p>{{ t('browse.emptyBody') }}</p>
-                <button class="bp-clear" @click="clearAll">{{ t('browse.clear') }}</button>
+                <button type="button" class="bp-clear" @click="clearAll">
+                  {{ t('browse.clear') }}
+                </button>
               </div>
             </section>
           </div>
@@ -419,6 +452,7 @@ import AdSlot from './billing/AdSlot.vue'
 import InkBackdrop from './ui/InkBackdrop.vue'
 import SearchField from './ui/SearchField.vue'
 import UiIcon from './ui/UiIcon.js'
+import { singleKeyAllowed } from '../lib/shortcuts'
 import { ACTIVITY, COLLECTIONS, PROFILES, PROJECTS } from './browse/browseData'
 import {
   ACCESS_ICONS,
@@ -667,6 +701,9 @@ function manageMine() {
   store.toggleProjectsPage(true)
 }
 
+// Detail / creator overlays sit on top: the page behind them is inert.
+const overlayOpen = computed(() => !!detailProject.value || !!profile.value)
+
 const rolling = ref(false)
 function surprise() {
   if (rolling.value) return
@@ -700,8 +737,12 @@ const tickLine = computed(() => {
   }
 })
 let timer = null
+const reduceMotion =
+  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 function startTimers() {
   stopTimers()
+  // An auto-rotating ticker is paused while hovered/focused and off under reduced motion.
+  if (reduceMotion || !store.browsePageOpen) return
   timer = setInterval(() => {
     tickIdx.value++
     if (!query.value) phIdx.value = (phIdx.value + 1) % SUGGESTIONS.length
@@ -746,7 +787,7 @@ function onKeydown(e) {
     else if (!typing) close()
     return
   }
-  if (e.key === '/' && !typing && !detailId.value && !profileId.value) {
+  if (e.key === '/' && !typing && singleKeyAllowed(e) && !detailId.value && !profileId.value) {
     e.preventDefault()
     searchRef.value?.focus()
   }
@@ -904,7 +945,7 @@ onUnmounted(() => {
   color: var(--t1);
 }
 .bp-tick em {
-  color: var(--accent);
+  color: var(--accent-text);
   font-style: normal;
   font-weight: 700;
   overflow: hidden;
@@ -962,7 +1003,7 @@ onUnmounted(() => {
   font-weight: 800;
   font-size: 13px;
   cursor: pointer;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
   white-space: nowrap;
   transition: transform 0.2s var(--ease-spring);
@@ -1024,7 +1065,7 @@ onUnmounted(() => {
   font-weight: 900;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bp-title {
   position: relative;
@@ -1114,7 +1155,7 @@ onUnmounted(() => {
     transform 0.2s var(--ease-spring);
 }
 .bp-try-chip:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.5);
   transform: translateY(-1px);
 }
@@ -1196,7 +1237,7 @@ onUnmounted(() => {
   box-shadow: var(--glow);
 }
 .bp-step-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   transition: transform 0.35s var(--ease-spring);
 }
 .bp-step:hover .bp-step-icon {
@@ -1283,7 +1324,7 @@ onUnmounted(() => {
 }
 .bp-genre.on {
   color: var(--on-accent);
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: var(--accent);
 }
 .bp-genre-n {
@@ -1322,7 +1363,7 @@ onUnmounted(() => {
 }
 .bp-seg-btn.on {
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: var(--shadow-sm);
 }
 .bp-select {
@@ -1336,7 +1377,10 @@ onUnmounted(() => {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
-  outline: none;
+}
+.bp-select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .bp-select.bare {
   height: 100%;
@@ -1383,7 +1427,7 @@ onUnmounted(() => {
 }
 .bp-shelf-head h2 .ui-icon,
 .bp-results-head h2 .ui-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bp-shelf-head p {
   margin: 0;
@@ -1495,6 +1539,24 @@ onUnmounted(() => {
     transform 0.25s var(--ease-out),
     box-shadow 0.25s ease;
 }
+.bp-creator-open {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  border-radius: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+.bp-creator-open:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.bp-creator-follow {
+  position: relative;
+  z-index: 2;
+}
 .bp-creator::before {
   content: '';
   position: absolute;
@@ -1562,7 +1624,7 @@ onUnmounted(() => {
   border-radius: var(--r-pill);
   border: 1px solid rgba(var(--accent-rgb), 0.5);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 800;
   font-size: 12.5px;
   cursor: pointer;
@@ -1608,7 +1670,7 @@ onUnmounted(() => {
   border-radius: var(--r-md);
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--elevated);
 }
 .bp-mine-name {
@@ -1654,8 +1716,8 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border-radius: 50%;
   border: none;
@@ -1678,7 +1740,7 @@ onUnmounted(() => {
   cursor: pointer;
 }
 .bp-clear:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bp-grid {
   display: grid;
@@ -1874,7 +1936,7 @@ onUnmounted(() => {
   border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
   background:
     var(--ink-paper-light, none) center / 256px 256px,
-    var(--accent);
+    var(--accent-strong);
   background-blend-mode: multiply, normal;
   box-shadow: inset 0 0 0 1px rgba(90, 15, 10, 0.3);
   font-family: var(--font-ink-label);
@@ -1965,7 +2027,7 @@ onUnmounted(() => {
   border-color: rgba(48, 36, 20, 0.16);
 }
 :root[data-theme='ink'] .bp-genre.on {
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: transparent;
   color: var(--on-accent);
 }

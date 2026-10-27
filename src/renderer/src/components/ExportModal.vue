@@ -2,7 +2,13 @@
   <Teleport to="body">
     <Transition name="exp">
       <div v-if="open" class="exp-backdrop" @click.self="onBackdrop">
-        <div class="exp-box" role="dialog" aria-modal="true" :aria-label="t('exportModal.title')">
+        <div
+          ref="boxRef"
+          class="exp-box"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('exportModal.title')"
+        >
           <header class="exp-header">
             <div>
               <h2 class="exp-h2">{{ t('exportModal.title') }}</h2>
@@ -28,6 +34,8 @@
               >
                 <canvas
                   ref="previewCanvasEl"
+                  role="img"
+                  :aria-label="t('a11y.export.preview')"
                   class="exp-preview-canvas"
                   :class="{ 'exp-dim': rendering }"
                 ></canvas>
@@ -54,7 +62,7 @@
                 <span class="exp-dims">{{ exportW }} × {{ exportH }} px</span>
                 <span v-if="crop && !cropMode" class="exp-crop-tag">
                   {{ t('exportModal.cropped') }}
-                  <button class="exp-mini-btn" @click="resetCrop">
+                  <button class="exp-mini-btn" type="button" @click="resetCrop">
                     {{ t('exportModal.reset') }}
                   </button>
                 </span>
@@ -63,14 +71,15 @@
 
             <!-- ── Controls ────────────────────────────────────────────── -->
             <aside class="exp-controls">
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.view') }}</h3>
+              <section class="exp-group" aria-labelledby="exp-h-view">
+                <h3 id="exp-h-view" class="exp-label">{{ t('exportModal.view') }}</h3>
                 <div class="exp-seg">
                   <button
                     v-for="v in exportableViews"
                     :key="v"
                     class="exp-seg-btn"
                     :class="{ on: srcView === v }"
+                    :aria-pressed="srcView === v"
                     @click="srcView = v"
                   >
                     <UiIcon :name="viewMeta[v].icon" :size="14" />
@@ -79,9 +88,9 @@
                 </div>
               </section>
 
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.size') }}</h3>
-                <select v-model="presetId" class="exp-select">
+              <section class="exp-group" aria-labelledby="exp-h-size">
+                <h3 id="exp-h-size" class="exp-label">{{ t('exportModal.size') }}</h3>
+                <select v-model="presetId" class="exp-select" aria-labelledby="exp-h-size">
                   <option v-for="p in RESOLUTION_PRESETS" :key="p.id" :value="p.id">
                     {{ t('exportModal.preset.' + p.id) }} — {{ p.hint }}
                   </option>
@@ -92,6 +101,7 @@
                     v-model.number="customW"
                     type="number"
                     class="exp-num"
+                    :aria-label="t('a11y.export.width')"
                     :min="MIN_DIMENSION"
                     :max="MAX_DIMENSION"
                     @change="customW = clampDimension(customW)"
@@ -101,6 +111,7 @@
                     v-model.number="customH"
                     type="number"
                     class="exp-num"
+                    :aria-label="t('a11y.export.height')"
                     :min="MIN_DIMENSION"
                     :max="MAX_DIMENSION"
                     @change="customH = clampDimension(customH)"
@@ -109,14 +120,15 @@
                 </div>
               </section>
 
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.format') }}</h3>
+              <section class="exp-group" aria-labelledby="exp-h-format">
+                <h3 id="exp-h-format" class="exp-label">{{ t('exportModal.format') }}</h3>
                 <div class="exp-seg">
                   <button
                     v-for="f in EXPORT_FORMATS"
                     :key="f.id"
                     class="exp-seg-btn"
                     :class="{ on: formatId === f.id }"
+                    :aria-pressed="formatId === f.id"
                     @click="formatId = f.id"
                   >
                     {{ f.label }}
@@ -129,14 +141,15 @@
                 </label>
               </section>
 
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.colours') }}</h3>
+              <section class="exp-group" aria-labelledby="exp-h-colours">
+                <h3 id="exp-h-colours" class="exp-label">{{ t('exportModal.colours') }}</h3>
                 <div class="exp-seg">
                   <button
                     v-for="s in schemeOptions"
                     :key="s.id"
                     class="exp-seg-btn"
                     :class="{ on: scheme === s.id }"
+                    :aria-pressed="scheme === s.id"
                     :disabled="s.id === 'transparent' && !format.alpha"
                     :title="
                       s.id === 'transparent' && !format.alpha
@@ -165,8 +178,8 @@
                 </label>
               </section>
 
-              <section v-if="posterAvailable" class="exp-group">
-                <h3 class="exp-label">{{ t('starChart.section') }}</h3>
+              <section v-if="posterAvailable" class="exp-group" aria-labelledby="exp-h-poster">
+                <h3 id="exp-h-poster" class="exp-label">{{ t('starChart.section') }}</h3>
                 <label class="exp-check-row">
                   <input v-model="posterOn" type="checkbox" />
                   {{ t('starChart.toggle') }}
@@ -177,6 +190,7 @@
                     :key="f"
                     class="exp-seg-btn"
                     :class="{ on: posterFrame === f }"
+                    :aria-pressed="posterFrame === f"
                     @click="posterFrame = f"
                   >
                     {{ t('starChart.frame.' + f) }}
@@ -185,12 +199,18 @@
                 <p v-if="posterOn" class="exp-poster-hint">{{ t('starChart.hint') }}</p>
               </section>
 
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.text') }}</h3>
-                <input v-model="title" class="exp-input" :placeholder="t('exportModal.titlePh')" />
+              <section class="exp-group" aria-labelledby="exp-h-text">
+                <h3 id="exp-h-text" class="exp-label">{{ t('exportModal.text') }}</h3>
+                <input
+                  v-model="title"
+                  class="exp-input"
+                  :aria-label="t('exportModal.titlePh')"
+                  :placeholder="t('exportModal.titlePh')"
+                />
                 <input
                   v-model="subtitle"
                   class="exp-input"
+                  :aria-label="t('exportModal.subtitlePh')"
                   :placeholder="t('exportModal.subtitlePh')"
                 />
                 <label class="exp-check-row">
@@ -199,12 +219,13 @@
                 </label>
               </section>
 
-              <section class="exp-group">
-                <h3 class="exp-label">{{ t('exportModal.crop') }}</h3>
+              <section class="exp-group" aria-labelledby="exp-h-crop">
+                <h3 id="exp-h-crop" class="exp-label">{{ t('exportModal.crop') }}</h3>
                 <div class="exp-row">
                   <button
                     class="btn btn-sm"
                     :class="{ 'exp-crop-on': cropMode }"
+                    :aria-pressed="cropMode"
                     @click="toggleCropMode"
                   >
                     <UiIcon :name="cropMode ? 'check' : 'scissors'" :size="14" />
@@ -223,6 +244,7 @@
               <input
                 v-model="filename"
                 class="exp-input exp-file-input"
+                :aria-label="t('a11y.export.filename')"
                 @input="filenameEdited = true"
               />
               <span class="exp-ext">.{{ format.ext }}</span>
@@ -258,6 +280,7 @@ import { ref, computed, watch, onUnmounted, nextTick } from 'vue'
 import { useMainStore } from '../store/index.js'
 import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
+import { useModalA11y } from '../lib/a11y'
 import { defaultNameLabel } from '../lib/dataLabels'
 import {
   RESOLUTION_PRESETS,
@@ -283,6 +306,9 @@ const emit = defineEmits(['close'])
 
 const store = useMainStore()
 const { t } = useI18n()
+const boxRef = ref(null)
+// Escape is handled by onKeydown below (it also leaves crop mode first).
+useModalA11y(boxRef)
 
 // `label` stays English (it names the downloaded file); `labelKey` is shown.
 const viewMeta = {
@@ -910,7 +936,7 @@ onUnmounted(() => {
 .exp-crop-hint {
   font-size: 12px;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--surface);
   border-radius: 6px;
   padding: 2px 7px;
@@ -946,16 +972,17 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 600;
 }
 .exp-mini-btn {
   border: none;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12px;
   font-weight: 600;
   border-radius: 6px;
+  min-height: 24px;
   padding: 2px 8px;
   cursor: pointer;
 }
@@ -1021,7 +1048,7 @@ onUnmounted(() => {
 }
 .exp-seg-btn.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .exp-seg-btn:disabled {
   opacity: 0.35;
@@ -1088,7 +1115,7 @@ onUnmounted(() => {
 
 .exp-crop-on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── Footer ─────────────────────────────────────────────── */

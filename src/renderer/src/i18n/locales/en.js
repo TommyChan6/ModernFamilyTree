@@ -1275,7 +1275,7 @@ export default {
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: 'Redo' },
         { keys: 'Alt + 1 … 7', desc: 'Switch view (Graph, Directory, Relationships…)' },
         { keys: 'Alt + N', desc: 'Add a person' },
-        { keys: 'Hold Tab', desc: 'Graph action wheel' },
+        { keys: 'Hold W', desc: 'Graph action wheel' },
         { keys: 'Shift + click two people', desc: 'Trace the connection between them' },
         { keys: '?', desc: 'Show this help' },
         { keys: 'Esc', desc: 'Close a dialog' }
@@ -2239,7 +2239,7 @@ export default {
       select: 'Select',
       edit: 'Edit',
       modeTitle: '{label} — {hint}',
-      gear: 'Customize edit modes (or hold Tab for the wheel)',
+      gear: 'Customize edit modes (or hold W for the wheel)',
       gearAria: 'Customize edit modes',
       focus: 'Focus — highlight & emphasise people',
       legend: 'Legend',
@@ -5622,5 +5622,233 @@ export default {
       japanese: 'Japanese',
       chinese: 'Chinese (pinyin)'
     }
+  },
+  // a11y:begin
+  a11y: {
+    shell: {
+      skipToContent: 'Skip to main content'
+    },
+    settings: {
+      singleKey: 'Single-key shortcuts',
+      singleKeyHint:
+        "Shortcuts that use a bare letter, digit or symbol (like T, Q, E or 1–6) can be turned off so they don't clash with speech input or screen readers. Ctrl/Alt combinations, Esc and the arrow keys keep working."
+    },
+    export: {
+      preview: 'Export preview',
+      width: 'Width in pixels',
+      height: 'Height in pixels',
+      filename: 'File name'
+    },
+    billing: {
+      interval: 'Billing period',
+      included: 'Included',
+      notIncluded: 'Not included'
+    },
+    account: {
+      menu: 'Account'
+    },
+    user: {
+      avatarColour: 'Avatar colour {n}'
+    },
+    projects: {
+      filter: 'Filter projects',
+      sortBy: 'Sort projects by',
+      view: 'Layout',
+      colourAuto: 'Automatic colour',
+      colourN: 'Colour {n}'
+    },
+    auth: {
+      mode: 'Sign in or create an account',
+      working: 'Working…'
+    },
+    directory: {
+      addToGroup: 'Add {name} to a group',
+      chooseGroup: 'Choose a group…'
+    },
+    scenes: {
+      rename: 'Scene name'
+    },
+    palette: {
+      title: 'Jump to a person',
+      results: 'Matching people',
+      count: '{n} results'
+    },
+    chronicle: {
+      jump: 'Jump to this date',
+      kind: 'Kind of event'
+    },
+    relTypes: {
+      name: 'Type name',
+      weight: 'Structural weight (repel to structural)'
+    },
+    quiz: {
+      correctAnswer: 'Correct answer',
+      yourAnswer: 'Your answer (incorrect)'
+    },
+    kinship: {
+      filter: 'Filter by kind of kin'
+    },
+    time: {
+      group: 'Time travel',
+      year: 'Year',
+      startYear: 'Start year'
+    },
+    personForm: {
+      sections: 'Form sections',
+      reorder: 'Reorder {name} (Up and Down arrows)',
+      moved: '{name} moved to position {pos} of {n}'
+    },
+    profile: {
+      openPortrait: 'Open portrait',
+      photoN: 'Photo {n} of {total} {role}',
+      photoViewer: 'Photo viewer'
+    },
+    rels: {
+      typeFilter: 'Filter by relationship type',
+      sortedAsc: '{column}, sorted ascending',
+      sortedDesc: '{column}, sorted descending'
+    },
+    people: {
+      sortBy: 'Sort by',
+      stage: 'People carousel. Use the arrow keys to browse and Enter to open.',
+      stagePosition: 'Position in the list',
+      jumpToLetter: 'Jump to letter',
+      boardMoveHint: 'Press Enter to open. Use the arrow keys to move this card.',
+      zoomToGroup: 'Zoom to group {group} ({n})'
+    },
+    sheet: {
+      formulaBar: 'Cell value',
+      renameColumn: 'Column name',
+      editCell: 'Edit {col} for {name}',
+      cellMenu: 'Cell actions',
+      widen: 'Make column wider',
+      narrow: 'Make column narrower'
+    },
+    style: {
+      chapters: 'Style chapters'
+    },
+    browse: {
+      tree: 'Family tree with {n} people. Pick a person to see their bonds.'
+    },
+    home: {
+      skip: 'Skip to page content',
+      sections: 'Page sections',
+      galleryFilter: 'Filter community trees',
+      viewTabs: 'Views',
+      pauseDemo: 'Pause the automatic demo'
+    },
+    graph: {
+      canvasLabel: 'Family graph',
+      altLabel: 'Family graph as a list',
+      altSummary:
+        '{count} people. Arrow keys pan the view; Shift makes bigger steps. Alt plus an arrow key moves the selected person. Ctrl plus an arrow key jumps to the nearest person in that direction. Enter opens the profile, Space adds or removes the current person from the selection, Escape clears it. Plus, minus, zero and Home zoom and fit; square brackets or Page Up and Page Down move between people; holding W opens the action wheel (single-key shortcuts can be turned off in Settings). Tab leaves the canvas.',
+      altNoSelection: 'Nobody is selected.',
+      altSelected: 'Selected: {names}.',
+      altOpenDirectory: 'Open the Directory',
+      altTruncated:
+        'Showing {shown} of {total} people, oldest first. Open the Directory to see everyone.',
+      altParents: 'parents {names}',
+      altPartners: 'partners {names}',
+      altChildren: '{n} children',
+      altDynamics:
+        'The Dynamics lens is on: bonds and people are coloured from cold (minus) to warm (plus) by how they feel.',
+      born: 'born',
+      died: 'died',
+      focusNode: '{name}, {index} of {total}',
+      noPeople: 'There is nobody to select.',
+      nobodyThatWay: 'Nobody in that direction.',
+      locked: 'People are locked. Unlock them to move them.',
+      nothingSelected: 'Select a person first.',
+      moved: 'Moved {name}',
+      movedMany: 'Moved {count} people',
+      selected: 'Selected {name}',
+      selectedAdd: 'Added {name} to the selection',
+      deselected: 'Removed {name} from the selection',
+      wheelLabel:
+        'Action wheel. Arrow keys choose an edit mode; Enter or letting go of the key applies it.',
+      wcfgDirections: 'Wheel directions',
+      actionPane: 'Actions for the selection',
+      dynamicsRamp: 'Feeling scale from cold (minus) to warm (plus)'
+    },
+    graph3d: {
+      canvasLabel: 'Family graph in 3D',
+      altSummary:
+        '{count} people in a 3D view. Left and right arrow keys orbit the camera (Shift for bigger turns); up and down arrow keys move closer or further away. F frames everyone, R toggles auto-rotate, G toggles generation layers and ? opens help (single-key shortcuts can be turned off in Settings). Tab leaves the canvas.'
+    },
+    groups: {
+      canvasLabel: 'Groups canvas',
+      altLabel: 'Groups and their members as a list',
+      altSummary:
+        '{groups} groups, {people} people in the project. Arrow keys pan the canvas (Shift for bigger steps); plus and minus zoom and 0 fits everything. Tab leaves the canvas. Use the form below to add someone to a group without dragging.',
+      chipHint: 'Drag onto a group, or press Enter to choose a group',
+      colorSwatch: 'Colour {color}',
+      addButton: 'Add',
+      genderUnknown: 'gender not recorded',
+      added: 'Added {name} to {group}',
+      addPerson: 'Person to add',
+      choosePerson: 'Choose a person',
+      chooseGroup: 'Choose a group',
+      memberCount: '{n} members',
+      hiddenGroup: 'hidden',
+      moreMembers: 'and {n} more members not listed here',
+      altOverflow: '{n} members are not listed. Use the Directory for the full lists.'
+    },
+    timeline: {
+      canvasLabel:
+        'Timeline canvas. Arrow keys pan, plus and minus zoom, square brackets step through lives, Enter opens the profile.',
+      altLabel: 'Timeline as text',
+      summary:
+        '{people} lives on the timeline, {couples} marriages, {families} families with children, {eras} eras and {events} events.',
+      keysHelp:
+        'With the timeline focused: arrow keys pan (hold Shift for larger steps), plus, minus and 0 zoom and fit, [ and ] select the previous or next life by birth year, Enter opens its profile, and Alt+Shift+arrow keys move the selected lives one year earlier or later.',
+      openDirectory: 'Open the Directory (full list of people)',
+      livesHeading: 'Lives, by birth year',
+      living: 'living',
+      more: '…and {n} more. Open the Directory to see everyone.',
+      erasHeading: 'Eras',
+      eventsHeading: 'Events',
+      lifeSelected: '{name}, {span}',
+      marriageDialog: 'Edit marriage: {names}',
+      marriageStatus: 'Marriage status',
+      linkDialog: 'Choose the relationship between these two lives'
+    },
+    map: {
+      canvasLabel:
+        'Map canvas. Arrow keys pan the view or nudge the selection, Page Up and Page Down select the previous or next feature or person, Enter opens the inspector.',
+      altLabel: 'Map as text',
+      summary: '{name}: {features} features and {people} people placed, shown at year {year}.',
+      keysHelp:
+        'Choose an item below, or press Page Down or Page Up on the map, to select it. Arrow keys pan the view, or move the selected item. Enter opens its inspector.',
+      more: '…and {n} more. Use Find (Ctrl+F) to reach the rest.',
+      selected: 'Selected {name}',
+      contextMenu: 'Map actions',
+      inspectorLabel: 'Inspector',
+      keysPan: 'Pan the view (nothing selected)',
+      keysSelect: 'Select previous / next item',
+      keysInspector: 'Open the inspector for the selection',
+      singleKeyNote:
+        'Single-letter shortcuts can be switched off in Settings → General if they clash with speech input or assistive technology.',
+      notAlive: 'not alive in this year',
+      placePerson: '{name}: place on the map',
+      flyToPerson: '{name}: on the map, go to',
+      stopYear: 'Stop {n} year',
+      stopNote: 'Stop {n} note',
+      swatch: 'Colour {color}',
+      toolsLabel: 'Map tools',
+      yearValue: 'Year {year}'
+    },
+    character: {
+      stageLabel: 'Character preview: {name}, {style} style',
+      untitled: 'Untitled look',
+      stage3d: '3D character preview. Use the controls beside it to change the look.',
+      cardLabel: '{name}, character card, {style} style',
+      stylesLabel: 'Art style',
+      inspectorTabs: 'Inspector sections',
+      wardrobe: 'Wardrobe parts',
+      locked: 'locked',
+      preset: 'Colour preset {n}',
+      swatch: 'Colour {color}'
+    }
   }
+  // a11y:end
 }

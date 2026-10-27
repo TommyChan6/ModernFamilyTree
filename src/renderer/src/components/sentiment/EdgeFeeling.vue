@@ -6,10 +6,11 @@
         :model-value="shownSentiment"
         :ghost="sentiment == null"
         :aria-label="t('sentiment.feelingAria')"
+        :value-text="t('sentiment.levels.' + level)"
         @update:model-value="setSentiment"
       />
       <span class="ef-word" :style="{ '--ef-c': wordColor }">
-        <i class="ef-dot"></i>{{ t('sentiment.levels.' + level) }}
+        <i class="ef-dot" aria-hidden="true"></i>{{ t('sentiment.levels.' + level) }}
       </span>
       <button
         v-if="sentiment != null"
@@ -28,6 +29,7 @@
         :model-value="shownIntensity"
         :ghost="intensity == null"
         :aria-label="t('sentiment.intensityAria')"
+        :value-text="Math.round(shownIntensity * 100) + '%'"
         @update:model-value="setIntensity"
       />
       <span class="ef-pct">{{ Math.round(shownIntensity * 100) }}%</span>
@@ -105,7 +107,7 @@ function defaultIntensity() {
   gap: 8px;
   flex: 1 1 260px;
   min-width: 0;
-  height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
 }
 .ef-label {
   font-size: 11px;

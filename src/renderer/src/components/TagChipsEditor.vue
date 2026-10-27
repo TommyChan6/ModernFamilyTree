@@ -13,6 +13,7 @@
           class="chip-color"
           :value="tag.color"
           :title="t('tagChips.color')"
+          :aria-label="t('tagChips.color') + ': ' + defaultNameLabel(tag.label)"
           @input="store.updateTag({ id: tag.id, color: $event.target.value })"
         />
         <UiIcon v-if="tag.icon" class="chip-icon" :name="tag.icon" :size="13" />
@@ -28,7 +29,7 @@
           class="chip-fx"
           :class="{ on: !!tag.aura }"
           :title="t('auras.entry.tag')"
-          :aria-label="t('auras.entry.tag')"
+          :aria-label="t('auras.entry.tag') + ': ' + defaultNameLabel(tag.label)"
           @click="openEffect(tag.id)"
         >
           <UiIcon name="sparkles" :size="12" />
@@ -37,7 +38,7 @@
           type="button"
           class="chip-remove"
           :title="t('tagChips.remove')"
-          :aria-label="t('tagChips.remove')"
+          :aria-label="t('tagChips.remove') + ': ' + defaultNameLabel(tag.label)"
           @click="removeTag(tag.id)"
         >
           <UiIcon name="x" :size="12" :stroke="2.4" />
@@ -48,7 +49,7 @@
 
     <!-- Assign an existing tag -->
     <div class="tag-add-row">
-      <select v-model="selectedTagId" class="tag-select">
+      <select v-model="selectedTagId" class="tag-select" :aria-label="t('tagChips.addExisting')">
         <option value="">{{ t('tagChips.addExisting') }}</option>
         <option v-for="tag in availableTags" :key="tag.id" :value="tag.id">
           {{ defaultNameLabel(tag.label) }}
@@ -64,12 +65,14 @@
       <input
         v-model="newLabel"
         class="tag-new-input"
+        :aria-label="t('tagChips.newLabelPh')"
         :placeholder="t('tagChips.newLabelPh')"
         @keydown.enter="createAndAssign"
       />
       <input
         v-model="newType"
         class="tag-new-input tag-type-input"
+        :aria-label="t('tagChips.typePh')"
         :placeholder="t('tagChips.typePh')"
         list="tag-type-suggestions"
         :title="t('tagChips.typeHint')"
@@ -78,7 +81,13 @@
       <datalist id="tag-type-suggestions">
         <option v-for="ty in knownTypes" :key="ty" :value="ty" />
       </datalist>
-      <input v-model="newColor" type="color" class="tag-new-color" :title="t('tagChips.color')" />
+      <input
+        v-model="newColor"
+        type="color"
+        class="tag-new-color"
+        :title="t('tagChips.color')"
+        :aria-label="t('tagChips.color')"
+      />
       <button class="btn btn-ghost btn-sm" :disabled="!newLabel.trim()" @click="createAndAssign">
         <UiIcon name="plus" :size="14" />
         {{ t('tagChips.add') }}
@@ -170,9 +179,11 @@ function removeTag(tagId) {
 }
 
 .chip-color {
-  width: 14px;
-  height: 14px;
-  padding: 0;
+  box-sizing: border-box;
+  width: 24px;
+  height: 24px;
+  margin: -3px 0 -3px -6px;
+  padding: 5px;
   border: none;
   border-radius: 50%;
   background: none;
@@ -218,8 +229,8 @@ function removeTag(tagId) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 50%;
   background: transparent;
@@ -229,15 +240,15 @@ function removeTag(tagId) {
 }
 
 .chip-remove:hover {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .chip-fx {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 50%;
   background: transparent;
@@ -266,9 +277,9 @@ function removeTag(tagId) {
 .tag-new-input {
   flex: 1;
   min-width: 0;
-  height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
   padding: 0 10px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--elevated);
   color: var(--t1);
@@ -280,6 +291,12 @@ function removeTag(tagId) {
 .tag-select:focus,
 .tag-new-input:focus {
   border-color: var(--accent);
+}
+
+.tag-select:focus-visible,
+.tag-new-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .tag-new-color {

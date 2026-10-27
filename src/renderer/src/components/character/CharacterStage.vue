@@ -3,6 +3,8 @@
     <canvas
       ref="canvasRef"
       class="stage-canvas"
+      role="img"
+      :aria-label="stageLabel"
       :style="{ cursor }"
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
@@ -26,7 +28,7 @@
 </template>
 
 <script setup>
-import { ref, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useI18n } from '../../i18n'
 import { resolveLayers, fullRegion, slotOf } from './characterModel'
 import { drawLayers, fitRegion, hitTest, outlineSlot } from './render/SpriteCompositor2D'
@@ -58,6 +60,15 @@ const props = defineProps({
 })
 const emit = defineEmits(['select-slot'])
 const { t } = useI18n()
+
+// A canvas has no text of its own: describe the current look. (Slot selection
+// stays available through the editor panels, so the figure needs no key model.)
+const stageLabel = computed(() =>
+  t('a11y.character.stageLabel', {
+    name: props.doc?.label || t('a11y.character.untitled'),
+    style: t('character.styleNames.' + props.pack.id)
+  })
+)
 
 const wrapRef = ref(null)
 const canvasRef = ref(null)

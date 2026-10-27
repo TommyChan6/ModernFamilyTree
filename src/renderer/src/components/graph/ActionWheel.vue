@@ -1,5 +1,12 @@
 <template>
-  <div ref="layerEl" class="wheel-layer" @pointerdown="onDown" @contextmenu.prevent>
+  <div
+    ref="layerEl"
+    class="wheel-layer"
+    role="group"
+    :aria-label="t('a11y.graph.wheelLabel')"
+    @pointerdown="onDown"
+    @contextmenu.prevent
+  >
     <div class="wheel" :style="{ left: x + 'px', top: y + 'px' }">
       <svg class="wheel-svg" viewBox="-132 -132 264 264" aria-hidden="true">
         <!-- soft glass base under the sectors -->
@@ -49,6 +56,7 @@
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
+import { announce } from '../../lib/a11y'
 import { sectorPath, sectorCentroid, sectorUnit, sectorFromPoint } from './wheelModes.js'
 
 const props = defineProps({
@@ -89,11 +97,39 @@ function onDown(e) {
   else emit('cancel')
 }
 
+// Keyboard route (WCAG 2.1.1): while the wheel is up (held W / Tab), the arrow
+// keys step the aim round the sectors and Enter commits it. Captured on the
+// window so the canvas's own arrow-pan never sees them.
+function onKey(e) {
+  const fwd = e.key === 'ArrowRight' || e.key === 'ArrowDown'
+  const back = e.key === 'ArrowLeft' || e.key === 'ArrowUp'
+  if (fwd || back) {
+    e.preventDefault()
+    e.stopPropagation()
+    const n = props.slots.length
+    if (!n) return
+    const cur = highlight.value
+    const idx = cur == null ? (fwd ? 0 : n - 1) : (cur + (fwd ? 1 : -1) + n) % n
+    highlight.value = idx
+    emit('update:highlight', idx)
+    const s = props.slots[idx]
+    if (s) announce(s.label || '')
+  } else if (e.key === 'Enter' && highlight.value != null) {
+    e.preventDefault()
+    e.stopPropagation()
+    emit('pick', highlight.value)
+  }
+}
+
 onMounted(() => {
   computeOrigin()
   window.addEventListener('pointermove', onMove)
+  window.addEventListener('keydown', onKey, true)
 })
-onUnmounted(() => window.removeEventListener('pointermove', onMove))
+onUnmounted(() => {
+  window.removeEventListener('pointermove', onMove)
+  window.removeEventListener('keydown', onKey, true)
+})
 
 const hi = computed(() => (highlight.value != null ? props.slots[highlight.value] : null))
 const hubStyle = computed(() => ({ '--sc': hi.value?.color || 'var(--accent)' }))

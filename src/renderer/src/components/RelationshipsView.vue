@@ -12,24 +12,28 @@
           <SearchField v-model="query" :placeholder="t('relsView.searchPh')" />
         </div>
 
-        <div class="rv-chips">
+        <div class="rv-chips" role="group" :aria-label="t('a11y.rels.typeFilter')">
           <button
             v-for="chip in chips"
             :key="chip.id"
+            type="button"
             class="rv-chip"
             :class="{ active: typeFilter === chip.id }"
+            :aria-pressed="typeFilter === chip.id"
             :style="{ '--chip-c': chip.color }"
             @click="typeFilter = chip.id"
           >
-            <span class="rv-chip-dot"></span>
+            <span class="rv-chip-dot" aria-hidden="true"></span>
             <span>{{ chip.label }}</span>
             <span class="rv-chip-count">{{ chip.count }}</span>
           </button>
           <Transition name="rv-chip-pop">
             <button
               v-if="issueCount > 0"
+              type="button"
               class="rv-chip rv-chip-issues"
               :class="{ active: typeFilter === 'issues' }"
+              :aria-pressed="typeFilter === 'issues'"
               :title="t('relsView.issuesHint')"
               @click="typeFilter = 'issues'"
             >
@@ -41,8 +45,11 @@
         </div>
 
         <button
+          type="button"
           class="rv-filter-btn"
           :class="{ active: filtersOpen || activeFilterCount > 0 }"
+          :aria-expanded="filtersOpen"
+          :aria-controls="uid + '-filters'"
           @click="filtersOpen = !filtersOpen"
         >
           <UiIcon name="sliders-horizontal" :size="16" />
@@ -54,16 +61,18 @@
 
         <button
           v-if="store.caps.customRelTypes"
+          type="button"
           class="rv-filter-btn"
           :class="{ active: typesOpen }"
           :title="t('relsView.manageTypes')"
+          aria-haspopup="dialog"
           @click="typesOpen = true"
         >
           <UiIcon name="settings" :size="16" />
           {{ t('relsView.types') }}
         </button>
 
-        <button class="btn btn-primary rv-add-btn" @click="toggleAdd">
+        <button type="button" class="btn btn-primary rv-add-btn" @click="toggleAdd">
           <UiIcon :name="editing?.id === 'new' ? 'x' : 'plus'" :size="16" />
           {{ editing?.id === 'new' ? t('dialog.cancel') : t('relsView.addRel') }}
         </button>
@@ -77,29 +86,35 @@
     </Teleport>
 
     <!-- Secondary facet panel: slides open beneath the toolbar -->
-    <div class="rv-filters" :class="{ open: filtersOpen }">
+    <div :id="uid + '-filters'" class="rv-filters" :class="{ open: filtersOpen }">
       <div class="rv-filters-inner">
         <div class="rv-facet">
-          <span class="rv-facet-label">{{ t('relsView.dates') }}</span>
-          <div class="rv-facet-chips">
+          <span :id="uid + '-f-dates'" class="rv-facet-label">{{ t('relsView.dates') }}</span>
+          <div class="rv-facet-chips" role="group" :aria-labelledby="uid + '-f-dates'">
             <button
+              type="button"
               class="rv-fchip"
               :class="{ on: dateFilter === 'all' }"
+              :aria-pressed="dateFilter === 'all'"
               @click="dateFilter = 'all'"
             >
               {{ t('relsView.any') }}
             </button>
             <button
+              type="button"
               class="rv-fchip"
               :class="{ on: dateFilter === 'dated' }"
+              :aria-pressed="dateFilter === 'dated'"
               @click="dateFilter = dateFilter === 'dated' ? 'all' : 'dated'"
             >
               <UiIcon name="calendar" :size="14" />
               {{ t('relsView.dated') }}
             </button>
             <button
+              type="button"
               class="rv-fchip"
               :class="{ on: dateFilter === 'undated' }"
+              :aria-pressed="dateFilter === 'undated'"
               @click="dateFilter = dateFilter === 'undated' ? 'all' : 'undated'"
             >
               <UiIcon name="circle-dashed" :size="14" />
@@ -109,26 +124,32 @@
         </div>
 
         <div v-if="hasSpouses" class="rv-facet">
-          <span class="rv-facet-label">{{ t('relsView.marriage') }}</span>
-          <div class="rv-facet-chips">
+          <span :id="uid + '-f-marriage'" class="rv-facet-label">{{ t('relsView.marriage') }}</span>
+          <div class="rv-facet-chips" role="group" :aria-labelledby="uid + '-f-marriage'">
             <button
+              type="button"
               class="rv-fchip"
               :class="{ on: marriageFilter === 'all' }"
+              :aria-pressed="marriageFilter === 'all'"
               @click="marriageFilter = 'all'"
             >
               {{ t('relsView.any') }}
             </button>
             <button
+              type="button"
               class="rv-fchip m-current"
               :class="{ on: marriageFilter === 'current' }"
+              :aria-pressed="marriageFilter === 'current'"
               @click="marriageFilter = marriageFilter === 'current' ? 'all' : 'current'"
             >
               <UiIcon name="heart" :size="14" />
               {{ t('relsView.together') }}
             </button>
             <button
+              type="button"
               class="rv-fchip m-ended"
               :class="{ on: marriageFilter === 'ended' }"
+              :aria-pressed="marriageFilter === 'ended'"
               @click="marriageFilter = marriageFilter === 'ended' ? 'all' : 'ended'"
             >
               <UiIcon name="heart-crack" :size="14" />
@@ -138,33 +159,45 @@
         </div>
 
         <div v-if="store.caps.tags && groupOptions.length" class="rv-facet rv-facet-groups">
-          <span class="rv-facet-label">{{ t('relsView.groupLens') }}</span>
-          <div class="rv-facet-chips">
+          <span :id="uid + '-f-groups'" class="rv-facet-label">{{ t('relsView.groupLens') }}</span>
+          <div class="rv-facet-chips" role="group" :aria-labelledby="uid + '-f-groups'">
             <button
               v-for="g in groupOptions"
               :key="g.id"
+              type="button"
               class="rv-fchip"
               :class="{ on: groupSel.has(g.id) }"
+              :aria-pressed="groupSel.has(g.id)"
               :style="{ '--fchip-c': g.color }"
               @click="toggleGroup(g.id)"
             >
-              <span class="rv-fchip-dot" :style="{ background: g.color }"></span>
+              <span class="rv-fchip-dot" aria-hidden="true" :style="{ background: g.color }"></span>
               <UiIcon v-if="g.icon" class="rv-fchip-icon" :name="g.icon" :size="14" />
               {{ defaultNameLabel(g.label) }}
             </button>
           </div>
           <Transition name="rv-clear">
-            <div v-if="groupSel.size" class="rv-endpoints" :title="t('relsView.endpointsHint')">
+            <div
+              v-if="groupSel.size"
+              class="rv-endpoints"
+              role="group"
+              :aria-label="t('relsView.endpointsHint')"
+              :title="t('relsView.endpointsHint')"
+            >
               <button
+                type="button"
                 class="rv-seg"
                 :class="{ on: groupMode === 'either' }"
+                :aria-pressed="groupMode === 'either'"
                 @click="groupMode = 'either'"
               >
                 {{ t('relsView.either') }}
               </button>
               <button
+                type="button"
                 class="rv-seg"
                 :class="{ on: groupMode === 'both' }"
+                :aria-pressed="groupMode === 'both'"
                 @click="groupMode = 'both'"
               >
                 {{ t('relsView.both') }}
@@ -174,7 +207,7 @@
         </div>
 
         <Transition name="rv-clear">
-          <button v-if="activeFilterCount" class="rv-clear" @click="clearFilters">
+          <button v-if="activeFilterCount" type="button" class="rv-clear" @click="clearFilters">
             <UiIcon name="x" :size="14" />
             {{
               t(
@@ -195,8 +228,16 @@
         <div class="rv-editor-label">{{ t('relsView.newRel') }}</div>
         <div class="rv-editor-grid">
           <div class="rv-field rv-field-picker">
-            <label>{{ t('relsView.personA') }}</label>
-            <button class="rv-pick-btn" type="button" @click="togglePicker('a')">
+            <label :id="uid + '-n-a-l'" :for="uid + '-n-a'">{{ t('relsView.personA') }}</label>
+            <button
+              :id="uid + '-n-a'"
+              class="rv-pick-btn"
+              type="button"
+              :aria-labelledby="uid + '-n-a-l ' + uid + '-n-a'"
+              aria-haspopup="listbox"
+              :aria-expanded="pickerSide === 'a'"
+              @click="togglePicker('a')"
+            >
               {{ pickedLabel(editing.person_a_id) }}
             </button>
             <PersonPicker
@@ -208,6 +249,7 @@
             />
           </div>
           <button
+            type="button"
             class="rv-swap-btn"
             :title="t('relsView.swapAB')"
             :aria-label="t('relsView.swapAB')"
@@ -216,16 +258,24 @@
             <UiIcon name="arrow-left-right" :size="16" />
           </button>
           <div class="rv-field">
-            <label>{{ t('relsView.relationship') }}</label>
-            <select v-model="editing.type">
+            <label :for="uid + '-n-type'">{{ t('relsView.relationship') }}</label>
+            <select :id="uid + '-n-type'" v-model="editing.type">
               <option v-for="d in store.relTypes" :key="d.key" :value="d.key">
                 {{ typeOptionLabel(d) }}
               </option>
             </select>
           </div>
           <div class="rv-field rv-field-picker">
-            <label>{{ t('relsView.personB') }}</label>
-            <button class="rv-pick-btn" type="button" @click="togglePicker('b')">
+            <label :id="uid + '-n-b-l'" :for="uid + '-n-b'">{{ t('relsView.personB') }}</label>
+            <button
+              :id="uid + '-n-b'"
+              class="rv-pick-btn"
+              type="button"
+              :aria-labelledby="uid + '-n-b-l ' + uid + '-n-b'"
+              aria-haspopup="listbox"
+              :aria-expanded="pickerSide === 'b'"
+              @click="togglePicker('b')"
+            >
               {{ pickedLabel(editing.person_b_id) }}
             </button>
             <PersonPicker
@@ -237,10 +287,11 @@
             />
           </div>
           <div class="rv-field rv-field-sm">
-            <label>{{
+            <label :for="uid + '-n-year'">{{
               editing.type === 'spouse' ? t('relsView.marriedYear') : t('relsView.sinceYear')
             }}</label>
             <input
+              :id="uid + '-n-year'"
               v-model="editing.formed_year"
               type="number"
               :placeholder="t('personForm.input.year')"
@@ -250,8 +301,9 @@
             />
           </div>
           <div v-if="statusesOf(editing.type).length > 1" class="rv-field rv-field-sm">
-            <label>{{ t('relsView.endedYear') }}</label>
+            <label :for="uid + '-n-ended'">{{ t('relsView.endedYear') }}</label>
             <input
+              :id="uid + '-n-ended'"
               v-model="editing.ended_year"
               type="number"
               placeholder="—"
@@ -261,8 +313,8 @@
             />
           </div>
           <div v-if="statusesOf(editing.type).length > 1" class="rv-field rv-field-sm">
-            <label>{{ t('personForm.status') }}</label>
-            <select v-model="editing.status">
+            <label :for="uid + '-n-status'">{{ t('personForm.status') }}</label>
+            <select :id="uid + '-n-status'" v-model="editing.status">
               <option v-for="s in statusesOf(editing.type)" :key="s" :value="s">
                 {{ statusLabel(editing.type, s) }}
               </option>
@@ -279,10 +331,12 @@
             {{ previewSentence }}
           </div>
           <Transition name="rv-fade">
-            <span v-if="editError" class="rv-editor-error">{{ editError }}</span>
+            <span v-if="editError" class="rv-editor-error" role="alert">{{ editError }}</span>
           </Transition>
-          <button class="btn btn-ghost btn-sm" @click="cancelEdit">{{ t('dialog.cancel') }}</button>
-          <button class="btn btn-primary btn-sm" @click="saveEdit">
+          <button type="button" class="btn btn-ghost btn-sm" @click="cancelEdit">
+            {{ t('dialog.cancel') }}
+          </button>
+          <button type="button" class="btn btn-primary btn-sm" @click="saveEdit">
             {{ t('personForm.create') }}
           </button>
         </div>
@@ -294,7 +348,12 @@
       <div v-if="rows.length" class="rv-table">
         <!-- Header -->
         <div class="rv-head">
-          <button class="rv-th" @click="setSort('from')">
+          <button
+            type="button"
+            class="rv-th"
+            :aria-label="sortLabel('from', t('relsView.colFrom'))"
+            @click="setSort('from')"
+          >
             {{ t('relsView.colFrom') }}
             <UiIcon
               class="rv-sort-arrow"
@@ -303,7 +362,12 @@
               :size="12"
             />
           </button>
-          <button class="rv-th rv-th-center" @click="setSort('type')">
+          <button
+            type="button"
+            class="rv-th rv-th-center"
+            :aria-label="sortLabel('type', t('relsView.colRelation'))"
+            @click="setSort('type')"
+          >
             {{ t('relsView.colRelation') }}
             <UiIcon
               class="rv-sort-arrow"
@@ -312,11 +376,21 @@
               :size="12"
             />
           </button>
-          <button class="rv-th" @click="setSort('to')">
+          <button
+            type="button"
+            class="rv-th"
+            :aria-label="sortLabel('to', t('relsView.colTo'))"
+            @click="setSort('to')"
+          >
             {{ t('relsView.colTo') }}
             <UiIcon class="rv-sort-arrow" :class="arrowClass('to')" name="chevron-up" :size="12" />
           </button>
-          <button class="rv-th" @click="setSort('since')">
+          <button
+            type="button"
+            class="rv-th"
+            :aria-label="sortLabel('since', t('personForm.since'))"
+            @click="setSort('since')"
+          >
             {{ t('personForm.since') }}
             <UiIcon
               class="rv-sort-arrow"
@@ -329,11 +403,20 @@
         </div>
 
         <!-- Rows -->
-        <div :key="listVersion" class="rv-body" :style="{ height: bodyH + 'px' }">
+        <div
+          :key="listVersion"
+          class="rv-body"
+          role="list"
+          :aria-label="t('rail.relationships')"
+          :style="{ height: bodyH + 'px' }"
+        >
           <div
             v-for="row in visibleRows"
             :key="row.rel.id"
             class="rv-rowwrap"
+            role="listitem"
+            :aria-setsize="rows.length"
+            :aria-posinset="row._i + 1"
             :class="{
               issue: row.issues.length,
               expanded: editing?.id === row.rel.id,
@@ -345,12 +428,15 @@
               '--rel-c': meta(row.rel.type).color
             }"
           >
+            <!-- Mouse shortcut: the Edit button in the actions cell is the keyboard path. -->
             <div
               class="rv-row"
               @click="editing?.id === row.rel.id ? cancelEdit() : startEdit(row.rel)"
+              @keydown.enter.self="editing?.id === row.rel.id ? cancelEdit() : startEdit(row.rel)"
             >
               <!-- From person -->
               <button
+                type="button"
                 class="rv-person"
                 :disabled="!row.a"
                 :title="row.a ? t('relsView.viewPerson', { name: row.a.name }) : ''"
@@ -386,6 +472,7 @@
               <!-- Connector -->
               <div class="rv-connector">
                 <button
+                  type="button"
                   class="rv-conn-pill"
                   :class="{ toggleable: row.rel.type === 'spouse' }"
                   :title="row.rel.type === 'spouse' ? t('relsView.toggleMarried') : ''"
@@ -398,6 +485,7 @@
                 </button>
                 <div
                   class="rv-track-wrap"
+                  aria-hidden="true"
                   :class="[row.rel.type, { divorced: row.rel.status === 'divorced' }]"
                 >
                   <!-- 红线: the red thread of fate, knotted (or cut, once ended) -->
@@ -449,6 +537,7 @@
 
               <!-- To person -->
               <button
+                type="button"
                 class="rv-person"
                 :disabled="!row.b"
                 :title="row.b ? t('relsView.viewPerson', { name: row.b.name }) : ''"
@@ -487,6 +576,7 @@
                   type="number"
                   class="rv-since-input"
                   :value="row.rel.formed?.year || ''"
+                  :aria-label="t('relsView.sinceYear')"
                   placeholder="—"
                   min="1"
                   max="2200"
@@ -499,9 +589,11 @@
               <div class="rv-actions" @click.stop>
                 <span v-if="row.issues.length" class="rv-warn" :title="row.issues.join('\n')">
                   <UiIcon name="triangle-alert" :size="16" :label="t('relsView.issues')" />
+                  <span class="sr-only">{{ row.issues.join('. ') }}</span>
                 </span>
                 <button
                   v-if="isDirected(row.rel.type)"
+                  type="button"
                   class="rv-action-btn"
                   :title="t('relsView.swapDirection')"
                   :aria-label="t('relsView.swapDirection')"
@@ -510,6 +602,7 @@
                   <UiIcon name="arrow-left-right" :size="14" />
                 </button>
                 <button
+                  type="button"
                   class="rv-action-btn"
                   :title="t('personModal.edit')"
                   :aria-label="t('relsView.editRel')"
@@ -518,6 +611,7 @@
                   <UiIcon name="pencil" :size="14" />
                 </button>
                 <button
+                  type="button"
                   class="rv-action-btn rv-action-del"
                   :title="t('dialog.delete')"
                   :aria-label="t('relsView.deleteRel')"
@@ -533,8 +627,18 @@
               <div v-if="editing?.id === row.rel.id" class="rv-editor" @click.stop>
                 <div class="rv-editor-grid">
                   <div class="rv-field rv-field-picker">
-                    <label>{{ t('relsView.personA') }}</label>
-                    <button class="rv-pick-btn" type="button" @click="togglePicker('a')">
+                    <label :id="uid + '-e-a-l'" :for="uid + '-e-a'">{{
+                      t('relsView.personA')
+                    }}</label>
+                    <button
+                      :id="uid + '-e-a'"
+                      class="rv-pick-btn"
+                      type="button"
+                      :aria-labelledby="uid + '-e-a-l ' + uid + '-e-a'"
+                      aria-haspopup="listbox"
+                      :aria-expanded="pickerSide === 'a'"
+                      @click="togglePicker('a')"
+                    >
                       {{ pickedLabel(editing.person_a_id) }}
                     </button>
                     <PersonPicker
@@ -546,6 +650,7 @@
                     />
                   </div>
                   <button
+                    type="button"
                     class="rv-swap-btn"
                     :title="t('relsView.swapAB')"
                     :aria-label="t('relsView.swapAB')"
@@ -554,16 +659,26 @@
                     <UiIcon name="arrow-left-right" :size="16" />
                   </button>
                   <div class="rv-field">
-                    <label>{{ t('relsView.relationship') }}</label>
-                    <select v-model="editing.type">
+                    <label :for="uid + '-e-type'">{{ t('relsView.relationship') }}</label>
+                    <select :id="uid + '-e-type'" v-model="editing.type">
                       <option v-for="d in store.relTypes" :key="d.key" :value="d.key">
                         {{ typeOptionLabel(d) }}
                       </option>
                     </select>
                   </div>
                   <div class="rv-field rv-field-picker">
-                    <label>{{ t('relsView.personB') }}</label>
-                    <button class="rv-pick-btn" type="button" @click="togglePicker('b')">
+                    <label :id="uid + '-e-b-l'" :for="uid + '-e-b'">{{
+                      t('relsView.personB')
+                    }}</label>
+                    <button
+                      :id="uid + '-e-b'"
+                      class="rv-pick-btn"
+                      type="button"
+                      :aria-labelledby="uid + '-e-b-l ' + uid + '-e-b'"
+                      aria-haspopup="listbox"
+                      :aria-expanded="pickerSide === 'b'"
+                      @click="togglePicker('b')"
+                    >
                       {{ pickedLabel(editing.person_b_id) }}
                     </button>
                     <PersonPicker
@@ -575,12 +690,13 @@
                     />
                   </div>
                   <div class="rv-field rv-field-sm">
-                    <label>{{
+                    <label :for="uid + '-e-year'">{{
                       editing.type === 'spouse'
                         ? t('relsView.marriedYear')
                         : t('relsView.sinceYear')
                     }}</label>
                     <input
+                      :id="uid + '-e-year'"
                       v-model="editing.formed_year"
                       type="number"
                       :placeholder="t('personForm.input.year')"
@@ -590,8 +706,9 @@
                     />
                   </div>
                   <div v-if="statusesOf(editing.type).length > 1" class="rv-field rv-field-sm">
-                    <label>{{ t('relsView.endedYear') }}</label>
+                    <label :for="uid + '-e-ended'">{{ t('relsView.endedYear') }}</label>
                     <input
+                      :id="uid + '-e-ended'"
                       v-model="editing.ended_year"
                       type="number"
                       placeholder="—"
@@ -601,8 +718,8 @@
                     />
                   </div>
                   <div v-if="statusesOf(editing.type).length > 1" class="rv-field rv-field-sm">
-                    <label>{{ t('personForm.status') }}</label>
-                    <select v-model="editing.status">
+                    <label :for="uid + '-e-status'">{{ t('personForm.status') }}</label>
+                    <select :id="uid + '-e-status'" v-model="editing.status">
                       <option v-for="s in statusesOf(editing.type)" :key="s" :value="s">
                         {{ statusLabel(editing.type, s) }}
                       </option>
@@ -619,12 +736,14 @@
                     {{ previewSentence }}
                   </div>
                   <Transition name="rv-fade">
-                    <span v-if="editError" class="rv-editor-error">{{ editError }}</span>
+                    <span v-if="editError" class="rv-editor-error" role="alert">{{
+                      editError
+                    }}</span>
                   </Transition>
-                  <button class="btn btn-ghost btn-sm" @click="cancelEdit">
+                  <button type="button" class="btn btn-ghost btn-sm" @click="cancelEdit">
                     {{ t('dialog.cancel') }}
                   </button>
-                  <button class="btn btn-primary btn-sm" @click="saveEdit">
+                  <button type="button" class="btn btn-primary btn-sm" @click="saveEdit">
                     {{ t('relsView.save') }}
                   </button>
                 </div>
@@ -659,6 +778,7 @@
         </div>
         <button
           v-if="!store.relationships.length && store.persons.length >= 2"
+          type="button"
           class="btn btn-primary btn-sm"
           @click="startAdd"
         >
@@ -671,7 +791,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount, useId } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { api } from '../api'
 import { yearDate } from '../../../shared/calendarMath'
@@ -690,6 +810,7 @@ import { medievalAvatarBg } from '../lib/medievalArt'
 
 const store = useMainStore()
 const { t } = useI18n()
+const uid = useId()
 const typesOpen = ref(false)
 
 // ── searchable person picking (replaces the old scroll-forever dropdowns) ────
@@ -1000,6 +1121,12 @@ const rows = computed(() => {
   return list
 })
 
+// Accessible name of a sortable column header: "From, sorted ascending".
+function sortLabel(key, label) {
+  if (sortKey.value !== key) return label
+  return t(sortDir.value > 0 ? 'a11y.rels.sortedAsc' : 'a11y.rels.sortedDesc', { column: label })
+}
+
 function setSort(key) {
   if (sortKey.value === key) sortDir.value = -sortDir.value
   else {
@@ -1055,6 +1182,7 @@ const visibleRows = computed(() => {
   for (let i = startIdx.value; i < endIdx.value; i++) {
     out.push({
       ...list[i],
+      _i: i,
       _y: i * ROW_H + (eIdx >= 0 && i > eIdx ? EDITOR_EXPAND : 0),
       _stagger: Math.min(i - startIdx.value, 20)
     })
@@ -1301,7 +1429,7 @@ async function toggleStatus(row) {
 .rv-count {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
@@ -1351,7 +1479,7 @@ async function toggleStatus(row) {
   align-items: center;
   justify-content: center;
   border-radius: 9px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-size: 11.5px;
   font-weight: 800;
@@ -1488,7 +1616,7 @@ async function toggleStatus(row) {
     background 0.15s;
 }
 .rv-seg.on {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
 }
 .rv-clear {
@@ -1510,7 +1638,7 @@ async function toggleStatus(row) {
     background 0.15s;
 }
 .rv-clear:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.1);
 }
 .rv-clear-enter-active,
@@ -1638,7 +1766,7 @@ async function toggleStatus(row) {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.8px;
-  color: var(--accent);
+  color: var(--accent-text);
   margin-bottom: 10px;
 }
 .rv-editor-grid {
@@ -1726,7 +1854,7 @@ async function toggleStatus(row) {
     transform 0.25s cubic-bezier(0.34, 1.4, 0.5, 1);
 }
 .rv-swap-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
   transform: rotate(180deg);
 }
@@ -1751,7 +1879,7 @@ async function toggleStatus(row) {
 .rv-editor-error {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.12);
   padding: 4px 10px;
   border-radius: 8px;
@@ -1865,11 +1993,11 @@ async function toggleStatus(row) {
 }
 .rv-sort-arrow.asc {
   opacity: 1;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .rv-sort-arrow.desc {
   opacity: 1;
-  color: var(--accent);
+  color: var(--accent-text);
   transform: rotate(180deg);
 }
 
@@ -1940,7 +2068,7 @@ async function toggleStatus(row) {
   cursor: default;
 }
 .rv-person:not(:disabled):hover .rv-pname {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .rv-avatar {
   width: 32px;
@@ -2007,7 +2135,8 @@ async function toggleStatus(row) {
   font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  color: var(--rel-c);
+  /* the type colour is user data: pull it toward the text colour so the label stays readable */
+  color: color-mix(in srgb, var(--rel-c) 40%, var(--t1));
   background: color-mix(in srgb, var(--rel-c) 13%, transparent);
   padding: 2px 9px;
   border-radius: 20px;
@@ -2166,6 +2295,10 @@ async function toggleStatus(row) {
   color: var(--t1);
   box-shadow: none;
 }
+.rv-since-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
 
 /* Actions cell */
 .rv-actions {
@@ -2194,6 +2327,8 @@ async function toggleStatus(row) {
 .rv-action-btn {
   width: var(--ctl-sm);
   height: var(--ctl-sm);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: 7px;
@@ -2211,7 +2346,8 @@ async function toggleStatus(row) {
     background 0.13s,
     color 0.13s;
 }
-.rv-row:hover .rv-action-btn {
+.rv-row:hover .rv-action-btn,
+.rv-row:focus-within .rv-action-btn {
   opacity: 1;
   transform: translateY(0);
 }
@@ -2227,7 +2363,7 @@ async function toggleStatus(row) {
 }
 .rv-action-del:hover {
   background: rgba(var(--danger-rgb), 0.14);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* ── Empty state ─────────────────────────────────────────── */
@@ -2357,7 +2493,7 @@ async function toggleStatus(row) {
   background: color-mix(in srgb, var(--surface) 60%, transparent);
 }
 :root[data-theme='ink'] .rv-seg.on {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
 }
 

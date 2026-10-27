@@ -13,14 +13,22 @@
         @keydown.enter.prevent="chooseActive"
       />
     </div>
-    <div class="pp-list">
-      <button
+    <div
+      :id="listId"
+      class="pp-list"
+      role="listbox"
+      :aria-label="placeholder || t('personForm.picker.placeholder')"
+    >
+      <div
         v-for="(p, i) in results"
+        :id="optId(i)"
         :key="p.id"
-        type="button"
+        role="option"
         class="pp-row"
         :class="{ active: i === activeIdx }"
+        :aria-selected="i === activeIdx"
         @pointerenter="activeIdx = i"
+        @mousedown.prevent
         @click="pick(p)"
       >
         <span class="pp-avatar" :style="{ '--pa-hue': hueOf(p) }">
@@ -31,19 +39,22 @@
         <span v-if="p.birth?.year" class="pp-meta">{{
           t('personForm.bornAbbr', { year: p.birth.year })
         }}</span>
-      </button>
+      </div>
 
-      <div v-if="results.length === 0 && !canCreate" class="pp-empty">
+      <div v-if="results.length === 0 && !canCreate" class="pp-empty" role="status">
         {{ t('personForm.picker.noMatches') }}
       </div>
 
-      <button
+      <div
         v-if="canCreate"
-        type="button"
+        :id="optId(results.length)"
+        role="option"
         class="pp-row pp-create"
         :class="{ active: activeIdx === results.length }"
-        :disabled="creating"
+        :aria-selected="activeIdx === results.length"
+        :aria-disabled="creating"
         @pointerenter="activeIdx = results.length"
+        @mousedown.prevent
         @click="createAndPick"
       >
         <span class="pp-avatar pp-avatar-new"><UiIcon name="plus" :size="14" /></span>
@@ -57,13 +68,13 @@
                 })
           }}
         </span>
-      </button>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, nextTick, onMounted, useId, watch } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { api } from '../../api'
 import SearchField from '../ui/SearchField.vue'
@@ -87,7 +98,29 @@ const activeIdx = ref(0)
 const creating = ref(false)
 const inputEl = ref(null)
 
-onMounted(() => inputEl.value?.focus())
+const listId = useId()
+const optId = (i) => `${listId}-o${i}`
+
+// SearchField pins role="searchbox"; here the field drives a listbox, so it is
+// re-roled as a combobox and pointed at the highlighted option.
+function syncCombobox() {
+  const input = inputEl.value?.el
+  if (!input) return
+  input.setAttribute('role', 'combobox')
+  input.setAttribute('aria-autocomplete', 'list')
+  input.setAttribute('aria-haspopup', 'listbox')
+  input.setAttribute('aria-expanded', 'true')
+  input.setAttribute('aria-controls', listId)
+  const count = results.value.length + (canCreate.value ? 1 : 0)
+  if (count)
+    input.setAttribute('aria-activedescendant', optId(Math.min(activeIdx.value, count - 1)))
+  else input.removeAttribute('aria-activedescendant')
+}
+
+onMounted(() => {
+  inputEl.value?.focus()
+  syncCombobox()
+})
 
 const excluded = computed(() => new Set(props.exclude))
 const results = computed(() => {
@@ -111,6 +144,8 @@ const canCreate = computed(
     query.value.trim().length > 0 &&
     !results.value.some((p) => (p.name || '').toLowerCase() === query.value.trim().toLowerCase())
 )
+
+watch([results, activeIdx, () => canCreate.value], () => nextTick(syncCombobox))
 
 function move(delta) {
   const count = results.value.length + (canCreate.value ? 1 : 0)
@@ -232,11 +267,11 @@ function hueOf(p) {
   border-top: 1px dashed var(--border);
   border-radius: 0 0 8px 8px;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pp-avatar-new {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── 水墨 ink theme ─────────────────────────────────────────────────────── */

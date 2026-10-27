@@ -7,6 +7,8 @@
         <button
           v-for="(s, i) in MAP_STYLE_LIST"
           :key="s.id"
+          type="button"
+          :aria-pressed="s.id === meta.style"
           class="mst-card"
           :class="{ on: s.id === meta.style }"
           :style="{ '--i': i }"

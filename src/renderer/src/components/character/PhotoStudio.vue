@@ -1,7 +1,13 @@
 <template>
   <div class="ps-overlay" @pointerdown.self="$emit('close')">
     <div class="ps-burst" aria-hidden="true"></div>
-    <div class="ps-body">
+    <div
+      ref="dialogEl"
+      class="ps-body"
+      role="dialog"
+      aria-modal="true"
+      :aria-label="t('character.photo.open')"
+    >
       <div
         ref="tiltRef"
         class="ps-card"
@@ -9,18 +15,33 @@
         @pointermove="onTilt"
         @pointerleave="resetTilt"
       >
-        <canvas ref="cardRef" class="ps-canvas"></canvas>
+        <canvas
+          ref="cardRef"
+          class="ps-canvas"
+          role="img"
+          :aria-label="
+            t('a11y.character.cardLabel', { name: person?.name || doc.label, style: styleLabel })
+          "
+        ></canvas>
         <div class="ps-holo" aria-hidden="true"></div>
         <div class="ps-glare" aria-hidden="true"></div>
       </div>
 
       <div class="ps-controls">
         <div class="ps-seg">
-          <button :class="{ on: framing === 'portrait' }" @click="framing = 'portrait'">
+          <button
+            :class="{ on: framing === 'portrait' }"
+            :aria-pressed="framing === 'portrait'"
+            @click="framing = 'portrait'"
+          >
             <UiIcon name="user-round" :size="14" />
             {{ t('character.photo.portrait') }}
           </button>
-          <button :class="{ on: framing === 'full' }" @click="framing = 'full'">
+          <button
+            :class="{ on: framing === 'full' }"
+            :aria-pressed="framing === 'full'"
+            @click="framing = 'full'"
+          >
             <UiIcon name="person-standing" :size="14" />
             {{ t('character.photo.full') }}
           </button>
@@ -31,6 +52,7 @@
             :key="b.id"
             class="ps-bd"
             :class="{ on: backdrop === b.id }"
+            :aria-pressed="backdrop === b.id"
             :title="t('character.backdrops.' + b.id)"
             :aria-label="t('character.backdrops.' + b.id)"
             @click="backdrop = b.id"
@@ -62,6 +84,7 @@ import { useI18n } from '../../i18n'
 import { paintCard } from './render/card'
 import { BACKDROPS } from './render/backdrops'
 import UiIcon from '../ui/UiIcon.js'
+import { useModalA11y } from '../../lib/a11y'
 
 // Photo mode: the look as a collectible character card (gacha-reveal
 // entrance, pointer-driven 3D tilt with a holographic sheen). Download the
@@ -77,6 +100,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'set-framed'])
 const { t } = useI18n()
+
+// Focus-in, Tab trap and focus return (Esc is handled below).
+const dialogEl = ref(null)
+useModalA11y(dialogEl)
 
 const cardRef = ref(null)
 const tiltRef = ref(null)
@@ -292,8 +319,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 }
 
 .ps-seg button.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
 }
 
 .ps-backdrops {

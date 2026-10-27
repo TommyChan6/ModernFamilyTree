@@ -6,8 +6,8 @@
     role="img"
     :aria-label="label || t('fingerprint.title')"
   >
-    <canvas ref="spinRef" class="fp-cv" :class="{ spinning: spin }"></canvas>
-    <canvas v-if="spin" ref="fixedRef" class="fp-cv"></canvas>
+    <canvas ref="spinRef" class="fp-cv" :class="{ spinning: spin }" aria-hidden="true"></canvas>
+    <canvas v-if="spin" ref="fixedRef" class="fp-cv" aria-hidden="true"></canvas>
   </div>
 </template>
 

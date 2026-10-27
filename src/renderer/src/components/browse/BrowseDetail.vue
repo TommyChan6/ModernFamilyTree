@@ -1,6 +1,7 @@
 <template>
   <div class="bd-backdrop ink-veil" @click.self="emit('close')">
     <div
+      ref="panelEl"
       class="bd-panel ink-mount ink-unroll"
       role="dialog"
       aria-modal="true"
@@ -12,6 +13,7 @@
         <div class="bd-hero-sky"></div>
         <UiIcon class="bd-hero-crest" :name="project.crest" :size="110" :stroke="1.25" />
         <button
+          type="button"
           class="bd-close"
           :title="t('browse.detail.close')"
           :aria-label="t('browse.detail.close')"
@@ -38,7 +40,12 @@
           <h2 class="bd-title">{{ project.title }}</h2>
           <p class="bd-blurb">{{ project.blurb }}</p>
           <div class="bd-hero-row">
-            <button v-if="author" class="bd-author" @click="emit('author', author.id)">
+            <button
+              v-if="author"
+              type="button"
+              class="bd-author"
+              @click="emit('author', author.id)"
+            >
               <span class="bd-avatar" :style="{ '--ah': author.hue }">
                 <UiIcon :name="author.avatar" :size="16" />
               </span>
@@ -52,6 +59,7 @@
             }}</span>
             <div class="bd-hero-actions">
               <button
+                type="button"
                 class="bd-heart"
                 :class="{ on: liked, pop: likePop }"
                 :title="liked ? t('browse.card.unlike') : t('browse.card.like')"
@@ -63,6 +71,7 @@
                 <span>{{ compactNum(project.likes + (liked ? 1 : 0)) }}</span>
               </button>
               <button
+                type="button"
                 class="bd-save"
                 :class="{ on: saved }"
                 :aria-pressed="saved"
@@ -91,6 +100,7 @@
               />
               <div class="bd-tree-tools">
                 <button
+                  type="button"
                   class="bd-tool"
                   :title="t('browse.detail.zoomIn')"
                   :aria-label="t('browse.detail.zoomIn')"
@@ -99,6 +109,7 @@
                   <UiIcon name="zoom-in" :size="14" />
                 </button>
                 <button
+                  type="button"
                   class="bd-tool"
                   :title="t('browse.detail.zoomOut')"
                   :aria-label="t('browse.detail.zoomOut')"
@@ -106,7 +117,7 @@
                 >
                   <UiIcon name="zoom-out" :size="14" />
                 </button>
-                <button class="bd-tool wide" @click="treeRef?.fit()">
+                <button type="button" class="bd-tool wide" @click="treeRef?.fit()">
                   <UiIcon name="maximize" :size="14" />
                   {{ t('browse.detail.fit') }}
                 </button>
@@ -123,6 +134,7 @@
               <Transition name="bd-pop">
                 <aside v-if="selected" :key="selected.id" class="bd-person">
                   <button
+                    type="button"
                     class="bd-person-x"
                     :title="t('browse.detail.close')"
                     :aria-label="t('browse.detail.close')"
@@ -131,11 +143,16 @@
                     <UiIcon name="x" :size="14" />
                   </button>
                   <div class="bd-person-head">
-                    <span class="bd-person-dot" :class="selected[2]">{{
+                    <span class="bd-person-dot" :class="selected[2]" aria-hidden="true">{{
                       [...selected[1]][0]
                     }}</span>
                     <div>
-                      <h4>{{ selected[1] }}</h4>
+                      <h4>
+                        {{ selected[1] }}
+                        <span v-if="genderText(selected[2])" class="sr-only"
+                          >, {{ genderText(selected[2]) }}</span
+                        >
+                      </h4>
                       <p v-if="selected[5]">{{ selected[5] }}</p>
                     </div>
                   </div>
@@ -145,7 +162,7 @@
                   <ul v-if="bondsOf(selected[0]).length" class="bd-bonds">
                     <li v-for="(b, i) in bondsOf(selected[0])" :key="i">
                       <span class="bd-bond-verb" :class="'t-' + b.type">{{ b.verb }}</span>
-                      <button class="bd-bond-who" @click="selectedId = b.otherId">
+                      <button type="button" class="bd-bond-who" @click="selectedId = b.otherId">
                         {{ b.other }}
                       </button>
                       <em v-if="b.label">· {{ b.label }}</em>
@@ -175,12 +192,15 @@
                 <button
                   v-for="p in cast"
                   :key="p[0]"
+                  type="button"
                   class="bd-cast-chip"
                   :class="[p[2], { on: p[0] === selectedId }]"
+                  :aria-pressed="p[0] === selectedId"
                   @click="selectedId = p[0] === selectedId ? null : p[0]"
                 >
-                  <span class="bd-cast-dot">{{ [...p[1]][0] }}</span>
+                  <span class="bd-cast-dot" aria-hidden="true">{{ [...p[1]][0] }}</span>
                   <span class="bd-cast-name">{{ p[1] }}</span>
+                  <span v-if="genderText(p[2])" class="sr-only">, {{ genderText(p[2]) }}</span>
                   <span v-if="p[5]" class="bd-cast-role">{{ p[5] }}</span>
                 </button>
                 <p v-if="!cast.length" class="bd-muted">{{ t('browse.emptyTitle') }}</p>
@@ -215,23 +235,39 @@
                 </li>
               </ul>
               <div class="bd-actions">
-                <button v-if="can(project.access, 'export')" class="bd-act" @click="download">
+                <button
+                  v-if="can(project.access, 'export')"
+                  type="button"
+                  class="bd-act"
+                  @click="download"
+                >
                   <UiIcon name="download" :size="16" />
                   {{ t('browse.detail.download') }}
                 </button>
                 <template v-if="can(project.access, 'fork')">
-                  <button v-if="graftCopy" class="bd-act primary" @click="openCopy(graftCopy.id)">
+                  <button
+                    v-if="graftCopy"
+                    type="button"
+                    class="bd-act primary"
+                    @click="openCopy(graftCopy.id)"
+                  >
                     <UiIcon name="external-link" :size="16" />
                     {{ t('browse.detail.openCopy') }}
                   </button>
-                  <button v-else class="bd-act primary" :disabled="busy === 'graft'" @click="graft">
+                  <button
+                    v-else
+                    type="button"
+                    class="bd-act primary"
+                    :disabled="busy === 'graft'"
+                    @click="graft"
+                  >
                     <span v-if="busy === 'graft'" class="bd-spin"></span>
                     <UiIcon v-else name="git-fork" :size="16" />
                     {{ busy === 'graft' ? t('browse.detail.grafting') : t('browse.detail.graft') }}
                   </button>
                 </template>
                 <template v-if="can(project.access, 'edit')">
-                  <button v-if="!grove" class="bd-act grove" @click="join">
+                  <button v-if="!grove" type="button" class="bd-act grove" @click="join">
                     <UiIcon name="users" :size="16" />
                     {{ t('browse.detail.join') }}
                   </button>
@@ -279,6 +315,7 @@
                 <button
                   v-for="tag in project.tags"
                   :key="tag"
+                  type="button"
                   class="bd-tag"
                   @click="emit('search', tag)"
                 >
@@ -302,6 +339,7 @@
                     <p class="bd-c-head">
                       <button
                         v-if="c.profileId"
+                        type="button"
                         class="bd-c-name"
                         @click="emit('author', c.profileId)"
                       >
@@ -319,8 +357,9 @@
                   v-model="draft"
                   maxlength="280"
                   :placeholder="t('browse.detail.commentPh')"
+                  :aria-label="t('browse.detail.commentPh')"
                 />
-                <button class="bd-act primary sm" :disabled="!draft.trim()">
+                <button type="submit" class="bd-act primary sm" :disabled="!draft.trim()">
                   {{ t('browse.detail.post') }}
                 </button>
               </form>
@@ -355,6 +394,8 @@
 
 <script setup>
 import { computed, ref, watch } from 'vue'
+import { useModalA11y } from '../../lib/a11y'
+import { genderLabel } from '../../lib/dataLabels'
 import { useMainStore } from '../../store/index.js'
 import { useI18n } from '../../i18n'
 import { toast } from '../../lib/dialogs.js'
@@ -384,6 +425,12 @@ const props = defineProps({
 const emit = defineEmits(['close', 'author', 'open', 'search'])
 const store = useMainStore()
 const { t, locale } = useI18n()
+
+// Dialog behaviour (focus in, Tab trap, focus back). Escape is handled by BrowsePage.
+const panelEl = ref(null)
+useModalA11y(panelEl)
+// Gender is colour-coded on the cast chips; say it in words too.
+const genderText = (g) => (g === 'm' ? genderLabel('male') : g === 'f' ? genderLabel('female') : '')
 
 const profileById = new Map(PROFILES.map((p) => [p.id, p]))
 const author = computed(() => profileById.get(props.project.authorId))
@@ -985,7 +1032,7 @@ function join() {
   margin: 10px 0 0;
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bd-person-bio {
   margin: 6px 0 0;
@@ -1026,7 +1073,7 @@ function join() {
   border: none;
   background: none;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   cursor: pointer;
   font-size: 12.5px;
@@ -1139,7 +1186,7 @@ function join() {
   align-items: flex-start;
 }
 .bd-access-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   width: 50px;
   height: 50px;
   border-radius: var(--r-md);
@@ -1240,7 +1287,7 @@ function join() {
 .bd-act.primary {
   border-color: transparent;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
 }
 .bd-act.primary:hover:not(:disabled) {
@@ -1341,7 +1388,7 @@ function join() {
   border-radius: var(--r-sm);
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--elevated);
   flex-shrink: 0;
 }
@@ -1359,7 +1406,7 @@ function join() {
   color: var(--t1);
 }
 .bd-group b {
-  color: var(--accent);
+  color: var(--accent-text);
   margin-left: 2px;
 }
 .bd-tags {
@@ -1378,7 +1425,7 @@ function join() {
   border-radius: var(--r-xs);
 }
 .bd-tag:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
 }
 
@@ -1416,7 +1463,7 @@ function join() {
   cursor: pointer;
 }
 button.bd-c-name:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bd-c-text {
   margin: 3px 0 0;
@@ -1443,6 +1490,10 @@ button.bd-c-name:hover {
   color: var(--t1);
   outline: none;
   font-size: 13px;
+}
+.bd-c-form input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .bd-c-form input:focus {
   border-color: var(--accent);
@@ -1549,7 +1600,7 @@ button.bd-c-name:hover {
 :root[data-theme='ink'] .bd-pill.mode {
   background: rgba(179, 53, 42, 0.08);
   border-color: rgba(179, 53, 42, 0.35);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 :root[data-theme='ink'] .bd-title {
   font-family: var(--font-brush);

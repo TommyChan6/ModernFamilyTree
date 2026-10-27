@@ -25,11 +25,12 @@
       </div>
 
       <!-- Sign in / Create account segmented toggle -->
-      <div class="auth-toggle" role="tablist">
+      <div class="auth-toggle" role="group" :aria-label="t('a11y.auth.mode')">
         <div class="auth-toggle-pill" :class="{ right: mode === 'register' }"></div>
         <button
           class="auth-toggle-btn"
           :class="{ active: mode === 'login' }"
+          :aria-pressed="mode === 'login'"
           type="button"
           @click="switchMode('login')"
         >
@@ -38,6 +39,7 @@
         <button
           class="auth-toggle-btn"
           :class="{ active: mode === 'register' }"
+          :aria-pressed="mode === 'register'"
           type="button"
           @click="switchMode('register')"
         >
@@ -48,6 +50,7 @@
       <form class="auth-form" novalidate @submit.prevent="submit">
         <label class="auth-field">
           <input
+            id="auth-username"
             ref="usernameRef"
             v-model="username"
             class="auth-input"
@@ -60,32 +63,33 @@
           <span class="auth-label">{{ t('auth.username') }}</span>
         </label>
 
-        <label class="auth-field">
+        <div class="auth-field">
           <input
+            id="auth-password"
             v-model="password"
             class="auth-input"
             :type="showPassword ? 'text' : 'password'"
             placeholder=" "
             :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
           />
-          <span class="auth-label">{{ t('auth.password') }}</span>
+          <label class="auth-label" for="auth-password">{{ t('auth.password') }}</label>
           <button
             type="button"
             class="auth-eye"
             :title="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
             :aria-label="showPassword ? t('auth.hidePassword') : t('auth.showPassword')"
-            tabindex="-1"
+            :aria-pressed="showPassword"
             @click="showPassword = !showPassword"
           >
             <UiIcon :name="showPassword ? 'eye-off' : 'eye'" :size="16" />
           </button>
-        </label>
+        </div>
 
         <!-- Register-only fields slide open/closed -->
         <div class="auth-extra" :class="{ open: mode === 'register' }">
           <div class="auth-extra-inner">
             <div class="auth-strength" :class="{ visible: password.length > 0 }">
-              <div class="strength-bars">
+              <div class="strength-bars" aria-hidden="true">
                 <span
                   v-for="i in 3"
                   :key="i"
@@ -93,7 +97,7 @@
                   :class="{ lit: strength >= i, ['level-' + strength]: strength >= i }"
                 ></span>
               </div>
-              <span class="strength-text">{{ strengthLabel }}</span>
+              <span class="strength-text" role="status">{{ strengthLabel }}</span>
             </div>
 
             <label class="auth-field">
@@ -125,14 +129,19 @@
         </div>
 
         <Transition name="auth-error">
-          <p v-if="error" class="auth-error">{{ error }}</p>
+          <p v-if="error" class="auth-error" role="alert">{{ error }}</p>
         </Transition>
 
         <button class="auth-submit" type="submit" :disabled="busy || guestBusy">
           <span v-if="!busy">{{
             mode === 'login' ? t('auth.signIn') : t('auth.createAccount')
           }}</span>
-          <span v-else class="auth-spinner"></span>
+          <span
+            v-else
+            class="auth-spinner"
+            role="status"
+            :aria-label="t('a11y.auth.working')"
+          ></span>
         </button>
       </form>
 
@@ -150,7 +159,12 @@
           <UiIcon class="auth-guest-icon" name="hand" :size="16" />
           {{ t('auth.guest') }}
         </span>
-        <span v-else class="auth-spinner dark"></span>
+        <span
+          v-else
+          class="auth-spinner dark"
+          role="status"
+          :aria-label="t('a11y.auth.working')"
+        ></span>
       </button>
       <p class="auth-guest-note">{{ t('auth.guestNote') }}</p>
 
@@ -471,7 +485,7 @@ async function continueAsGuest() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 18px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.32));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -563,7 +577,7 @@ async function continueAsGuest() {
   width: 100%;
   padding: 20px 40px 7px 13px;
   background: var(--elevated);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 11px;
   color: var(--t1);
   font-family: var(--font);
@@ -577,6 +591,11 @@ async function continueAsGuest() {
 .auth-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--adim);
+}
+
+.auth-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 /* Edge injects its own reveal eye on password inputs — we provide our own */
@@ -602,7 +621,7 @@ async function continueAsGuest() {
   font-weight: 700;
   letter-spacing: 0.5px;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .auth-eye {
@@ -724,8 +743,9 @@ async function continueAsGuest() {
 
 .auth-check {
   margin-top: 2px;
-  width: 15px;
-  height: 15px;
+  width: 24px;
+  height: 24px;
+  margin-top: -3px;
   accent-color: var(--accent);
   cursor: pointer;
   flex-shrink: 0;
@@ -737,9 +757,10 @@ async function continueAsGuest() {
   padding: 0;
   font: inherit;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   cursor: pointer;
-  text-decoration: none;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
 
 .auth-link:hover {
@@ -751,7 +772,7 @@ async function continueAsGuest() {
   margin: -2px 0;
   font-size: 12.5px;
   font-weight: 500;
-  color: var(--danger);
+  color: var(--danger-text);
   text-align: center;
 }
 
@@ -772,7 +793,7 @@ async function continueAsGuest() {
   border-radius: 11px;
   padding: 12px;
   margin-top: 2px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 14px;
@@ -900,7 +921,7 @@ async function continueAsGuest() {
 
 .auth-guest-icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   animation: guest-wave 2.4s ease-in-out infinite;
   transform-origin: 70% 80%;
 }

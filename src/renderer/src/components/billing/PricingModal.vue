@@ -2,7 +2,13 @@
   <Teleport to="body">
     <Transition name="pm">
       <div v-if="store.pricingOpen && store.authUser" class="pm-backdrop" @click.self="close">
-        <div class="pm-panel" role="dialog" aria-modal="true" :aria-label="t('billing.title')">
+        <div
+          ref="panelRef"
+          class="pm-panel"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('billing.title')"
+        >
           <button
             class="pm-close"
             :title="t('billing.close')"
@@ -26,12 +32,25 @@
               <p class="pm-eyebrow">{{ t('billing.eyebrow') }}</p>
               <h2 class="pm-title">{{ t('billing.title') }}</h2>
               <p class="pm-sub">{{ t('billing.subtitle') }}</p>
-              <div class="pm-interval" :class="interval" role="group">
+              <div
+                class="pm-interval"
+                :class="interval"
+                role="group"
+                :aria-label="t('a11y.billing.interval')"
+              >
                 <span class="pm-interval-thumb"></span>
-                <button :class="{ on: interval === 'month' }" @click="interval = 'month'">
+                <button
+                  :class="{ on: interval === 'month' }"
+                  :aria-pressed="interval === 'month'"
+                  @click="interval = 'month'"
+                >
                   {{ t('billing.monthly') }}
                 </button>
-                <button :class="{ on: interval === 'year' }" @click="interval = 'year'">
+                <button
+                  :class="{ on: interval === 'year' }"
+                  :aria-pressed="interval === 'year'"
+                  @click="interval = 'year'"
+                >
                   {{ t('billing.yearly') }}
                   <span class="pm-save">{{ t('billing.save', { pct: yearlyPct }) }}</span>
                 </button>
@@ -106,34 +125,36 @@
               <table>
                 <thead>
                   <tr>
-                    <th></th>
-                    <th v-for="o in PLAN_CATALOG" :key="o.id">
+                    <th scope="col">
+                      <span class="sr-only">{{ t('billing.compare') }}</span>
+                    </th>
+                    <th v-for="o in PLAN_CATALOG" :key="o.id" scope="col">
                       {{ t('billing.plans.' + o.id + '.name') }}
                     </th>
                   </tr>
                 </thead>
                 <tbody>
                   <tr v-for="k in LIMIT_KEYS" :key="k">
-                    <td>{{ t('billing.limits.' + k) }}</td>
+                    <th scope="row">{{ t('billing.limits.' + k) }}</th>
                     <td v-for="o in PLAN_CATALOG" :key="o.id">{{ num(PLAN_LIMITS[o.id][k]) }}</td>
                   </tr>
                   <tr v-for="p in ALL_PERKS" :key="p">
-                    <td>
+                    <th scope="row">
                       <span class="pm-compare-perk">
                         <UiIcon :name="PERKS[p].icon" :size="14" />
                         {{ t('billing.perks.' + p) }}
                         <span v-if="!PERKS[p].live" class="pm-soon">{{ t('billing.soon') }}</span>
                       </span>
-                    </td>
+                    </th>
                     <td v-for="o in PLAN_CATALOG" :key="o.id" :class="{ yes: o.perks.includes(p) }">
-                      <UiIcon
-                        v-if="o.perks.includes(p)"
-                        class="pm-compare-check"
-                        name="check"
-                        :size="16"
-                        :stroke="2.6"
-                      />
-                      <template v-else>—</template>
+                      <template v-if="o.perks.includes(p)">
+                        <UiIcon class="pm-compare-check" name="check" :size="16" :stroke="2.6" />
+                        <span class="sr-only">{{ t('a11y.billing.included') }}</span>
+                      </template>
+                      <template v-else>
+                        <span aria-hidden="true">—</span>
+                        <span class="sr-only">{{ t('a11y.billing.notIncluded') }}</span>
+                      </template>
                     </td>
                   </tr>
                 </tbody>
@@ -171,12 +192,25 @@
             <div class="pm-order" :class="'tier-' + plan">
               <div class="pm-order-head">
                 <PlanBadge :plan="plan" big />
-                <div class="pm-interval mini" :class="interval" role="group">
+                <div
+                  class="pm-interval mini"
+                  :class="interval"
+                  role="group"
+                  :aria-label="t('a11y.billing.interval')"
+                >
                   <span class="pm-interval-thumb"></span>
-                  <button :class="{ on: interval === 'month' }" @click="interval = 'month'">
+                  <button
+                    :class="{ on: interval === 'month' }"
+                    :aria-pressed="interval === 'month'"
+                    @click="interval = 'month'"
+                  >
                     {{ t('billing.monthly') }}
                   </button>
-                  <button :class="{ on: interval === 'year' }" @click="interval = 'year'">
+                  <button
+                    :class="{ on: interval === 'year' }"
+                    :aria-pressed="interval === 'year'"
+                    @click="interval = 'year'"
+                  >
                     {{ t('billing.yearly') }}
                   </button>
                 </div>
@@ -190,6 +224,7 @@
               <form class="pm-coupon" @submit.prevent="applyCoupon">
                 <input
                   v-model="couponInput"
+                  :aria-label="t('billing.couponPh')"
                   :placeholder="t('billing.couponPh')"
                   maxlength="24"
                   spellcheck="false"
@@ -199,7 +234,7 @@
                   {{ t('billing.apply') }}
                 </button>
               </form>
-              <p v-if="couponMsg" class="pm-coupon-msg" :class="couponMsg.tone">
+              <p v-if="couponMsg" class="pm-coupon-msg" :class="couponMsg.tone" role="status">
                 {{ couponMsg.text }}
               </p>
               <dl v-if="q" class="pm-lines">
@@ -235,7 +270,7 @@
               <input v-model="agree" type="checkbox" />
               <span>{{ t('billing.agree') }}</span>
             </label>
-            <p v-if="error" class="pm-error">{{ error }}</p>
+            <p v-if="error" class="pm-error" role="alert">{{ error }}</p>
 
             <button
               v-if="provider === 'sandbox'"
@@ -243,7 +278,7 @@
               :disabled="!agree || busy || !q"
               @click="checkout"
             >
-              <span v-if="busy" class="pm-spin"></span>
+              <span v-if="busy" class="pm-spin" aria-hidden="true"></span>
               <UiIcon v-else name="lock" :size="16" />
               {{ t('billing.continue') }}
             </button>
@@ -271,8 +306,8 @@
                 {{ t('pagesX.sandbox') }} · {{ t('billing.sandboxRibbon') }}
               </div>
               <template v-if="processing">
-                <div class="pm-processing">
-                  <span class="pm-spin big"></span>
+                <div class="pm-processing" role="status">
+                  <span class="pm-spin big" aria-hidden="true"></span>
                   <p>{{ t('billing.contacting') }}</p>
                 </div>
               </template>
@@ -350,6 +385,7 @@
 import { computed, ref, watch, onMounted, onUnmounted } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { useI18n } from '../../i18n'
+import { useModalA11y } from '../../lib/a11y'
 import { toast } from '../../lib/dialogs.js'
 import PlanBadge from './PlanBadge.vue'
 import UiIcon from '../ui/UiIcon.js'
@@ -364,6 +400,9 @@ import { PLAN_LIMITS } from '../../../../shared/auth'
 
 const store = useMainStore()
 const { t, locale } = useI18n()
+const panelRef = ref(null)
+// Escape is handled by the capture-phase listener below.
+useModalA11y(panelRef)
 
 const LIMIT_KEYS = ['maxProjects', 'maxPersons', 'maxImages']
 const FAQ = ['cancel', 'downgrade', 'secure', 'discounts']
@@ -644,7 +683,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   position: absolute;
   top: calc(4% + (var(--n) * 37 % 30) * 1%);
   left: calc(var(--n) * 8%);
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0.25;
   animation: pm-twinkle 3.4s ease-in-out infinite;
   animation-delay: calc(var(--n) * -0.4s);
@@ -679,7 +718,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   font-weight: 900;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pm-title {
   margin: 6px 0 0;
@@ -753,8 +792,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   padding: 1px 7px;
   border-radius: var(--r-pill);
   font-size: 11.5px;
-  color: #fff;
-  background: var(--green);
+  color: color-mix(in srgb, var(--green) 70%, var(--t1));
+  background: color-mix(in srgb, var(--green) 18%, transparent);
 }
 
 /* ── Cards ────────────────────────────────────────────────────────────────── */
@@ -841,7 +880,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   font-size: 12px;
   font-weight: 900;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   white-space: nowrap;
 }
 .pm-card-head {
@@ -921,7 +960,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 .pm-cta.primary {
   border-color: transparent;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
 }
 .pm-cta.primary:hover:not(:disabled) {
@@ -930,7 +969,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 .pm-cta.danger {
   border-color: rgba(var(--danger-rgb), 0.5);
   background: rgba(var(--danger-rgb), 0.12);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .pm-cta.wide,
 .pm-ghost.wide {
@@ -985,7 +1024,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 }
 .pm-perk-icon {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pm-perk.soon .pm-perk-icon {
   color: var(--t3);
@@ -1034,6 +1073,9 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 .pm-compare td:first-child {
   text-align: left;
   color: var(--t1);
+}
+.pm-compare tbody th {
+  font-weight: 400;
 }
 .pm-compare td.yes {
   color: var(--green);
@@ -1116,7 +1158,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   padding: 0;
 }
 .pm-back:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .pm-order {
   padding: 18px;
@@ -1161,7 +1203,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   min-width: 0;
   padding: 9px 12px;
   border-radius: var(--r-md);
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   background: var(--elevated);
   color: var(--t1);
   font-family: var(--mono);
@@ -1172,6 +1214,10 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
 }
+.pm-coupon input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
 .pm-coupon-msg {
   margin: -4px 0 0;
   font-size: 12.5px;
@@ -1181,7 +1227,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   color: var(--green);
 }
 .pm-coupon-msg.bad {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .pm-lines {
   margin: 0;
@@ -1225,7 +1271,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 }
 .pm-error {
   margin: 0;
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 13px;
   font-weight: 700;
 }
@@ -1260,7 +1306,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   width: 38px;
   height: 38px;
   border-width: 3px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 @keyframes pm-rot {
   to {
@@ -1366,7 +1412,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   display: grid;
   place-items: center;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
   animation: pm-bounce 0.8s var(--ease-spring);
 }
@@ -1376,7 +1422,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
 }
 .pm-done-badge.failed {
   color: #fff;
-  background: var(--danger);
+  background: var(--danger-solid);
   box-shadow: none;
 }
 @keyframes pm-bounce {

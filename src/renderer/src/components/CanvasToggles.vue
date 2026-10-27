@@ -54,6 +54,7 @@
         :title="m.disabled ? m.disabledHint || m.label : t('graph.toggles.modeTitle', m)"
         :aria-label="m.label"
         :aria-pressed="activeModeId === m.id"
+        :aria-disabled="m.disabled ? 'true' : undefined"
         @click="emit('pick-mode', m)"
       >
         <span class="ct-aura" aria-hidden="true"></span>

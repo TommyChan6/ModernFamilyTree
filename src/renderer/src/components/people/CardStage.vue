@@ -2,6 +2,9 @@
   <div
     ref="stageEl"
     class="stage"
+    role="region"
+    aria-roledescription="carousel"
+    :aria-label="t('a11y.people.stage')"
     :class="['stage-' + mode, { 'stage-dragging': dragging }]"
     :style="stageVars"
     @pointerdown="onDown"
@@ -19,11 +22,14 @@
     </div>
 
     <!-- The 3D scene. Re-keyed per mode so switching re-deals the cards. -->
-    <div v-else :key="mode" class="stage-scene">
+    <div v-else :key="mode" class="stage-scene" role="list" :aria-label="t('rail.directory')">
       <div
         v-for="s in slots"
         :key="s.p.id"
         class="stage-slot"
+        role="listitem"
+        :aria-setsize="count"
+        :aria-posinset="s.i + 1"
         :class="{ 'is-focus': s.i === focusedIndex }"
         :style="s.style"
         @click="onSlotClick($event, s)"
@@ -59,13 +65,14 @@
     <!-- HUD: focused person caption + scrubber -->
     <div v-if="persons.length" class="stage-hud" @pointerdown.stop>
       <Transition name="stage-cap" mode="out-in">
-        <div :key="focused?.id" class="stage-caption">
+        <div :key="focused?.id" class="stage-caption" aria-live="polite" aria-atomic="true">
           <span class="stage-cap-name">{{ focused?.name || t('directory.common.unnamed') }}</span>
           <span class="stage-cap-sub">{{ capSub }}</span>
         </div>
       </Transition>
       <div class="stage-scrub">
         <button
+          type="button"
           class="stage-arrow"
           :title="t('directory.stage.prevHint')"
           :aria-label="t('directory.stage.prev')"
@@ -79,9 +86,12 @@
           :min="0"
           :max="Math.max(0, persons.length - 1)"
           :value="focusedIndex"
+          :aria-label="t('a11y.people.stagePosition')"
+          :aria-valuetext="focused?.name || t('directory.common.unnamed')"
           @input="goTo(+$event.target.value)"
         />
         <button
+          type="button"
           class="stage-arrow"
           :title="t('directory.stage.nextHint')"
           :aria-label="t('directory.stage.next')"

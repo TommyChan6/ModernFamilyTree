@@ -8,6 +8,7 @@
       <span class="path-armed-name">{{ personName(anchorId) }}</span>
       <span class="path-armed-hint">{{ armedHint || t('kinship.trace.armedHint') }}</span>
       <button
+        type="button"
         class="path-close"
         :title="t('kinship.trace.cancelEsc')"
         :aria-label="t('dialog.cancel')"
@@ -25,6 +26,7 @@
         </template>
       </span>
       <button
+        type="button"
         class="path-close"
         :title="t('kinship.trace.dismissEsc')"
         :aria-label="t('dialog.dismiss')"
@@ -61,6 +63,7 @@
               <span class="path-via-line"></span>
             </div>
             <button
+              type="button"
               class="path-person"
               :style="{ '--i': i * 2, '--pc': hop.color }"
               :title="t('kinship.trace.view', { name: hop.name })"
@@ -73,6 +76,7 @@
         </div>
       </div>
       <button
+        type="button"
         class="path-close"
         :title="t('kinship.trace.clearEsc')"
         :aria-label="t('kinship.trace.clear')"
@@ -214,7 +218,7 @@ const hops = computed(() => {
 .path-count {
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 1px 7px;
   border-radius: 12px;
@@ -312,6 +316,8 @@ const hops = computed(() => {
   right: 9px;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;

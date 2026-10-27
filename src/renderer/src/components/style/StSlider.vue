@@ -10,10 +10,11 @@
       :step="step"
       :value="modelValue"
       :disabled="disabled"
+      :aria-valuetext="String(shown)"
       :style="{ '--p': pct + '%' }"
       @input="emit('update:modelValue', +$event.target.value)"
     />
-    <span class="st-val">{{ shown }}</span>
+    <span class="st-val" aria-hidden="true">{{ shown }}</span>
   </div>
 </template>
 

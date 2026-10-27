@@ -56,7 +56,19 @@
 
     <div class="mt-track-wrap">
       <span class="mt-end">{{ range.min }}</span>
-      <div ref="trackEl" class="mt-track" @pointerdown="onTrackDown">
+      <div
+        ref="trackEl"
+        class="mt-track"
+        role="slider"
+        tabindex="0"
+        :aria-label="t('map.time.year')"
+        :aria-valuemin="range.min"
+        :aria-valuemax="range.max"
+        :aria-valuenow="Math.round(year)"
+        :aria-valuetext="t('a11y.map.yearValue', { year: Math.round(year) })"
+        @pointerdown="onTrackDown"
+        @keydown="onTrackKey"
+      >
         <div class="mt-rail"></div>
         <!-- feature windows: faint spans on the lower lane -->
         <div
@@ -86,7 +98,12 @@
       <span class="mt-end">{{ range.max }}</span>
     </div>
 
-    <button class="mt-speed" :title="t('map.time.speed')" @click="emit('cycle-speed')">
+    <button
+      class="mt-speed"
+      :title="t('map.time.speed')"
+      :aria-label="t('map.time.speed') + ': ' + speedLabel"
+      @click="emit('cycle-speed')"
+    >
       {{ speedLabel }}
     </button>
   </div>
@@ -139,6 +156,24 @@ function onTrackDown(e) {
   window.addEventListener('pointerup', up)
 }
 
+// Keyboard twin of dragging the head: arrows ±1 year, PageUp/Down ±10, Home/End.
+function onTrackKey(e) {
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const { min, max } = props.range
+  const cur = Math.round(props.year)
+  let to = null
+  if (e.key === 'ArrowRight' || e.key === 'ArrowUp') to = cur + 1
+  else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') to = cur - 1
+  else if (e.key === 'PageUp') to = cur + 10
+  else if (e.key === 'PageDown') to = cur - 10
+  else if (e.key === 'Home') to = min
+  else if (e.key === 'End') to = max
+  if (to == null) return
+  e.preventDefault()
+  emit('scrub', Math.max(min, Math.min(max, to)))
+  emit('scrub-end')
+}
+
 function onYearInput(e) {
   const v = parseInt(e.target.value)
   if (Number.isFinite(v)) {
@@ -184,7 +219,7 @@ function onYearInput(e) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   cursor: pointer;
   box-shadow: 0 2px 12px var(--adim);
@@ -259,8 +294,14 @@ function onYearInput(e) {
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-family: var(--font);
+  /* a11y:focus-managed — the .mt-year label draws the :focus-within ring */
   outline: none;
   -moz-appearance: textfield;
+}
+.mt-year:focus-within {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: var(--r-sm);
 }
 .mt-year-input::-webkit-inner-spin-button,
 .mt-year-input::-webkit-outer-spin-button {

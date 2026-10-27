@@ -7,6 +7,7 @@
     v-if="def.type === 'text' && def.config.multiline"
     class="fi fi-area"
     :value="modelValue ?? ''"
+    :aria-label="lbl"
     :placeholder="placeholder"
     rows="3"
     @input="emitVal($event.target.value)"
@@ -16,6 +17,7 @@
     class="fi"
     type="text"
     :value="modelValue ?? ''"
+    :aria-label="lbl"
     :placeholder="placeholder"
     @input="emitVal($event.target.value)"
   />
@@ -26,14 +28,18 @@
     class="fi-toggle"
     :class="{ on: modelValue === true, unset: modelValue == null }"
     type="button"
+    :aria-label="lbl"
+    :aria-pressed="modelValue == null ? 'mixed' : modelValue === true ? 'true' : 'false'"
     :title="modelValue == null ? t('personForm.input.notSetHint') : ''"
     @click="cycleBool"
   >
     <span class="fi-toggle-track"><span class="fi-toggle-thumb"></span></span>
     <span class="fi-toggle-label">{{ boolLabel }}</span>
+    <!-- Pointer shortcut only: keyboard users reach "not set" by cycling the toggle. -->
     <span
       v-if="modelValue != null"
       class="fi-clear"
+      aria-hidden="true"
       :title="t('personForm.input.clear')"
       @click.stop="emit('update:modelValue', null)"
       ><UiIcon name="x" :size="12"
@@ -49,6 +55,7 @@
       :min="def.config.min"
       :max="def.config.max"
       :step="def.config.step"
+      :aria-label="lbl"
       :placeholder="placeholder || '—'"
       @input="emitVal($event.target.value)"
     />
@@ -61,6 +68,7 @@
       class="fi fi-num"
       type="number"
       :value="rangeA"
+      :aria-label="lbl + ' — ' + t('personForm.input.from')"
       :placeholder="t('personForm.input.from')"
       @input="emitRange('a', $event.target.value)"
     />
@@ -69,6 +77,7 @@
       class="fi fi-num"
       type="number"
       :value="rangeB"
+      :aria-label="lbl + ' — ' + t('personForm.input.to')"
       :placeholder="t('personForm.input.to')"
       @input="emitRange('b', $event.target.value)"
     />
@@ -76,23 +85,30 @@
   </div>
 
   <!-- select: chips when few options, dropdown when many -->
-  <div v-else-if="def.type === 'select' && options.length <= 5" class="fi-chips">
+  <div
+    v-else-if="def.type === 'select' && options.length <= 5"
+    class="fi-chips"
+    role="group"
+    :aria-label="lbl"
+  >
     <button
       v-for="opt in options"
       :key="opt.id"
       type="button"
       class="fi-chip"
       :class="{ active: modelValue === opt.id }"
+      :aria-pressed="modelValue === opt.id"
       :style="opt.color ? { '--chip-c': opt.color } : {}"
       @click="emit('update:modelValue', modelValue === opt.id ? null : opt.id)"
     >
-      <span v-if="opt.color" class="fi-chip-dot"></span>{{ optionLabel(opt) }}
+      <span v-if="opt.color" class="fi-chip-dot" aria-hidden="true"></span>{{ optionLabel(opt) }}
     </button>
   </div>
   <select
     v-else-if="def.type === 'select'"
     class="fi"
     :value="modelValue ?? ''"
+    :aria-label="lbl"
     @change="emit('update:modelValue', $event.target.value || null)"
   >
     <option value="">—</option>
@@ -110,10 +126,12 @@
         :min="def.config.min ?? 0"
         :max="def.config.max ?? 100"
         :step="def.config.step ?? 1"
+        :aria-label="lbl"
+        :aria-valuetext="sliderText"
         :value="modelValue ?? middle"
         @input="emitVal($event.target.value)"
       />
-      <span class="fi-slider-bubble" :style="{ left: bubbleLeft }">
+      <span class="fi-slider-bubble" aria-hidden="true" :style="{ left: bubbleLeft }">
         {{ modelValue == null ? '—' : modelValue + (def.unit ? ' ' + def.unit : '') }}
       </span>
     </div>
@@ -136,6 +154,7 @@
       class="fi fi-num"
       type="number"
       :value="modelValue?.year ?? ''"
+      :aria-label="lbl"
       :placeholder="t('personForm.input.year')"
       @input="emit('update:modelValue', yearDate($event.target.value))"
     />
@@ -147,6 +166,7 @@
       class="fi fi-num"
       type="number"
       :value="modelValue?.from?.year ?? ''"
+      :aria-label="lbl + ' — ' + t('personForm.input.from')"
       :placeholder="t('personForm.input.from')"
       @input="emitDateRange('from', $event.target.value)"
     />
@@ -155,6 +175,7 @@
       class="fi fi-num"
       type="number"
       :value="modelValue?.to?.year ?? ''"
+      :aria-label="lbl + ' — ' + t('personForm.input.to')"
       :placeholder="t('personForm.input.to')"
       @input="emitDateRange('to', $event.target.value)"
     />
@@ -169,18 +190,26 @@ import { computed } from 'vue'
 import { yearDate } from '../../../../shared/calendarMath'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
-import { optionLabel } from '../../lib/dataLabels'
+import { fieldLabel, optionLabel } from '../../lib/dataLabels'
 
 const props = defineProps({
   def: { type: Object, required: true },
   modelValue: { type: null, default: null },
   placeholder: { type: String, default: '' },
+  /** Accessible name (defaults to the trait's label). */
+  ariaLabel: { type: String, default: '' },
   /** CSS gradient for the slider track (the gender bay passes one). */
   trackGradient: { type: String, default: '' }
 })
 const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 
+const lbl = computed(() => props.ariaLabel || fieldLabel(props.def))
+const sliderText = computed(() =>
+  props.modelValue == null
+    ? t('personForm.input.notSet')
+    : props.modelValue + (props.def.unit ? ' ' + props.def.unit : '')
+)
 const options = computed(() => props.def.config.options || [])
 const middle = computed(() => {
   const min = props.def.config.min ?? 0
@@ -258,6 +287,10 @@ function emitDateRange(side, raw) {
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--adim);
 }
+.fi:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
 .fi-area {
   resize: vertical;
   min-height: 56px;
@@ -322,8 +355,8 @@ function emitDateRange(side, raw) {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   border: none;
   background: transparent;
   color: var(--t3);
@@ -332,7 +365,7 @@ function emitDateRange(side, raw) {
   border-radius: 4px;
 }
 .fi-clear:hover {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 /* number + ranges */
@@ -429,6 +462,10 @@ function emitDateRange(side, raw) {
   background: var(--fi-track);
   outline: none;
   cursor: pointer;
+}
+.fi-slider-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 4px;
 }
 .fi-slider-input::-webkit-slider-thumb {
   appearance: none;

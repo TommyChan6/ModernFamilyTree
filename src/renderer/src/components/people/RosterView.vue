@@ -1,5 +1,11 @@
 <template>
-  <div class="roster" :class="{ 'is-entering': entering }" :style="{ '--pc': focusColor }">
+  <div
+    class="roster"
+    role="region"
+    :aria-label="t('directory.modes.roster.label')"
+    :class="{ 'is-entering': entering }"
+    :style="{ '--pc': focusColor }"
+  >
     <div v-if="!persons.length" class="roster-empty">
       <div class="roster-empty-icon">
         <UiIcon name="gamepad-2" :size="44" :stroke="1.5" />
@@ -36,7 +42,13 @@
             <div class="sp-tint" aria-hidden="true"></div>
             <div class="sp-watermark" aria-hidden="true">{{ focusInitials }}</div>
 
-            <div class="sp-portrait-wrap" @click="lockFocused">
+            <div
+              v-clickable
+              class="sp-portrait-wrap"
+              tabindex="-1"
+              aria-hidden="true"
+              @click="lockFocused"
+            >
               <div class="sp-plate" aria-hidden="true"></div>
               <div class="sp-frame">
                 <div class="sp-portrait">
@@ -160,32 +172,48 @@
         ref="gridEl"
         class="grid"
         :style="{ flexBasis: metrics.totalH + 'px' }"
+        data-click-redundant
         @scroll.passive="onScroll"
         @pointermove="onGridMove"
         @click="onGridClick"
       >
         <div class="grid-fade" aria-hidden="true"></div>
-        <div class="sizer" :style="{ height: metrics.totalH + 'px' }">
+        <div
+          class="sizer"
+          role="list"
+          :aria-label="t('rail.directory')"
+          :style="{ height: metrics.totalH + 'px' }"
+        >
           <div
             v-for="tile in tiles"
             :key="tile.p.id"
-            class="tile"
-            :class="{
-              on: tile.i === focusIdx,
-              dead: tile.dead,
-              selected: store.selectedPersonId === tile.p.id,
-              locked: lockedId === tile.p.id
-            }"
-            :data-i="tile.i"
-            :style="tile.style"
-            :aria-label="tile.p.name || unnamed"
+            class="a11y-li"
+            role="listitem"
+            :aria-setsize="persons.length"
+            :aria-posinset="tile.i + 1"
           >
-            <div class="tile-in" :style="{ '--tc': tile.color }">
-              <div class="tile-body">
-                <TileArt :person="tile.p" />
-                <div class="tile-scrim"></div>
-                <div class="tile-name">{{ tile.p.name || unnamed }}</div>
-                <UiIcon v-if="tile.dead" class="tile-moon" name="moon" :size="12" :stroke="2.4" />
+            <div
+              v-clickable
+              class="tile"
+              :class="{
+                on: tile.i === focusIdx,
+                dead: tile.dead,
+                selected: store.selectedPersonId === tile.p.id,
+                locked: lockedId === tile.p.id
+              }"
+              :data-i="tile.i"
+              :style="tile.style"
+              :aria-label="personLabel(tile.p)"
+              :aria-current="store.selectedPersonId === tile.p.id ? 'true' : undefined"
+              @focus="setFocus(tile.i)"
+            >
+              <div class="tile-in" :style="{ '--tc': tile.color }">
+                <div class="tile-body">
+                  <TileArt :person="tile.p" />
+                  <div class="tile-scrim"></div>
+                  <div class="tile-name">{{ tile.p.name || unnamed }}</div>
+                  <UiIcon v-if="tile.dead" class="tile-moon" name="moon" :size="12" :stroke="2.4" />
+                </div>
               </div>
             </div>
           </div>
@@ -225,6 +253,7 @@ import { useMainStore } from '../../store/index.js'
 import { isDeceased, ageOf } from './peopleLayout.js'
 import UiIcon from '../ui/UiIcon.js'
 import { useThumbnail } from './useThumbnail.js'
+import { personLabel } from './personLabel'
 import { useI18n } from '../../i18n'
 import { genderLabel, defaultNameLabel } from '../../lib/dataLabels'
 import {
@@ -606,6 +635,9 @@ watch(
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 .roster {
   --cur: var(--amber);
   container: roster / inline-size;
@@ -1486,7 +1518,7 @@ watch(
   left: 5px;
   right: 17px;
   bottom: 3px;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 800;
   font-style: italic;
   letter-spacing: 0.04em;

@@ -4,6 +4,8 @@
     class="mini-map"
     :class="{ dragging, ink: store.isInk }"
     :style="{ width: width + 'px', height: height + 'px' }"
+    role="img"
+    :aria-label="t('minimap.title')"
     :title="t('minimap.title')"
     @pointerdown.stop.prevent="onDown"
     @pointermove="onMove"
@@ -14,7 +16,7 @@
     @wheel.stop
     @contextmenu.prevent
   >
-    <canvas ref="canvasEl"></canvas>
+    <canvas ref="canvasEl" aria-hidden="true"></canvas>
   </div>
 </template>
 

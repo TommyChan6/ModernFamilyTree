@@ -207,7 +207,7 @@ async function resume() {
 .bp-btn.primary {
   border-color: transparent;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
 }
 .bp-note {
@@ -262,7 +262,7 @@ async function resume() {
   background: rgba(76, 175, 114, 0.14);
 }
 .bp-status.failed {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.12);
 }
 .bp-empty {

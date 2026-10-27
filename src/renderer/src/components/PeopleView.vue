@@ -1,5 +1,5 @@
 <template>
-  <div class="people-view">
+  <div class="people-view" role="region" :aria-label="t('rail.directory')">
     <!-- Toolbar -->
     <div class="pv-toolbar">
       <div class="pv-heading">
@@ -21,7 +21,12 @@
         <!-- The Sheet sorts by its own column headers; the Handscroll is
              always chronological -->
         <Transition name="pv-stylepick">
-          <div v-if="!OWN_ORDER.has(store.viewMode)" class="pv-sort">
+          <div
+            v-if="!OWN_ORDER.has(store.viewMode)"
+            class="pv-sort"
+            role="group"
+            :aria-label="t('a11y.people.sortBy')"
+          >
             <div class="pv-sort-track">
               <div
                 class="pv-sort-thumb"
@@ -31,8 +36,10 @@
             <button
               v-for="opt in sortOptions"
               :key="opt.id"
+              type="button"
               class="pv-sort-opt"
               :class="{ active: sortBy === opt.id }"
+              :aria-pressed="sortBy === opt.id"
               @click="sortBy = opt.id"
             >
               {{ t(opt.labelKey) }}
@@ -41,8 +48,11 @@
         </Transition>
 
         <button
+          type="button"
           class="pv-filter-btn"
           :class="{ active: filtersOpen || activeFilterCount > 0 }"
+          aria-controls="pv-filters-panel"
+          :aria-expanded="filtersOpen"
           @click="filtersOpen = !filtersOpen"
         >
           <UiIcon name="sliders-horizontal" :size="16" />
@@ -55,12 +65,14 @@
     </div>
 
     <!-- Facet panel: slides open, grouped chip rows over the live roster -->
-    <div class="pv-filters" :class="{ open: filtersOpen }">
+    <div id="pv-filters-panel" class="pv-filters" :class="{ open: filtersOpen }">
       <div class="pv-filters-inner">
         <div class="pv-facet">
-          <span class="pv-facet-label">{{ t('directory.filters.life') }}</span>
-          <div class="pv-chips">
+          <span id="pv-fl-life" class="pv-facet-label">{{ t('directory.filters.life') }}</span>
+          <div class="pv-chips" role="group" aria-labelledby="pv-fl-life">
             <button
+              type="button"
+              :aria-pressed="lifeFilter === 'all'"
               class="pv-chip"
               :class="{ on: lifeFilter === 'all' }"
               @click="lifeFilter = 'all'"
@@ -68,6 +80,8 @@
               {{ t('directory.filters.all') }}
             </button>
             <button
+              type="button"
+              :aria-pressed="lifeFilter === 'living'"
               class="pv-chip life-living"
               :class="{ on: lifeFilter === 'living' }"
               @click="lifeFilter = lifeFilter === 'living' ? 'all' : 'living'"
@@ -76,6 +90,8 @@
               <span class="pv-chip-n">{{ lifeCounts.living }}</span>
             </button>
             <button
+              type="button"
+              :aria-pressed="lifeFilter === 'deceased'"
               class="pv-chip life-deceased"
               :class="{ on: lifeFilter === 'deceased' }"
               @click="lifeFilter = lifeFilter === 'deceased' ? 'all' : 'deceased'"
@@ -87,11 +103,13 @@
         </div>
 
         <div v-if="genderOptions.length > 1" class="pv-facet">
-          <span class="pv-facet-label">{{ t('directory.filters.gender') }}</span>
-          <div class="pv-chips">
+          <span id="pv-fl-gender" class="pv-facet-label">{{ t('directory.filters.gender') }}</span>
+          <div class="pv-chips" role="group" aria-labelledby="pv-fl-gender">
             <button
               v-for="g in genderOptions"
               :key="g.key"
+              type="button"
+              :aria-pressed="genderSel.has(g.key)"
               class="pv-chip"
               :class="{ on: genderSel.has(g.key) }"
               :style="{ '--chip-c': g.color }"
@@ -105,9 +123,11 @@
         </div>
 
         <div class="pv-facet">
-          <span class="pv-facet-label">{{ t('directory.filters.ties') }}</span>
-          <div class="pv-chips">
+          <span id="pv-fl-ties" class="pv-facet-label">{{ t('directory.filters.ties') }}</span>
+          <div class="pv-chips" role="group" aria-labelledby="pv-fl-ties">
             <button
+              type="button"
+              :aria-pressed="connFilter === 'all'"
               class="pv-chip"
               :class="{ on: connFilter === 'all' }"
               @click="connFilter = 'all'"
@@ -115,6 +135,8 @@
               {{ t('directory.filters.everyone') }}
             </button>
             <button
+              type="button"
+              :aria-pressed="connFilter === 'connected'"
               class="pv-chip"
               :class="{ on: connFilter === 'connected' }"
               @click="connFilter = connFilter === 'connected' ? 'all' : 'connected'"
@@ -123,6 +145,8 @@
               {{ t('directory.filters.connected') }}
             </button>
             <button
+              type="button"
+              :aria-pressed="connFilter === 'isolated'"
               class="pv-chip"
               :class="{ on: connFilter === 'isolated' }"
               @click="connFilter = connFilter === 'isolated' ? 'all' : 'isolated'"
@@ -134,11 +158,13 @@
         </div>
 
         <div v-if="store.caps.tags && tagOptions.length" class="pv-facet">
-          <span class="pv-facet-label">{{ t('rail.groups') }}</span>
-          <div class="pv-chips">
+          <span id="pv-fl-groups" class="pv-facet-label">{{ t('rail.groups') }}</span>
+          <div class="pv-chips" role="group" aria-labelledby="pv-fl-groups">
             <button
               v-for="tg in tagOptions"
               :key="tg.id"
+              type="button"
+              :aria-pressed="tagSel.has(tg.id)"
               class="pv-chip"
               :class="{ on: tagSel.has(tg.id) }"
               :style="{ '--chip-c': tg.color }"
@@ -153,7 +179,7 @@
         </div>
 
         <Transition name="pv-clear">
-          <button v-if="activeFilterCount" class="pv-clear" @click="clearFilters">
+          <button v-if="activeFilterCount" type="button" class="pv-clear" @click="clearFilters">
             <UiIcon name="x" :size="14" />
             {{
               t(
@@ -200,21 +226,34 @@
       </div>
 
       <div v-else class="pv-sizer" :style="{ height: totalHeight + 'px' }">
-        <div :key="listVersion" class="pv-grid" :style="gridStyle">
-          <PersonCard
+        <div
+          :key="listVersion"
+          class="pv-grid"
+          role="list"
+          :aria-label="t('rail.directory')"
+          :style="gridStyle"
+        >
+          <div
             v-for="c in visibleCards"
             :key="c.p.id"
-            :person="c.p"
-            :selected="store.selectedPersonId === c.p.id"
-            :kin="stats(c.p.id).kin"
-            :children="stats(c.p.id).children"
-            :ref-year="refYear"
-            :tags="store.tagsOf.get(c.p.id) || []"
-            :card-style="store.cardStyle"
-            :entering="animWindow"
-            :stagger="c.stagger"
-            @select="onCardClick"
-          />
+            class="pv-cell"
+            role="listitem"
+            :aria-setsize="displayed.length"
+            :aria-posinset="c.i + 1"
+          >
+            <PersonCard
+              :person="c.p"
+              :selected="store.selectedPersonId === c.p.id"
+              :kin="stats(c.p.id).kin"
+              :children="stats(c.p.id).children"
+              :ref-year="refYear"
+              :tags="store.tagsOf.get(c.p.id) || []"
+              :card-style="store.cardStyle"
+              :entering="animWindow"
+              :stagger="c.stagger"
+              @select="onCardClick"
+            />
+          </div>
         </div>
       </div>
     </div>
@@ -503,7 +542,7 @@ const visibleCards = computed(() => {
   const { startIndex, endIndex } = win.value
   const out = []
   for (let i = startIndex; i < endIndex; i++) {
-    out.push({ p: list[i], stagger: Math.min(i - startIndex, 24) })
+    out.push({ p: list[i], i, stagger: Math.min(i - startIndex, 24) })
   }
   return out
 })
@@ -628,7 +667,7 @@ onBeforeUnmount(() => {
 .pv-count {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
@@ -670,7 +709,7 @@ onBeforeUnmount(() => {
   left: 0;
   width: 33.333%;
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-strong);
   border-radius: 7px;
   box-shadow: 0 2px 8px rgba(var(--accent-rgb), 0.35);
   transition: transform 0.28s cubic-bezier(0.34, 1.4, 0.5, 1);
@@ -731,7 +770,7 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   border-radius: 9px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-size: 11.5px;
   font-weight: 800;
@@ -793,6 +832,13 @@ onBeforeUnmount(() => {
 }
 .pv-filters.open .pv-filters-inner {
   padding: 14px 22px;
+}
+/* closed panel: its chips must not stay tabbable */
+.pv-filters:not(.open) .pv-filters-inner {
+  visibility: hidden;
+  transition:
+    padding 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s 0.34s;
 }
 
 .pv-facet {
@@ -936,6 +982,9 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
+.pv-cell {
+  display: contents;
+}
 .pv-grid {
   position: absolute;
   top: 0;

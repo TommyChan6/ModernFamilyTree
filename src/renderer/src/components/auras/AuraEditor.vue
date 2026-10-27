@@ -9,7 +9,12 @@
         <UiIcon name="square-check" :size="14" />{{ t('auras.when.checkedNote') }}
       </p>
       <template v-else>
-        <div v-if="ops.length > 1" class="seg ae-ops" role="radiogroup">
+        <div
+          v-if="ops.length > 1"
+          class="seg ae-ops"
+          role="radiogroup"
+          :aria-label="t('auras.when.title')"
+        >
           <button
             v-for="op in ops"
             :key="op"
@@ -36,8 +41,18 @@
               :aria-pressed="draft.when.values.includes(o.id)"
               @click="toggleOption(o.id)"
             >
-              <i class="ae-chip-dot" :style="{ background: o.color || 'var(--t3)' }"></i>
+              <i
+                class="ae-chip-dot"
+                aria-hidden="true"
+                :style="{ background: o.color || 'var(--t3)' }"
+              ></i>
               {{ optionLabel(o) }}
+              <UiIcon
+                v-if="draft.when.values.includes(o.id)"
+                name="check"
+                :size="12"
+                :stroke="2.6"
+              />
             </button>
           </div>
           <p v-else class="st-hint">{{ t('auras.when.noOptions') }}</p>
@@ -443,8 +458,9 @@ onBeforeUnmount(() => {
 .ae-word-x {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
+  margin: -2px 0;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -453,7 +469,7 @@ onBeforeUnmount(() => {
   cursor: pointer;
 }
 .ae-word-x:hover {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .ae-word-row {
   display: flex;
@@ -462,9 +478,9 @@ onBeforeUnmount(() => {
 .ae-input {
   flex: 1;
   min-width: 0;
-  height: var(--ctl-sm);
+  min-height: var(--ctl-sm);
   padding: 0 9px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: var(--r-sm);
   background: var(--elevated);
   color: var(--t1);
@@ -474,6 +490,10 @@ onBeforeUnmount(() => {
 }
 .ae-input:focus {
   border-color: var(--accent);
+}
+.ae-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .ae-range {
   display: flex;

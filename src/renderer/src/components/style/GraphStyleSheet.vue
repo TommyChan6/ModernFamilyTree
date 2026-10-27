@@ -8,6 +8,8 @@
         <button
           v-for="(th, i) in GRAPH_THEMES"
           :key="th.id"
+          type="button"
+          :aria-pressed="gs.themePreset === th.id"
           class="gst-look"
           :class="{ on: gs.themePreset === th.id }"
           :style="{ '--i': i, '--c1': th.swatch[0], '--c2': th.swatch[1], '--c3': th.swatch[2] }"
@@ -25,7 +27,7 @@
       </div>
       <p class="st-hint">
         <UiIcon name="palette" :size="13" />{{ t('styleStudio.looks.paletteNote') }}
-        <button class="st-link" @click="emit('goto', 'app', 'palette')">
+        <button type="button" class="st-link" @click="emit('goto', 'app', 'palette')">
           {{ t('styleStudio.looks.openPalette') }}
         </button>
       </p>
@@ -39,6 +41,8 @@
           <button
             v-for="(s, i) in SHAPES"
             :key="s"
+            type="button"
+            :aria-pressed="gs.nodeShape === s"
             class="gst-shape"
             :class="{ on: gs.nodeShape === s }"
             :style="{ '--i': i }"
@@ -66,6 +70,8 @@
           <button
             v-for="(d, i) in DECORS"
             :key="d"
+            type="button"
+            :aria-pressed="gs.nodeDecor === d"
             class="gst-decor"
             :class="{ on: gs.nodeDecor === d }"
             :style="{ '--i': i }"
@@ -142,6 +148,8 @@
           <button
             v-for="(r, i) in ROUTES"
             :key="r.id"
+            type="button"
+            :aria-pressed="gs.linkRoute === r.id"
             class="gst-route"
             :class="{ on: gs.linkRoute === r.id }"
             :style="{ '--i': i }"
@@ -204,7 +212,7 @@
       </section>
       <p class="st-hint">
         <UiIcon name="palette" :size="13" />{{ t('styleStudio.lines.colorsNote') }}
-        <button class="st-link" @click="emit('goto', 'app', 'palette')">
+        <button type="button" class="st-link" @click="emit('goto', 'app', 'palette')">
           {{ t('styleStudio.looks.openPalette') }}
         </button>
       </p>
@@ -214,7 +222,7 @@
     <template v-else-if="chapter === 'effects'">
       <div v-if="brushOwns" class="st-callout">
         <span><UiIcon name="brush" :size="14" />{{ t('graphStyle.brushOwns') }}</span>
-        <button class="btn btn-soft btn-xs" @click="set('linkRoute', 'organic')">
+        <button type="button" class="btn btn-soft btn-xs" @click="set('linkRoute', 'organic')">
           {{ t('graphStyle.useOrganic') }}
         </button>
       </div>
@@ -222,6 +230,8 @@
         <button
           v-for="(f, i) in LINE_FX"
           :key="f.id"
+          type="button"
+          :aria-pressed="gs.lineFx === f.id"
           class="gst-fx-tile"
           :class="{ on: gs.lineFx === f.id }"
           :style="{ '--i': i }"
@@ -291,6 +301,8 @@
           <button
             v-for="(a, i) in AMBIENTS"
             :key="a.id"
+            type="button"
+            :aria-pressed="gs.ambientFx === a.id"
             class="gst-ambient"
             :class="{ on: gs.ambientFx === a.id }"
             :style="{ '--i': i }"
@@ -685,7 +697,7 @@ function setTilt(key, v) {
   display: block;
 }
 .gst-route.on .gst-route-svg {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── Line effects ── */

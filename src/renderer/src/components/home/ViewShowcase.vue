@@ -1,25 +1,43 @@
 <template>
   <div class="showcase" :class="'mode-' + active">
     <!-- View picker -->
-    <div class="tabs" role="tablist">
+    <div class="tabs">
+      <div v-tablist class="tabs-list" role="tablist" :aria-label="t('a11y.home.viewTabs')">
+        <button
+          v-for="view in VIEWS"
+          :key="view.id"
+          class="tab"
+          :class="{ active: active === view.id }"
+          type="button"
+          role="tab"
+          :aria-selected="active === view.id"
+          aria-controls="showcase-caption"
+          @click="pick(view.id)"
+        >
+          <UiIcon class="tab-icon" :name="view.icon" :size="16" />
+          <span class="tab-name">{{ t(view.nameKey) }}</span>
+          <span
+            v-if="autoplay && active === view.id"
+            :key="cycle"
+            class="tab-progress"
+            aria-hidden="true"
+          ></span>
+        </button>
+      </div>
       <button
-        v-for="view in VIEWS"
-        :key="view.id"
-        class="tab"
-        :class="{ active: active === view.id }"
+        v-if="autoplay"
         type="button"
-        role="tab"
-        :aria-selected="active === view.id"
-        @click="pick(view.id)"
+        class="tab tab-pause"
+        :title="t('a11y.home.pauseDemo')"
+        :aria-label="t('a11y.home.pauseDemo')"
+        @click="stopAutoplay"
       >
-        <UiIcon class="tab-icon" :name="view.icon" :size="16" />
-        <span class="tab-name">{{ t(view.nameKey) }}</span>
-        <span v-if="autoplay && active === view.id" :key="cycle" class="tab-progress"></span>
+        <UiIcon name="pause" :size="16" />
       </button>
     </div>
 
     <!-- The stage: one family, morphing between five layouts -->
-    <div class="stage-frame" @mousemove="stageTilt" @mouseleave="stageLeave">
+    <div class="stage-frame" aria-hidden="true" @mousemove="stageTilt" @mouseleave="stageLeave">
       <div class="stage-stars" aria-hidden="true"></div>
       <span class="live-chip"><span class="live-dot"></span> {{ t('home.showcase.live') }}</span>
       <div class="stage-hover">
@@ -76,7 +94,7 @@
 
     <!-- Caption -->
     <Transition name="caption" mode="out-in">
-      <p :key="active" class="caption">
+      <p id="showcase-caption" :key="active" class="caption" role="tabpanel">
         <strong>{{ t('home.showcase.views.' + active + '.title') }}</strong
         >{{ t('home.showcase.sep') }}{{ t('home.showcase.views.' + active + '.caption') }}
       </p>
@@ -181,14 +199,22 @@ function stageLeave(e) {
 }
 
 let timer = 0
-function pick(id) {
-  // A human touched the tabs — hand them the wheel for good.
+function stopAutoplay() {
   autoplay.value = false
   clearInterval(timer)
+}
+function pick(id) {
+  // A human touched the tabs — hand them the wheel for good.
+  stopAutoplay()
   active.value = id
 }
 
 onMounted(() => {
+  // The auto-cycling demo never starts under reduced motion.
+  if (!allowTilt) {
+    autoplay.value = false
+    return
+  }
   timer = setInterval(() => {
     const idx = VIEWS.findIndex((v) => v.id === active.value)
     active.value = VIEWS[(idx + 1) % VIEWS.length].id
@@ -306,6 +332,9 @@ function yearStyle(year) {
   flex-wrap: wrap;
 }
 
+.tabs-list {
+  display: contents;
+}
 .tab {
   position: relative;
   display: inline-flex;
@@ -632,7 +661,7 @@ function yearStyle(year) {
 }
 
 .mode-timeline .dot-name {
-  font-size: 9.5px;
+  font-size: 11px;
   color: rgba(255, 255, 255, 0.92);
 }
 

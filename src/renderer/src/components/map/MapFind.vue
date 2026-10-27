@@ -1,5 +1,5 @@
 <template>
-  <div class="mf" @pointerdown.stop @wheel.stop>
+  <div class="mf" role="group" :aria-label="t('map.find.title')" @pointerdown.stop @wheel.stop>
     <SearchField
       ref="searchRef"
       v-model="query"
@@ -7,7 +7,7 @@
       :placeholder="t('map.find.placeholder')"
       @keydown="onKey"
     />
-    <div ref="listEl" class="mf-list" role="listbox">
+    <div ref="listEl" class="mf-list" role="listbox" :aria-label="t('map.find.title')">
       <button
         v-for="(it, i) in shown"
         :key="it.type + it.id"

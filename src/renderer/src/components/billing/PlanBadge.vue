@@ -41,7 +41,7 @@ const tier = computed(() => (['plus', 'pro', 'guest'].includes(props.plan) ? pro
 .pb-plus {
   color: var(--on-accent);
   border-color: transparent;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
 }
 .pb-pro {

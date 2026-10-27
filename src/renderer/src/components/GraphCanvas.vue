@@ -39,11 +39,25 @@
       <!-- medieval backdrop (vellum, a portolan's rhumb lines, castles) —
          graph/MedievalBackdrop.js, shown in the medieval theme -->
       <div v-show="!spaceActive" ref="medBackdropEl" class="ink-backdrop" aria-hidden="true"></div>
-      <canvas v-show="!spaceActive" ref="glCanvasEl" class="graph-gl"></canvas>
-      <canvas v-show="!spaceActive" ref="overlayEl" class="graph-overlay"></canvas>
+      <canvas v-show="!spaceActive" ref="glCanvasEl" class="graph-gl" aria-hidden="true"></canvas>
+      <!-- The interactive surface. role=application hands the arrow / bracket /
+         Enter / Space keys to the graph (see onCanvasKeydown); Tab is never
+         captured — it leaves the canvas like anywhere else. The text twin of the
+         picture is the CanvasAlt list at the end of this area. -->
+      <canvas
+        v-show="!spaceActive"
+        ref="overlayEl"
+        class="graph-overlay"
+        role="application"
+        tabindex="0"
+        :aria-label="t('a11y.graph.canvasLabel')"
+        aria-describedby="graph-alt-summary"
+        @keydown="onCanvasKeydown"
+        @blur="onCanvasBlur"
+      ></canvas>
       <!-- Marquee (box / lasso) selection region — screen-space, drawn over the
          canvas while the user shift-drags. Pointer-events off so it never eats input. -->
-      <svg v-if="marquee" class="marquee-layer">
+      <svg v-if="marquee" class="marquee-layer" aria-hidden="true">
         <rect
           v-if="marqueeRect"
           class="marquee-shape"
@@ -90,6 +104,8 @@
             class="spot-name"
             :style="{ '--pc': kinship.personColor(spotlightMain) }"
             :title="t('graph.spot.choose')"
+            aria-haspopup="true"
+            :aria-expanded="spotPickerOpen"
             @click="spotPickerOpen = !spotPickerOpen"
           >
             <span class="spot-dot"></span>{{ kinship.personName(spotlightMain) }}
@@ -220,6 +236,7 @@
             class="ctrl-btn ctrl-btn-wide"
             :class="{ 'ctrl-btn-active': currentMode === m.id }"
             :title="t(`graph.modes.${m.key}.title`)"
+            :aria-pressed="currentMode === m.id"
             @click="switchMode(m.id)"
           >
             <UiIcon :name="m.icon" :size="16" />{{ t(`graph.modes.${m.key}.label`) }}
@@ -262,6 +279,7 @@
               :class="{ 'ctrl-btn-active': graph3dRef?.autoRotateOn }"
               :title="t('graph.ctrl.autoRotateTitle')"
               :aria-label="t('graph.ctrl.autoRotate')"
+              :aria-pressed="!!graph3dRef?.autoRotateOn"
               @click="graph3dRef?.toggleAutoRotate()"
             >
               <UiIcon name="rotate-cw" :size="16" />
@@ -271,6 +289,7 @@
               :class="{ 'ctrl-btn-active': graph3dRef?.layeredOn }"
               :title="t('graph.ctrl.layersTitle')"
               :aria-label="t('graph.ctrl.layers')"
+              :aria-pressed="!!graph3dRef?.layeredOn"
               @click="graph3dRef?.toggleLayers()"
             >
               <UiIcon name="layers" :size="16" />
@@ -321,7 +340,7 @@
         @solo="toggleSolo"
       />
 
-      <!-- ── Action wheel (hold Tab): flick toward an edit mode ─────────────
+      <!-- ── Action wheel (hold W, or Tab on the focused canvas): flick toward an edit mode ─────────────
          The wheel layer owns the pointer while it's up; releasing Tab (or
          clicking a sector) commits, the dead zone / Esc cancels. -->
       <Transition name="wheelfade">
@@ -345,7 +364,7 @@
       ></div>
 
       <!-- Link mode's ghost bond: anchor → cursor, marching until click two -->
-      <svg v-if="ghostLink" class="ghost-layer">
+      <svg v-if="ghostLink" class="ghost-layer" aria-hidden="true">
         <line
           class="ghost-line"
           :x1="ghostLink.x1"
@@ -373,6 +392,7 @@
           ref="nameInputEl"
           v-model="nameBubble.value"
           class="name-bubble-input"
+          :aria-label="t('graph.nameThis', { noun: nounLabel(store.noun).toLowerCase() })"
           :placeholder="t('graph.nameThis', { noun: nounLabel(store.noun).toLowerCase() })"
           @keydown.enter.prevent="commitNameBubble(true)"
           @keydown.esc.stop.prevent="commitNameBubble(false)"
@@ -546,6 +566,7 @@
                   :key="opt.id"
                   class="seg-option"
                   :class="{ 'seg-active': activeEmphasis === opt.id }"
+                  :aria-pressed="activeEmphasis === opt.id"
                   @click="cycleEmphasis(opt.id)"
                 >
                   {{ t(opt.labelKey) }}
@@ -563,6 +584,7 @@
                   :key="opt.id"
                   class="seg-option"
                   :class="{ 'seg-active': activeGender === opt.id }"
+                  :aria-pressed="activeGender === opt.id"
                   @click="setGenderHighlight(opt.id)"
                 >
                   {{ t(opt.labelKey) }}
@@ -580,6 +602,7 @@
                   :key="opt.id"
                   class="seg-option"
                   :class="{ 'seg-active': activeCouples === opt.id }"
+                  :aria-pressed="activeCouples === opt.id"
                   @click="setCouplesHighlight(opt.id)"
                 >
                   {{ t(opt.labelKey) }}
@@ -605,6 +628,7 @@
                   :key="opt.id"
                   class="seg-option"
                   :class="{ 'seg-active': activeDeceased === opt.id }"
+                  :aria-pressed="activeDeceased === opt.id"
                   :disabled="!store.currentDate"
                   @click="setDeceasedHighlight(opt.id)"
                 >
@@ -626,6 +650,7 @@
                   :key="d"
                   class="orbit-opt"
                   :class="{ on: egoDepth === d, rings: d > 0 }"
+                  :aria-pressed="egoDepth === d"
                   :disabled="!store.selectedPersonId && d > 0"
                   :title="orbitTitle(d)"
                   @click="egoDepth = d"
@@ -668,6 +693,7 @@
                 :key="row.key"
                 class="rtl-row cp-stagger"
                 :class="{ solo: soloType === row.key, faded: soloType && soloType !== row.key }"
+                :aria-pressed="soloType === row.key"
                 :style="{ '--i': i, '--rc': row.color }"
                 :title="t('graph.rel.rowTitle', { count: row.count })"
                 @click="toggleSolo(row.key)"
@@ -755,6 +781,7 @@
                 v-model.number="socialPull"
                 class="rtl-gravity-slider"
                 type="range"
+                :aria-label="t('graph.rel.gravity')"
                 min="1"
                 max="4"
                 step="0.5"
@@ -816,6 +843,32 @@
           </div>
         </Transition>
       </div>
+      <!-- Text alternative to the picture (WCAG 1.1.1): who is in the tree, with
+         life spans and key relatives, capped; hidden until something in it has focus -->
+      <CanvasAlt v-if="!spaceActive" id="graph-alt" :label="t('a11y.graph.altLabel')">
+        <p id="graph-alt-summary">
+          {{ t('a11y.graph.altSummary', { count: store.persons.length }) }}
+        </p>
+        <p>{{ altSelectionText }}</p>
+        <p v-if="dynamicsOn && dynamicsCounts">
+          {{ t('a11y.graph.altDynamics') }} {{ t('sentiment.counts', dynamicsCounts) }}
+        </p>
+        <button type="button" class="btn btn-sm btn-outline" @click="openDirectoryFromAlt">
+          {{ t('a11y.graph.altOpenDirectory') }}
+        </button>
+        <p v-if="altModel.total > altModel.rows.length">
+          {{ t('a11y.graph.altTruncated', { shown: altModel.rows.length, total: altModel.total }) }}
+        </p>
+        <ul class="graph-alt-list">
+          <li
+            v-for="r in altModel.rows"
+            :key="r.id"
+            :aria-current="store.selectedPersonIds.includes(r.id) ? 'true' : undefined"
+          >
+            {{ altRowText(r) }}
+          </li>
+        </ul>
+      </CanvasAlt>
     </div>
   </div>
 </template>
@@ -898,6 +951,19 @@ import ViewHeader from './ViewHeader.vue'
 import CanvasToggles from './CanvasToggles.vue'
 import UiIcon, { hasIcon } from './ui/UiIcon.js'
 import SearchField from './ui/SearchField.vue'
+import CanvasAlt from './ui/CanvasAlt.vue'
+import { announce } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
+import {
+  readingOrder,
+  cycleId,
+  nearestInDirection,
+  dirOfKey,
+  panDelta,
+  nudgeDelta,
+  revealDelta
+} from './graph/graphKeyNav'
+import { buildAltRows, ALT_LIMIT } from './graph/graphAlt'
 import { lineFxSpec, lineFxApplies } from './graph/webgl/lineFx.js'
 import { computeSpotlightLayout, defaultMainCharacter } from './graph/spotlightLayout'
 import { chronicleViewModel } from './chronicle/chronicleModel.js'
@@ -1485,10 +1551,8 @@ function kinIncluded(k) {
 let kinRevealT0 = 0
 let kinNow = 0
 const KIN_STEP_MS = 115
-const KIN_REDUCED =
-  typeof window !== 'undefined' &&
-  window.matchMedia &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
+// Read live (not once at load) so flipping the OS setting takes effect at once.
+const kinReduced = () => prefersReducedMotion()
 function kinRank(k) {
   if (!k) return 12
   switch (k.kind) {
@@ -1512,7 +1576,7 @@ function kinRevealP(k) {
   return t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)
 }
 function startKinReveal() {
-  if (KIN_REDUCED) return
+  if (kinReduced()) return
   kinRevealT0 = performance.now()
   kinNow = kinRevealT0
   const total = 10 * KIN_STEP_MS + 1500
@@ -2020,10 +2084,10 @@ function tracePair([a, b]) {
   pathInfo.value = shortestPath(a, b, store.relationships) || { none: true, fromId: a, toId: b }
 }
 
-// ── Action wheel (hold Tab) ─────────────────────────────────────────────────
-// Holding Tab blooms a radial menu of edit modes under the cursor; flick
+// ── Action wheel (hold W) ─────────────────────────────────────────────────
+// Holding W (or Tab, with the canvas focused by mouse) blooms a radial menu of edit modes under the cursor; flick
 // toward one and release to enter it. An active mode routes plain clicks to
-// its verb (delete, link, paint…) until Esc / a quick Tab tap exits. Slots are
+// its verb (delete, link, paint…) until Esc / a quick tap of the key exits. Slots are
 // user-configurable (WheelConfigModal → store.wheelSlots, per project).
 const wheelOpen = ref(false)
 const wheelPos = ref({ x: 0, y: 0 })
@@ -2094,15 +2158,35 @@ const hudHint = computed(() => {
   return m.hint
 })
 
+// The wheel opens on a HELD key and commits on release: `W` anywhere on the graph
+// view (single-key shortcut — off with Settings → General), or Tab while the
+// graph canvas itself has pointer focus. Tab is otherwise NEVER captured: a
+// keyboard user (canvas focused by Tab, so :focus-visible) always tabs on, and a
+// second quick Tab tap after a wheel tap passes through too.
+let wheelOpenedBy = null // 'tab' | 'w' while the wheel is up
+let lastTabTapAt = 0
+
+function canvasHasPointerFocus() {
+  const el = overlayEl.value
+  if (!el || document.activeElement !== el) return false
+  try {
+    return !el.matches(':focus-visible')
+  } catch {
+    return false
+  }
+}
+
 function onWheelKeyDown(e) {
   if (store.activeView !== 'graph') return
-  if (wheelOpen.value && (e.key === 'c' || e.key === 'C')) {
+  if (wheelOpen.value && (e.key === 'c' || e.key === 'C') && singleKeyAllowed(e)) {
     e.preventDefault()
     cancelWheel()
     openWheelConfig()
     return
   }
-  if (e.key !== 'Tab') return
+  const isTab = e.key === 'Tab'
+  const isW = (e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey
+  if (!isTab && !isW) return
   if (store.modalOpen || store.formOpen || wheelConfigOpen.value || nameBubble.value) return
   if (spaceActive.value) return // the 3D stage owns its own controls (for now)
   // Full-screen overlays (landing page, auth, curtain, profile) own the stage —
@@ -2117,15 +2201,26 @@ function onWheelKeyDown(e) {
     return
   if (document.querySelector('.home')) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
-  e.preventDefault() // Tab must not cycle focus while it drives the wheel
+  if (isTab) {
+    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
+    if (!canvasHasPointerFocus()) return
+    if (performance.now() - lastTabTapAt < 1500) return // second quick tap: move on
+  } else if (e.shiftKey || !singleKeyAllowed(e)) return
+  e.preventDefault() // the held key drives the wheel (Tab: must not cycle focus)
   if (e.repeat || wheelOpen.value) return
   wheelDownAt = performance.now()
+  wheelOpenedBy = isTab ? 'tab' : 'w'
   openWheel()
 }
 
 function onWheelKeyUp(e) {
-  if (e.key !== 'Tab' || !wheelOpen.value) return
+  if (!wheelOpen.value) return
+  const isTab = e.key === 'Tab' && wheelOpenedBy === 'tab'
+  const isW = (e.key === 'w' || e.key === 'W') && wheelOpenedBy === 'w'
+  if (!isTab && !isW) return
   e.preventDefault()
+  if (isTab && performance.now() - wheelDownAt < 230 && wheelHighlight.value == null)
+    lastTabTapAt = performance.now()
   commitWheel(wheelHighlight.value)
 }
 
@@ -3637,6 +3732,7 @@ function isTypingTarget(el) {
 }
 function onStretchKeyDown(e) {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
+  if (!singleKeyAllowed(e)) return // bare-letter shortcut (WCAG 2.1.4)
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   const k = e.key.toLowerCase()
   if (k === 'x' || k === 'z') stretchKeys.add(k)
@@ -5260,6 +5356,7 @@ function onTiltKey(e) {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
   const k = e.key.toLowerCase()
   if (k !== 't' && k !== 'q' && k !== 'e') return
+  if (!singleKeyAllowed(e)) return // bare-letter shortcut (WCAG 2.1.4)
   if (store.activeView !== 'graph' || store.modalOpen || store.formOpen) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   if (k === 't') toggleTilt()
@@ -5377,6 +5474,310 @@ function onGlobalKeydown(e) {
   else if (store.selectedPersonIds.length) store.selectPerson(null, { modal: false })
 }
 
+// ── Keyboard model (WCAG 2.1.1 / 2.1.4 / 2.5.7) ──────────────────────────────
+// With the canvas focused (role=application): arrows pan (Shift = bigger),
+// Ctrl+arrow jumps to the nearest person that way, Alt+arrow nudges the
+// selected people (Shift = bigger), [ / ] or PageUp / PageDown walk everyone in
+// reading order (Shift = move the cursor without selecting), + / - / 0 / Home
+// zoom in / out / fit, Enter opens the profile, Space toggles the person in the
+// selection (in an edit mode, Enter / Space is the mode's click on that person).
+// Esc is the global handler's. Bare-character keys honour singleKeyAllowed().
+// Pure math lives in graph/graphKeyNav.ts.
+let kbCursorId = null // the person the keyboard is "on" (a hover ring, selection follows)
+let lastKbAnnounceAt = 0
+let nudgeTimer = null
+
+const liveNodes = () => ctx.nodesData.filter((n) => !nodeTimeHidden(n))
+const kbNode = (id) => (id ? ctx.nodesData.find((n) => n.id === id) || null : null)
+function kbCurrentId() {
+  const id = kbCursorId || store.selectedPersonId
+  return kbNode(id) ? id : null
+}
+
+function kbAnnounce(msg) {
+  lastKbAnnounceAt = performance.now()
+  announce(msg)
+}
+
+/** Pan so a person is comfortably on screen (centres them only when they're not). */
+function revealNode(n) {
+  const el = overlayEl.value
+  if (!n || !el || !ctx.zoomBehavior || !ctx.zoomSelection) return
+  const t = ctx.transform
+  const s = worldToScreen(n.x, n.y, t)
+  const d = revealDelta(s.x, s.y, el.clientWidth, el.clientHeight)
+  if (!d) return
+  if (tiltActive()) {
+    const p = translateToPin(n.x, n.y, el.clientWidth / 2, el.clientHeight / 2, t)
+    applyFlatCamera(p.x, p.y, t.k)
+    return
+  }
+  const k = t.k || 1
+  ctx.zoomSelection
+    .transition()
+    .duration(prefersReducedMotion() ? 0 : 250)
+    .call(ctx.zoomBehavior.translateBy, d.dx / k, d.dy / k)
+}
+
+function goToNode(id, select) {
+  const n = kbNode(id)
+  if (!n) return
+  kbCursorId = id
+  hoverId = id // the hover ring doubles as the keyboard cursor
+  markNodeStyles()
+  if (select) {
+    store.relPopup = null
+    store.selectPerson(id, { modal: false })
+  }
+  revealNode(n)
+  const order = readingOrder(liveNodes())
+  kbAnnounce(
+    tr('a11y.graph.focusNode', {
+      name: personName(id),
+      index: order.indexOf(id) + 1,
+      total: order.length
+    })
+  )
+}
+
+function stepCursor(step, selectIt) {
+  const order = readingOrder(liveNodes())
+  const id = cycleId(order, kbCurrentId(), step)
+  if (!id) {
+    kbAnnounce(tr('a11y.graph.noPeople'))
+    return
+  }
+  goToNode(id, selectIt)
+}
+
+function jumpDirection(dir) {
+  const from = kbCurrentId()
+  if (!from) return stepCursor(1, true)
+  const id = nearestInDirection(liveNodes(), from, dir)
+  if (!id) {
+    kbAnnounce(tr('a11y.graph.nobodyThatWay'))
+    return
+  }
+  goToNode(id, true)
+}
+
+function panByKey(dir, big) {
+  const { dx, dy } = panDelta(dir, big)
+  const t = ctx.transform
+  applyFlatCamera(t.x + dx, t.y + dy, t.k)
+}
+
+/** Alt+arrow: the single-pointer, no-drag way to move the selected people. */
+function nudgeSelected(dir, big) {
+  if (store.lockNodes) {
+    kbAnnounce(tr('a11y.graph.locked'))
+    return
+  }
+  const ids = store.selectedPersonIds.length
+    ? store.selectedPersonIds
+    : kbCurrentId()
+      ? [kbCurrentId()]
+      : []
+  const nodes = ids.map(kbNode).filter((n) => n && !nodeTimeHidden(n))
+  if (!nodes.length) {
+    kbAnnounce(tr('a11y.graph.nothingSelected'))
+    return
+  }
+  finishAnimation()
+  const m = currentMode.value
+  const before = captureLayoutState()
+  let { dx, dy } = nudgeDelta(dir, big)
+  // Generations: a vertical nudge hops a whole row (a few pixels would just snap back).
+  if (m === 'generation' && dy) dy = Math.sign(dy) * (ctx.genRowSpacing || 140)
+  const pinned = new Set(nodes.filter((n) => n.fx != null).map((n) => n.id))
+  for (const n of nodes) {
+    holdNode(n, m)
+    moveNodeTo(n, n.x + dx, n.y + dy, m)
+  }
+  if (m === 'auto') {
+    // Organic: pin where they were put, let the rest relax around them, then
+    // let go (unless they were already pinned) — like the end of a drag.
+    ctx.simulation.alpha(0.25).restart()
+    if (nudgeTimer) clearTimeout(nudgeTimer)
+    nudgeTimer = setTimeout(() => {
+      nudgeTimer = null
+      for (const n of nodes) {
+        if (pinned.has(n.id)) continue
+        n.fx = null
+        n.fy = null
+      }
+    }, 350)
+  } else if (m === 'custom' || m === 'spotlight') {
+    ticked()
+    snapshotMode('custom')
+  } else if (m === 'age') {
+    ticked()
+    snapshotMode('age')
+  } else if (m === 'generation') {
+    for (const n of nodes) {
+      const ty = resolveGenTarget(n.y, ctx)
+      n.fx = n.x
+      n.fy = ty
+      n.y = ty
+    }
+    ticked()
+    cleanupEmptyGenRows(ctx, snapshotGenMode, ticked)
+  }
+  ctx.renderer?.invalidatePicker()
+  if (before) store.recordLayoutStep(before, 'move')
+  revealNode(nodes[nodes.length - 1])
+  kbAnnounce(
+    nodes.length > 1
+      ? tr('a11y.graph.movedMany', { count: nodes.length })
+      : tr('a11y.graph.moved', { name: personName(nodes[0].id) })
+  )
+}
+
+/** Enter / Space while an edit mode is live: the mode's "click" on the cursor person. */
+function kbModeClick() {
+  if (retimeOn.value) return false
+  const n = kbNode(kbCurrentId())
+  const el = overlayEl.value
+  if (!n && editMode.value.kind !== 'add') return false
+  const w = n
+    ? { x: n.x, y: n.y }
+    : screenToWorld(el.clientWidth / 2, el.clientHeight / 2, ctx.transform)
+  handleModeClick(w, n)
+  return true
+}
+
+function onCanvasBlur() {
+  // The keyboard cursor's ring goes with the focus.
+  if (kbCursorId && hoverId === kbCursorId) {
+    hoverId = null
+    markNodeStyles()
+  }
+  kbCursorId = null
+}
+
+function onCanvasKeydown(e) {
+  if (e.defaultPrevented || e.target !== overlayEl.value) return
+  if (wheelOpen.value || nameBubble.value) return
+  if (e.key === 'Tab' || e.key === 'Escape') return // never ours: focus moves on / global peel-back
+  const dir = dirOfKey(e.key)
+  if (dir) {
+    if (e.metaKey) return
+    e.preventDefault()
+    e.stopPropagation()
+    if (e.altKey && !e.ctrlKey) nudgeSelected(dir, e.shiftKey)
+    else if (e.ctrlKey && !e.altKey) jumpDirection(dir)
+    else panByKey(dir, e.shiftKey)
+    return
+  }
+  const plain = !e.ctrlKey && !e.metaKey && !e.altKey
+  let handled = true
+  switch (e.key) {
+    case 'Enter': {
+      if (!plain) return
+      if (editMode.value) {
+        if (!kbModeClick()) handled = false
+        break
+      }
+      const id = kbCurrentId()
+      if (!id) {
+        handled = false
+        break
+      }
+      store.relPopup = null
+      store.selectPerson(id) // the profile card, like a double-click
+      break
+    }
+    case ' ': {
+      if (!plain) return
+      if (editMode.value) {
+        if (!kbModeClick()) handled = false
+        break
+      }
+      const id = kbCurrentId()
+      if (!id) {
+        handled = false
+        break
+      }
+      store.relPopup = null
+      const was = store.selectedPersonIds.includes(id)
+      store.toggleSelectPerson(id)
+      kbCursorId = id
+      kbAnnounce(
+        tr(was ? 'a11y.graph.deselected' : 'a11y.graph.selectedAdd', { name: personName(id) })
+      )
+      break
+    }
+    case 'PageDown':
+      stepCursor(1, !e.shiftKey)
+      break
+    case 'PageUp':
+      stepCursor(-1, !e.shiftKey)
+      break
+    case 'Home':
+      if (!plain) return
+      fitAll()
+      break
+    case ']':
+    case '[':
+      // Brackets need AltGr on many layouts (Ctrl+Alt) — accept any modifiers.
+      if (!singleKeyAllowed(e)) return
+      stepCursor(e.key === ']' ? 1 : -1, !e.shiftKey)
+      break
+    case '+':
+    case '=':
+    case '-':
+    case '_':
+    case '0':
+      if (e.ctrlKey || e.metaKey || e.altKey) return // browser / Electron zoom keeps those
+      if (!singleKeyAllowed(e)) return
+      if (e.key === '+' || e.key === '=') zoomIn()
+      else if (e.key === '0') fitAll()
+      else zoomOut()
+      break
+    default:
+      return
+  }
+  if (handled) {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+}
+
+// Mouse/touch selections are spoken too (keyboard moves announce themselves).
+watch(
+  () => store.selectedPersonId,
+  (id) => {
+    if (!id || performance.now() - lastKbAnnounceAt < 300) return
+    if (store.selectedPersonIds.length > 1) return
+    announce(tr('a11y.graph.selected', { name: personName(id) }))
+  }
+)
+
+// ── Text alternative (CanvasAlt) ────────────────────────────────────────────
+const altModel = computed(() =>
+  spaceActive.value
+    ? { rows: [], total: 0 }
+    : buildAltRows(store.persons, kinship.index.value, kinship.personName, ALT_LIMIT, {
+        born: t('a11y.graph.born'),
+        died: t('a11y.graph.died')
+      })
+)
+const altSelectionText = computed(() => {
+  const ids = store.selectedPersonIds
+  if (!ids.length) return t('a11y.graph.altNoSelection')
+  return t('a11y.graph.altSelected', { names: ids.slice(0, 12).map(personName).join(', ') })
+})
+function altRowText(r) {
+  const parts = [r.years ? `${r.name} (${r.years})` : r.name]
+  if (r.parents.length) parts.push(t('a11y.graph.altParents', { names: r.parents.join(', ') }))
+  if (r.spouses.length) parts.push(t('a11y.graph.altPartners', { names: r.spouses.join(', ') }))
+  if (r.childCount) parts.push(t('a11y.graph.altChildren', { n: r.childCount }))
+  return parts.join('; ')
+}
+function openDirectoryFromAlt() {
+  store.activeView = 'directory'
+}
+
 let unregisterLayoutHistory = null
 onMounted(() => {
   unregisterLayoutHistory = store.registerLayoutHistory(restoreLayoutState)
@@ -5407,6 +5808,7 @@ onUnmounted(() => {
   if (wheelFlashTimer) clearTimeout(wheelFlashTimer)
   if (deleteArmTimer) clearTimeout(deleteArmTimer)
   if (wheelBurstTimer) clearTimeout(wheelBurstTimer)
+  if (nudgeTimer) clearTimeout(nudgeTimer)
   ctx.simulation?.stop()
   ctx.resizeObserver?.disconnect()
   cancelAnimation()
@@ -5611,6 +6013,24 @@ watch(
   height: 100%;
   touch-action: none;
 }
+/* Keyboard focus on the canvas: an inset ring (the canvas fills its area, so an
+   outside outline would be clipped). Mouse focus stays quiet. */
+.graph-overlay:focus {
+  outline: none;
+}
+.graph-overlay:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.graph-alt-list {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+.graph-alt-list li[aria-current='true'] {
+  font-weight: 700;
+}
 /* Marquee (box / lasso) selection region. */
 .marquee-layer {
   position: absolute;
@@ -5657,6 +6077,11 @@ watch(
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
+  /* never wider than the workspace: past that the bar used to spill under the icon rail,
+     hiding its first buttons (WCAG 2.5.8 / 1.4.10). It scrolls sideways instead. */
+  max-width: calc(100% - 28px);
+  overflow-x: auto;
+  scrollbar-width: thin;
   display: flex;
   gap: 8px;
   align-items: flex-end;
@@ -5704,7 +6129,7 @@ watch(
 }
 .ctrl-btn-active {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid rgba(var(--accent-rgb), 0.3);
 }
 .ctrl-sep {
@@ -5784,7 +6209,7 @@ watch(
 }
 .ctrl-btn-lock {
   background: rgba(var(--danger-rgb), 0.15);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 /* Scene tab strip inside the floating bottom bar: restyle the shared banner
    component into the old states-bar pill */
@@ -6145,7 +6570,7 @@ watch(
 .rtl-gravity-slider {
   flex: 1;
   min-width: 0;
-  height: 18px;
+  min-height: 24px;
   accent-color: var(--accent);
   background: transparent;
   border: none;
@@ -6155,7 +6580,7 @@ watch(
 .rtl-gravity-val {
   font-size: 11.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   width: 32px;
   text-align: right;
   font-variant-numeric: tabular-nums;
@@ -6200,7 +6625,7 @@ watch(
 .orbit-opt.on {
   border-color: color-mix(in srgb, var(--accent) 55%, transparent);
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .orbit-num {
   position: relative;
@@ -6288,7 +6713,7 @@ watch(
   white-space: nowrap;
 }
 .path-title-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   animation: compass-wander 5s ease-in-out infinite;
 }
 @keyframes compass-wander {
@@ -6306,7 +6731,7 @@ watch(
 .path-count {
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 1px 7px;
   border-radius: 12px;
@@ -6774,9 +7199,15 @@ watch(
     transform: translate(-50%, calc(-100% - 22px)) scale(0.85);
   }
 }
+/* The input drops its own outline; the bubble that wraps it shows the focus ring. */
+.name-bubble:focus-within {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
 .name-bubble-input {
   width: 168px;
   border: none;
+  /* a11y:focus-managed — the .name-bubble wrapper draws the :focus-within ring */
   outline: none;
   background: transparent;
   color: var(--t1);
@@ -6953,11 +7384,11 @@ watch(
 }
 .time-badge-ic {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .wheel-flash-ic {
   flex: none;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .wflash-enter-active {
   transition:

@@ -117,11 +117,11 @@ defineExpose({
   transition: color var(--dur) ease;
 }
 .search-field:focus-within .sf-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sf-input {
   width: 100%;
-  height: var(--sf-h);
+  min-height: var(--sf-h);
   padding: 0 calc(var(--sf-pad) + 4px) 0 calc(var(--sf-pad) + 25px);
   font-size: 13.5px;
   line-height: var(--sf-h);
@@ -148,8 +148,8 @@ defineExpose({
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  width: calc(var(--sf-h) - 10px);
-  height: calc(var(--sf-h) - 10px);
+  width: max(24px, calc(var(--sf-h) - 10px));
+  height: max(24px, calc(var(--sf-h) - 10px));
   display: inline-flex;
   align-items: center;
   justify-content: center;

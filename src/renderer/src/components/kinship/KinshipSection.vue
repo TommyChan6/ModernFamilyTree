@@ -15,12 +15,13 @@
           <button
             v-for="(c, i) in expanded[g.key] ? g.items : g.items.slice(0, CAP)"
             :key="c.id"
+            type="button"
             class="ks-chip"
             :style="{ '--kc': c.color, '--pc': c.pcolor, '--i': i }"
             :title="`${c.name} — ${c.rel}`"
             @click="$emit('navigate', c.id)"
           >
-            <span class="ks-av">{{ c.initials }}</span>
+            <span class="ks-av" aria-hidden="true">{{ c.initials }}</span>
             <span class="ks-text">
               <span class="ks-rel">{{ c.rel }}</span>
               <span class="ks-name">{{ c.name }}</span>
@@ -28,7 +29,9 @@
           </button>
           <button
             v-if="g.items.length > CAP"
+            type="button"
             class="ks-more"
+            :aria-expanded="!!expanded[g.key]"
             @click="expanded[g.key] = !expanded[g.key]"
           >
             {{ expanded[g.key] ? t('kinship.section.less') : `+${g.items.length - CAP}` }}
@@ -247,7 +250,7 @@ const F = computed(() => K.coef.value.F(props.personId))
   place-items: center;
   background: var(--pc);
   color: #fff;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 800;
   flex-shrink: 0;
   box-shadow: 0 0 0 2px color-mix(in srgb, var(--kc) 70%, transparent);
@@ -279,6 +282,7 @@ const F = computed(() => K.coef.value.F(props.personId))
   background: transparent;
   color: var(--t2);
   border-radius: var(--r-pill);
+  min-height: 24px;
   padding: 4px 11px;
   font-family: var(--font);
   font-size: 12px;

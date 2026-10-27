@@ -2,6 +2,8 @@
   <div
     ref="scrollEl"
     class="ranks"
+    role="region"
+    :aria-label="t('directory.modes.ranks.label')"
     :class="{
       'rk-prep': phase === 'prep',
       'rk-narrow': viewW < 620,
@@ -11,12 +13,13 @@
   >
     <!-- Metric picker: segmented pills with a gliding highlight -->
     <header class="rk-head">
-      <div class="rk-pills" role="tablist" :aria-label="t('directory.ranks.metricAria')">
+      <div v-tablist class="rk-pills" role="tablist" :aria-label="t('directory.ranks.metricAria')">
         <i class="rk-glide" :style="glideStyle" aria-hidden="true"></i>
         <button
           v-for="m in METRICS"
           :key="m.id"
           :ref="(el) => setPillEl(m.id, el)"
+          type="button"
           class="rk-pill"
           :class="{ on: m.id === metricId }"
           role="tab"
@@ -71,9 +74,12 @@
                 <div
                   v-if="s.e"
                   :key="s.e.id"
+                  v-clickable
                   class="rk-fig"
                   :class="{ selected: store.selectedPersonId === s.e.id, dead: s.dead }"
                   :title="s.p.name || t('directory.ranks.unnamed')"
+                  :aria-label="rankLabel(s.p, s.e, s.dead)"
+                  :aria-current="store.selectedPersonId === s.e.id ? 'true' : undefined"
                   @click="select(s.e.id)"
                 >
                   <div v-if="s.e.rank === 1" class="rk-crown" aria-hidden="true">
@@ -140,7 +146,13 @@
           {{ metricLabel(metric) }}
         </span>
       </div>
-      <div ref="boardEl" class="rk-board" :style="{ height: boardH + 'px' }">
+      <div
+        ref="boardEl"
+        class="rk-board"
+        role="list"
+        :aria-label="t('rail.directory')"
+        :style="{ height: boardH + 'px' }"
+      >
         <div
           v-if="ranking.unrankedCount"
           class="rk-divider"
@@ -157,66 +169,81 @@
         <div
           v-for="r in rows"
           :key="r.id"
-          class="rk-row"
-          :class="r.cls"
-          :style="r.style"
-          @click="select(r.id)"
+          class="a11y-li"
+          role="listitem"
+          :aria-setsize="ranking.order.length"
+          :aria-posinset="r.i + 1"
         >
-          <div class="rk-card">
-            <span
-              class="rk-rank"
-              :class="{ long: r.rankLabel.length > 3, xlong: r.rankLabel.length > 4 }"
-              :title="r.tied ? t('directory.ranks.tied') : ''"
-            >
-              <span :key="r.rankLabel" class="rk-rank-n">{{ r.rankLabel }}</span>
-            </span>
-            <span class="rk-ava">
-              <RankArt :person="r.p" :size="96" />
-            </span>
-            <span class="rk-id">
-              <span class="rk-name"
-                >{{ r.p.name || t('directory.ranks.unnamed')
-                }}<UiIcon
-                  v-if="r.dead"
-                  class="rk-moon"
-                  name="moon"
-                  :size="12"
-                  :label="t('directory.ranks.deceased')"
-              /></span>
-              <span class="rk-sub">{{ r.sub }}</span>
-            </span>
-            <span class="rk-track">
-              <span class="rk-lane">
-                <template v-if="r.e">
-                  <span class="rk-fill" :style="{ width: r.pct + '%' }"></span>
-                  <span class="rk-val" :style="{ left: r.pct + '%' }">
-                    <b>{{ fmt(r.val) }}</b> {{ unitLabel(metric, r.e.value) }}
-                  </span>
-                </template>
-                <span v-else class="rk-none">—</span>
-              </span>
-            </span>
-            <span v-if="showTags" class="rk-tags">
+          <div
+            v-clickable
+            class="rk-row"
+            :class="r.cls"
+            :style="r.style"
+            :aria-label="rankLabel(r.p, r.e, r.dead)"
+            :aria-current="store.selectedPersonId === r.id ? 'true' : undefined"
+            @click="select(r.id)"
+          >
+            <div class="rk-card">
               <span
-                v-for="tg in r.tags"
-                :key="tg.id || tg.label"
-                class="rk-tag"
-                :style="{ '--tc': tg.color || 'var(--accent)' }"
+                class="rk-rank"
+                :class="{ long: r.rankLabel.length > 3, xlong: r.rankLabel.length > 4 }"
+                :title="r.tied ? t('directory.ranks.tied') : ''"
               >
-                <UiIcon v-if="tg.icon" :name="tg.icon" :size="11" />
-                {{ tagLabel(tg) }}
+                <span :key="r.rankLabel" class="rk-rank-n">{{ r.rankLabel }}</span>
               </span>
-            </span>
-            <span class="rk-delta-slot">
-              <span v-if="deltaOn && r.delta" :key="raceId" class="rk-delta" :class="r.delta.kind">
-                <UiIcon
-                  v-if="r.delta.kind !== 'new'"
-                  :name="r.delta.kind === 'up' ? 'arrow-up' : 'arrow-down'"
-                  :size="11"
-                  :stroke="3"
-                />{{ r.delta.text }}
+              <span class="rk-ava">
+                <RankArt :person="r.p" :size="96" />
               </span>
-            </span>
+              <span class="rk-id">
+                <span class="rk-name"
+                  >{{ r.p.name || t('directory.ranks.unnamed')
+                  }}<UiIcon
+                    v-if="r.dead"
+                    class="rk-moon"
+                    name="moon"
+                    :size="12"
+                    :label="t('directory.ranks.deceased')"
+                /></span>
+                <span class="rk-sub">{{ r.sub }}</span>
+              </span>
+              <span class="rk-track">
+                <span class="rk-lane">
+                  <template v-if="r.e">
+                    <span class="rk-fill" :style="{ width: r.pct + '%' }"></span>
+                    <span class="rk-val" :style="{ left: r.pct + '%' }">
+                      <b>{{ fmt(r.val) }}</b> {{ unitLabel(metric, r.e.value) }}
+                    </span>
+                  </template>
+                  <span v-else class="rk-none">—</span>
+                </span>
+              </span>
+              <span v-if="showTags" class="rk-tags">
+                <span
+                  v-for="tg in r.tags"
+                  :key="tg.id || tg.label"
+                  class="rk-tag"
+                  :style="{ '--tc': tg.color || 'var(--accent)' }"
+                >
+                  <UiIcon v-if="tg.icon" :name="tg.icon" :size="11" />
+                  {{ tagLabel(tg) }}
+                </span>
+              </span>
+              <span class="rk-delta-slot">
+                <span
+                  v-if="deltaOn && r.delta"
+                  :key="raceId"
+                  class="rk-delta"
+                  :class="r.delta.kind"
+                >
+                  <UiIcon
+                    v-if="r.delta.kind !== 'new'"
+                    :name="r.delta.kind === 'up' ? 'arrow-up' : 'arrow-down'"
+                    :size="11"
+                    :stroke="3"
+                  />{{ r.delta.text }}
+                </span>
+              </span>
+            </div>
           </div>
         </div>
       </div>
@@ -578,6 +605,7 @@ const rows = computed(() => {
     const life = lifeText(p)
     out.push({
       id,
+      i,
       p,
       e,
       tied: !!e?.tied,
@@ -668,6 +696,15 @@ function fmt(v, digits = 0) {
 function select(id) {
   store.selectPerson(id)
 }
+// Spoken name of a ranked person: "Rank 2, Name, 31 years" (unranked: just the name).
+function rankLabel(p, e, dead) {
+  const name = p.name || t('directory.ranks.unnamed')
+  const parts = e
+    ? [`#${e.rank}`, name, `${fmt(e.value)} ${unitLabel(metric.value, e.value)}`]
+    : [name]
+  if (dead) parts.push(t('directory.ranks.deceased'))
+  return parts.join(', ')
+}
 
 function onKeydown(e) {
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
@@ -676,7 +713,7 @@ function onKeydown(e) {
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
   if (t && t.isContentEditable) return
-  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
+  if (e.defaultPrevented || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
   const i = METRICS.findIndex((m) => m.id === metricId.value)
   const n = METRICS.length
   e.preventDefault()
@@ -712,6 +749,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 .ranks {
   --gold: var(--amber);
   --silver: color-mix(in srgb, var(--t2) 86%, var(--accent));
@@ -1715,7 +1755,7 @@ onBeforeUnmount(() => {
   background: color-mix(in srgb, var(--pink) 16%, transparent);
 }
 .rk-delta.new {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
 }
 @keyframes rk-delta {

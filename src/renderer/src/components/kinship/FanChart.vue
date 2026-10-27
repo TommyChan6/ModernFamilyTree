@@ -6,26 +6,31 @@
   <svg
     class="fan"
     :viewBox="`${-R - 4} ${-R - 6} ${2 * R + 8} ${R + 22}`"
-    role="img"
+    role="group"
     :aria-label="t('kinship.fan.aria')"
   >
     <g v-for="(ring, g) in wedges" :key="g" class="fan-ring" :style="{ '--g': g }">
       <path
         v-for="w in ring"
         :key="w.key"
+        v-clickable="!!w.id"
         :d="w.d"
         class="fan-w"
         :class="{ known: !!w.id, dup: w.dup, hot: hot === w.id && w.id }"
         :style="{ '--c': w.color, '--k': w.i }"
+        :aria-label="w.id ? w.title : undefined"
+        :aria-hidden="w.id ? undefined : 'true'"
         @pointerenter="hot = w.id"
         @pointerleave="hot = null"
+        @focus="hot = w.id"
+        @blur="hot = null"
         @click="w.id && $emit('pick', w.id)"
       >
         <title>{{ w.title }}</title>
       </path>
     </g>
     <circle class="fan-hub" cx="0" cy="0" :r="HUB" :style="{ '--c': hubColor }" />
-    <text class="fan-hub-t" x="0" y="4">{{ initials }}</text>
+    <text class="fan-hub-t" x="0" y="4" aria-hidden="true">{{ initials }}</text>
     <text v-if="hotName" class="fan-hot" x="0" :y="16">{{ hotName }}</text>
   </svg>
 </template>
@@ -106,6 +111,10 @@ const wedges = computed(() => {
   overflow: visible;
   display: block;
 }
+.fan-w:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
 .fan-w {
   fill: transparent;
   stroke: var(--border-strong);
@@ -152,14 +161,14 @@ const wedges = computed(() => {
   filter: drop-shadow(0 0 6px var(--c));
 }
 .fan-hub-t {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 800;
   fill: #fff;
   text-anchor: middle;
   pointer-events: none;
 }
 .fan-hot {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   fill: var(--t1);
   text-anchor: middle;

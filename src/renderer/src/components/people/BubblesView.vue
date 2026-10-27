@@ -2,6 +2,8 @@
   <div
     ref="rootEl"
     class="bubbles"
+    role="region"
+    :aria-label="t('directory.modes.bubbles.label')"
     :class="{ panning, busy: busy, still: reduceMotion }"
     :style="rootVars"
     @pointerdown="onDown"
@@ -34,9 +36,13 @@
             v-for="g in layout.groups"
             :key="groupMode + ':' + g.key"
             class="bgrp"
+            role="button"
+            tabindex="0"
+            :aria-label="t('a11y.people.zoomToGroup', { group: labelOf(g), n: g.count })"
             :class="{ focus: focusKey === g.key }"
             :data-g="g.key"
             :style="{ '--gc': g.color, '--gi': g.index }"
+            @keydown.enter.space.self.prevent="zoomToGroup(g.key)"
           >
             <!-- Position lives on an inner element: TransitionGroup's FLIP
                  pass would otherwise clear the transform on its children. -->
@@ -46,23 +52,35 @@
           </div>
         </TransitionGroup>
 
-        <div ref="layerEl" class="bb-layer">
+        <div ref="layerEl" class="bb-layer" role="list" :aria-label="t('rail.directory')">
           <div
             v-for="b in visible"
             :key="b.id"
-            class="bb"
-            :class="[b.tier, { sel: store.selectedPersonId === b.id, dead: b.dead }]"
-            :data-id="b.id"
-            :style="b.vars"
+            class="a11y-li"
+            role="listitem"
+            :aria-setsize="persons.length"
+            :aria-posinset="(indexOfId.get(b.id) ?? 0) + 1"
           >
-            <div v-if="b.tier === 'dot'" class="bb-dot"></div>
-            <div v-else class="bb-nudge">
-              <div class="bb-bob">
-                <div class="bb-body">
-                  <BubbleArt :person="b.p" :size="b.tier === 'lg' ? 192 : 96" />
-                  <div v-if="b.tier !== 'sm'" class="bb-label">
-                    <span class="bb-name">{{ b.p.name || t('directory.bubbles.unnamed') }}</span>
-                    <span v-if="b.tier === 'lg'" class="bb-sub">{{ lifeText(b.p) }}</span>
+            <div
+              class="bb"
+              role="button"
+              tabindex="0"
+              :class="[b.tier, { sel: store.selectedPersonId === b.id, dead: b.dead }]"
+              :data-id="b.id"
+              :style="b.vars"
+              :aria-label="personLabel(b.p)"
+              :aria-current="store.selectedPersonId === b.id ? 'true' : undefined"
+              @keydown.enter.space.self.prevent="store.selectPerson(b.id)"
+            >
+              <div v-if="b.tier === 'dot'" class="bb-dot"></div>
+              <div v-else class="bb-nudge">
+                <div class="bb-bob">
+                  <div class="bb-body">
+                    <BubbleArt :person="b.p" :size="b.tier === 'lg' ? 192 : 96" />
+                    <div v-if="b.tier !== 'sm'" class="bb-label">
+                      <span class="bb-name">{{ b.p.name || t('directory.bubbles.unnamed') }}</span>
+                      <span v-if="b.tier === 'lg'" class="bb-sub">{{ lifeText(b.p) }}</span>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -91,6 +109,8 @@
           <button
             v-for="m in SIZE_MODES"
             :key="m.id"
+            :aria-pressed="sizeMode === m.id"
+            type="button"
             class="bb-seg-b"
             :class="{ on: sizeMode === m.id }"
             @click="setSize(m.id)"
@@ -103,6 +123,8 @@
           <button
             v-for="m in GROUP_MODES"
             :key="m.id"
+            :aria-pressed="groupMode === m.id"
+            type="button"
             class="bb-seg-b"
             :class="{ on: groupMode === m.id }"
             @click="setGroup(m.id)"
@@ -113,7 +135,13 @@
       </div>
 
       <Transition name="bb-fade">
-        <button v-if="focusGroup" class="bb-crumb" @pointerdown.stop @click="fitAll()">
+        <button
+          v-if="focusGroup"
+          type="button"
+          class="bb-crumb"
+          @pointerdown.stop
+          @click="fitAll()"
+        >
           <span class="bb-crumb-back"
             ><UiIcon name="chevron-left" :size="14" />{{ t('directory.bubbles.everyone') }}</span
           >
@@ -126,6 +154,7 @@
 
       <div class="bb-zoom" @pointerdown.stop @wheel.stop>
         <button
+          type="button"
           class="bb-zoom-b"
           :title="t('directory.bubbles.zoomIn')"
           :aria-label="t('directory.bubbles.zoomIn')"
@@ -134,6 +163,7 @@
           <UiIcon name="plus" :size="14" />
         </button>
         <button
+          type="button"
           class="bb-zoom-b"
           :title="t('directory.bubbles.zoomOut')"
           :aria-label="t('directory.bubbles.zoomOut')"
@@ -142,6 +172,7 @@
           <UiIcon name="minus" :size="14" />
         </button>
         <button
+          type="button"
           class="bb-zoom-b bb-zoom-fit"
           :title="t('directory.bubbles.fitTitle')"
           :aria-label="t('directory.bubbles.fitAria')"
@@ -207,6 +238,7 @@ import { useMainStore } from '../../store/index.js'
 import { isDeceased, ageOf } from './peopleLayout.js'
 import { useThumbnail } from './useThumbnail.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 import { useI18n } from '../../i18n'
 import { genderLabel, defaultNameLabel } from '../../lib/dataLabels'
 import {
@@ -238,6 +270,7 @@ const props = defineProps({
 
 const store = useMainStore()
 const { t, locale } = useI18n()
+const indexOfId = computed(() => new Map(props.persons.map((p, i) => [p.id, i])))
 const rootEl = ref(null)
 const worldEl = ref(null)
 const layerEl = ref(null)
@@ -1088,6 +1121,9 @@ watch(
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 .bubbles {
   position: relative;
   flex: 1 1 0;
@@ -1526,7 +1562,7 @@ watch(
 }
 .bb-seg-b.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .bb-crumb {
@@ -1551,7 +1587,7 @@ watch(
   cursor: pointer;
 }
 .bb-crumb:hover .bb-crumb-back {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .bb-crumb-back {
   display: inline-flex;

@@ -1219,7 +1219,7 @@ export default {
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: '重做' },
         { keys: 'Alt + 1 … 7', desc: '切換檢視（關係圖、名錄、關係……）' },
         { keys: 'Alt + N', desc: '新增人物' },
-        { keys: '按住 Tab', desc: '關係圖操作輪盤' },
+        { keys: '按住 W', desc: '關係圖操作輪盤' },
         { keys: 'Shift + 點擊兩個人', desc: '追蹤兩人之間的聯繫' },
         { keys: '?', desc: '顯示此說明' },
         { keys: 'Esc', desc: '關閉對話方塊' }
@@ -2181,7 +2181,7 @@ export default {
       select: '選取',
       edit: '編輯',
       modeTitle: '{label}——{hint}',
-      gear: '自訂編輯模式（或按住 Tab 開啟輪盤）',
+      gear: '自訂編輯模式（或按住 W 開啟輪盤）',
       gearAria: '自訂編輯模式',
       focus: '聚焦——醒目顯示人物',
       legend: '圖例',
@@ -5563,5 +5563,228 @@ export default {
       japanese: '日本',
       chinese: '中文（拼音）'
     }
+  },
+  // a11y:begin
+  a11y: {
+    shell: {
+      skipToContent: '跳到主要內容'
+    },
+    settings: {
+      singleKey: '單鍵快捷鍵',
+      singleKeyHint:
+        '僅用單一字母、數字或符號的快捷鍵（如 T、Q、E 或 1–6）可以關閉，以免與語音輸入或螢幕閱讀器衝突。Ctrl/Alt 組合鍵、Esc 與方向鍵仍然有效。'
+    },
+    export: {
+      preview: '匯出預覽',
+      width: '寬度（像素）',
+      height: '高度（像素）',
+      filename: '檔案名稱'
+    },
+    billing: {
+      interval: '計費週期',
+      included: '包含',
+      notIncluded: '不包含'
+    },
+    account: {
+      menu: '帳戶'
+    },
+    user: {
+      avatarColour: '頭像顏色 {n}'
+    },
+    projects: {
+      filter: '篩選專案',
+      sortBy: '專案排序方式',
+      view: '版面配置',
+      colourAuto: '自動顏色',
+      colourN: '顏色 {n}'
+    },
+    auth: {
+      mode: '登入或建立帳戶',
+      working: '處理中…'
+    },
+    directory: {
+      addToGroup: '將 {name} 加入群組',
+      chooseGroup: '選擇群組…'
+    },
+    scenes: {
+      rename: '場景名稱'
+    },
+    palette: {
+      title: '跳轉到某人',
+      results: '符合的人物',
+      count: '{n} 個結果'
+    },
+    chronicle: {
+      jump: '跳轉到該日期',
+      kind: '事件類型'
+    },
+    relTypes: {
+      name: '類型名稱',
+      weight: '結構權重（排斥到結構）'
+    },
+    quiz: {
+      correctAnswer: '正確答案',
+      yourAnswer: '你的答案（錯誤）'
+    },
+    kinship: {
+      filter: '按親屬類型篩選'
+    },
+    time: {
+      group: '時間旅行',
+      year: '年份',
+      startYear: '起始年份'
+    },
+    personForm: {
+      sections: '表單分區',
+      reorder: '重新排序 {name}（上、下方向鍵）',
+      moved: '{name} 已移到第 {pos} 位（共 {n} 項）'
+    },
+    profile: {
+      openPortrait: '查看肖像',
+      photoN: '第 {n} 張照片，共 {total} 張 {role}',
+      photoViewer: '照片檢視器'
+    },
+    rels: {
+      typeFilter: '按關係類型篩選',
+      sortedAsc: '{column}，升序',
+      sortedDesc: '{column}，降序'
+    },
+    people: {
+      sortBy: '排序方式',
+      stage: '人物輪播。使用方向鍵瀏覽，按 Enter 開啟。',
+      stagePosition: '清單中的位置',
+      jumpToLetter: '跳轉到字母',
+      boardMoveHint: '按 Enter 開啟。使用方向鍵移動此卡片。',
+      zoomToGroup: '縮放到分組 {group}（{n}）'
+    },
+    sheet: {
+      formulaBar: '儲存格內容',
+      renameColumn: '欄名稱',
+      editCell: '編輯 {name} 的 {col}',
+      cellMenu: '儲存格操作',
+      widen: '加寬此欄',
+      narrow: '收窄此欄'
+    },
+    style: {
+      chapters: '樣式章節'
+    },
+    browse: {
+      tree: '共 {n} 人的家譜。選擇一個人查看其關係。'
+    },
+    home: {
+      skip: '跳到頁面內容',
+      sections: '頁面欄目',
+      galleryFilter: '篩選社群家譜',
+      viewTabs: '檢視',
+      pauseDemo: '暫停自動示範'
+    },
+    graph: {
+      canvasLabel: '家族關係圖',
+      altLabel: '家族關係圖的文字清單',
+      altSummary:
+        '共 {count} 人。方向鍵平移檢視，按住 Shift 步幅更大。Alt 加方向鍵移動所選人物。Ctrl 加方向鍵跳到該方向上最近的人。Enter 開啟檔案，空白鍵將目前人物加入或移出選取，Esc 清除選取。加號、減號、0 和 Home 用於縮放與符合視窗；方括號或 Page Up、Page Down 在人物之間移動；按住 W 開啟操作輪盤（單鍵快速鍵可在設定中關閉）。Tab 鍵離開畫布。',
+      altNoSelection: '未選取任何人。',
+      altSelected: '已選取：{names}。',
+      altOpenDirectory: '開啟人物目錄',
+      altTruncated: '顯示 {total} 人中的前 {shown} 人，依出生先後排列。開啟人物目錄檢視全部。',
+      altParents: '父母：{names}',
+      altPartners: '配偶：{names}',
+      altChildren: '子女：{n}',
+      altDynamics: '動態鏡頭已開啟：關係與人物依感情從冷（負）到暖（正）著色。',
+      born: '生於',
+      died: '卒於',
+      focusNode: '{name}，第 {index} 位，共 {total} 位',
+      noPeople: '沒有可選取的人。',
+      nobodyThatWay: '該方向上沒有人。',
+      locked: '人物已鎖定。解鎖後才能移動。',
+      nothingSelected: '請先選取一個人。',
+      moved: '已移動 {name}',
+      movedMany: '已移動 {count} 人',
+      selected: '已選取 {name}',
+      selectedAdd: '已將 {name} 加入選取',
+      deselected: '已將 {name} 移出選取',
+      wheelLabel: '操作輪盤。用方向鍵選擇編輯模式；按 Enter 或放開按鍵即可套用。',
+      wcfgDirections: '輪盤方向',
+      actionPane: '所選內容的操作',
+      dynamicsRamp: '感情色帶：從冷（負）到暖（正）'
+    },
+    graph3d: {
+      canvasLabel: '三維家族關係圖',
+      altSummary:
+        '三維檢視中共 {count} 人。左右方向鍵環繞相機（按住 Shift 轉動幅度更大）；上下方向鍵拉近或拉遠。F 取景所有人，R 切換自動旋轉，G 切換世代分層，? 開啟說明（單鍵快速鍵可在設定中關閉）。Tab 鍵離開畫布。'
+    },
+    groups: {
+      canvasLabel: '分組畫布',
+      altLabel: '分組及其成員的文字清單',
+      altSummary:
+        '專案中有 {groups} 個分組、{people} 人。方向鍵平移畫布（按住 Shift 步幅更大）；加號、減號縮放，0 符合全部。Tab 鍵離開畫布。無需拖曳，可使用下方表單把人物加入分組。',
+      chipHint: '拖到分組上，或按 Enter 選擇分組',
+      colorSwatch: '顏色 {color}',
+      addButton: '加入',
+      genderUnknown: '性別未記錄',
+      added: '已將 {name} 加入 {group}',
+      addPerson: '要加入的人物',
+      choosePerson: '選擇人物',
+      chooseGroup: '選擇分組',
+      memberCount: '{n} 名成員',
+      hiddenGroup: '已隱藏',
+      moreMembers: '另有 {n} 名成員未在此列出',
+      altOverflow: '有 {n} 名成員未列出。完整名單請查看人物目錄。'
+    },
+    timeline: {
+      canvasLabel: '時間線畫布。方向鍵平移，加減號縮放，方括號逐個切換人物，Enter 開啟資料。',
+      altLabel: '時間線文字版',
+      summary:
+        '時間線上有 {people} 位人物、{couples} 段婚姻、{families} 個有子女的家庭、{eras} 個時代和 {events} 個事件。',
+      keysHelp:
+        '焦點在時間線上時：方向鍵平移（按住 Shift 步幅更大），加號、減號和 0 用於縮放與符合視窗，[ 和 ] 依出生年份選擇上一位或下一位人物，Enter 開啟其資料，Alt+Shift+方向鍵將所選人物提前或延後一年。',
+      openDirectory: '開啟名錄（完整人物清單）',
+      livesHeading: '人物（依出生年份）',
+      living: '在世',
+      more: '……還有 {n} 位。開啟名錄查看全部。',
+      erasHeading: '時代',
+      eventsHeading: '事件',
+      lifeSelected: '{name}，{span}',
+      marriageDialog: '編輯婚姻：{names}',
+      marriageStatus: '婚姻狀態',
+      linkDialog: '選擇這兩位人物之間的關係'
+    },
+    map: {
+      canvasLabel:
+        '地圖畫布。方向鍵平移視圖或微調所選物件，Page Up 和 Page Down 選擇上一個或下一個地物或人物，Enter 開啟檢視器。',
+      altLabel: '地圖文字版',
+      summary: '{name}：{features} 個地物、{people} 位已放置的人物，目前顯示 {year} 年。',
+      keysHelp:
+        '在下方選擇一項，或在地圖上按 Page Down / Page Up 來選擇。方向鍵平移視圖，或移動所選項目。Enter 開啟其檢視器。',
+      more: '……還有 {n} 項。使用尋找（Ctrl+F）存取其餘項目。',
+      selected: '已選擇 {name}',
+      contextMenu: '地圖操作',
+      inspectorLabel: '檢視器',
+      keysPan: '平移視圖（未選擇物件時）',
+      keysSelect: '選擇上一個 / 下一個項目',
+      keysInspector: '開啟所選項目的檢視器',
+      singleKeyNote: '如果單字母快速鍵與語音輸入或輔助技術衝突，可在「設定 → 一般」中將其關閉。',
+      notAlive: '該年份尚未出生或已去世',
+      placePerson: '{name}：放置到地圖上',
+      flyToPerson: '{name}：已在地圖上，前往',
+      stopYear: '第 {n} 站年份',
+      stopNote: '第 {n} 站備註',
+      swatch: '顏色 {color}',
+      toolsLabel: '地圖工具',
+      yearValue: '{year} 年'
+    },
+    character: {
+      stageLabel: '角色預覽：{name}，{style}風格',
+      untitled: '未命名造型',
+      stage3d: '3D 角色預覽。請使用旁邊的控制項修改造型。',
+      cardLabel: '{name}，角色卡，{style}風格',
+      stylesLabel: '美術風格',
+      inspectorTabs: '檢視器分區',
+      wardrobe: '衣櫥部件',
+      locked: '已鎖定',
+      preset: '配色預設 {n}',
+      swatch: '顏色 {color}'
+    }
   }
+  // a11y:end
 }

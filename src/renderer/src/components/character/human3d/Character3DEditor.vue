@@ -7,6 +7,7 @@
         :key="c.id"
         class="h3e-cat"
         :class="{ on: category === c.id }"
+        :aria-pressed="category === c.id"
         :title="L('cat.' + c.id, c.label)"
         @click="selectCategory(c.id)"
       >
@@ -69,6 +70,7 @@
             :key="lp.id"
             class="h3e-chip"
             :class="{ on: model.light === lp.id }"
+            :aria-pressed="model.light === lp.id"
             :title="L('light.' + lp.id, lp.label)"
             :aria-label="L('light.' + lp.id, lp.label)"
             @click="setField('light', lp.id)"
@@ -110,6 +112,7 @@
           :ref="(el) => bindHandle(h.key, el)"
           class="h3e-handle"
           :class="{ hot: hotHandle === h.key, active: hDrag && hDrag.key === h.key }"
+          tabindex="-1"
           :aria-label="handleLabel(h)"
           @pointerdown="startHandle(h, $event)"
           @pointerenter="enterHandle(h.key)"
@@ -147,6 +150,7 @@
           :key="e.id"
           class="h3e-expr-btn"
           :class="{ on: model.expression === e.id }"
+          :aria-pressed="model.expression === e.id"
           :title="L('expr.' + e.id, e.label)"
           :aria-label="L('expr.' + e.id, e.label)"
           @click="setField('expression', e.id)"
@@ -241,12 +245,19 @@
           <UiIcon :name="currentCategory.icon" :size="18" />
           {{ L('cat.' + category, currentCategory.label) }}
         </h3>
-        <div v-if="subTabs.length" class="h3e-subtabs" role="tablist">
+        <div
+          v-if="subTabs.length"
+          v-tablist
+          class="h3e-subtabs"
+          role="tablist"
+          :aria-label="L('subsections', 'Sections')"
+        >
           <button
             v-for="st in subTabs"
             :key="st.id"
             class="h3e-subtab"
             :class="{ on: sub === st.id }"
+            :aria-selected="sub === st.id"
             role="tab"
             @click="selectSub(st.id)"
           >
@@ -344,6 +355,7 @@
                 :key="lk.id"
                 class="h3e-lock"
                 :class="{ on: locks.includes(lk.id) }"
+                :aria-pressed="locks.includes(lk.id)"
                 @click="toggleLock(lk.id)"
               >
                 <UiIcon :name="locks.includes(lk.id) ? 'lock' : 'lock-open'" :size="13" />
@@ -492,6 +504,8 @@
                 :key="c"
                 class="h3e-tone"
                 :class="{ on: model.skin.tone === c }"
+                :aria-pressed="model.skin.tone === c"
+                :aria-label="t('a11y.character.swatch', { color: c })"
                 :style="{ background: c }"
                 :title="c"
                 @click="setIn('skin', 'tone', c)"
@@ -556,6 +570,7 @@
                   :key="h.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.hair.style === h.id }"
+                  :aria-pressed="model.hair.style === h.id"
                   @click="setIn('hair', 'style', h.id)"
                 >
                   <span class="h3e-card-label">{{ L('hairStyle.' + h.id, h.label) }}</span>
@@ -570,6 +585,7 @@
                   :key="f.id"
                   class="h3e-pill"
                   :class="{ on: model.hair.fringe === f.id }"
+                  :aria-pressed="model.hair.fringe === f.id"
                   @click="setIn('hair', 'fringe', f.id)"
                 >
                   {{ L('fringe.' + f.id, f.label) }}
@@ -647,6 +663,7 @@
                   :key="b.id"
                   class="h3e-pill"
                   :class="{ on: model.brows.style === b.id }"
+                  :aria-pressed="model.brows.style === b.id"
                   @click="setIn('brows', 'style', b.id)"
                 >
                   {{ L('brow.' + b.id, b.label) }}
@@ -698,6 +715,7 @@
                   :key="b.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.beard.style === b.id }"
+                  :aria-pressed="model.beard.style === b.id"
                   @click="setIn('beard', 'style', b.id)"
                 >
                   <span class="h3e-card-label">{{ L('beard.' + b.id, b.label) }}</span>
@@ -805,6 +823,7 @@
                   :key="g.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.outfit.top === g.id }"
+                  :aria-pressed="model.outfit.top === g.id"
                   @click="setIn('outfit', 'top', g.id)"
                 >
                   <span class="h3e-card-label">{{ L('top.' + g.id, g.label) }}</span>
@@ -835,6 +854,7 @@
                   :key="pt"
                   class="h3e-pill"
                   :class="{ on: model.outfit.topPattern === pt }"
+                  :aria-pressed="model.outfit.topPattern === pt"
                   @click="setIn('outfit', 'topPattern', pt)"
                 >
                   {{ L('pattern.' + pt, PATTERN_LABELS[pt]) }}
@@ -850,6 +870,7 @@
                   :key="g.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.outfit.bottom === g.id }"
+                  :aria-pressed="model.outfit.bottom === g.id"
                   @click="setIn('outfit', 'bottom', g.id)"
                 >
                   <span class="h3e-card-label">{{ L('bottom.' + g.id, g.label) }}</span>
@@ -874,6 +895,7 @@
                   :key="g.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.outfit.shoes === g.id }"
+                  :aria-pressed="model.outfit.shoes === g.id"
                   @click="setIn('outfit', 'shoes', g.id)"
                 >
                   <span class="h3e-card-label">{{ L('shoes.' + g.id, g.label) }}</span>
@@ -898,6 +920,7 @@
                   :key="g.id"
                   class="h3e-card h3e-card-text"
                   :class="{ on: model.outfit.accessories.includes(g.id) }"
+                  :aria-pressed="model.outfit.accessories.includes(g.id)"
                   @click="toggleAccessory(g.id)"
                 >
                   <span class="h3e-card-label">{{ L('acc.' + g.id, g.label) }}</span>
@@ -927,6 +950,7 @@
                 :key="p.id"
                 class="h3e-card"
                 :class="{ on: model.pose === p.id }"
+                :aria-pressed="model.pose === p.id"
                 @click="setField('pose', p.id)"
               >
                 <UiIcon class="h3e-card-icon" :name="p.icon" :size="22" :stroke="1.75" />
@@ -942,6 +966,7 @@
                 :key="e.id"
                 class="h3e-card"
                 :class="{ on: model.expression === e.id }"
+                :aria-pressed="model.expression === e.id"
                 @click="setField('expression', e.id)"
               >
                 <UiIcon class="h3e-card-icon" :name="e.icon" :size="22" :stroke="1.75" />
@@ -961,6 +986,7 @@
                 :key="lp.id"
                 class="h3e-card h3e-light-card"
                 :class="{ on: model.light === lp.id }"
+                :aria-pressed="model.light === lp.id"
                 :style="{ '--bg1': lp.bg[0], '--bg2': lp.bg[1] }"
                 @click="setField('light', lp.id)"
               >
@@ -977,6 +1003,7 @@
                 :key="qo.id"
                 class="seg-btn"
                 :class="{ on: quality === qo.id, active: quality === qo.id }"
+                :aria-pressed="quality === qo.id"
                 @click="setQuality(qo.id)"
               >
                 {{ L('quality.' + qo.id, qo.label) }}
@@ -1550,6 +1577,7 @@ function scheduleThumb() {
 
 onMounted(() => {
   const s = new HumanStage(stageHost.value, { quality: quality.value })
+  labelStageCanvas()
   s.lookAtCamera = gaze.value
   s.onReady = () => {
     s.apply(plainModel(), true)
@@ -1568,6 +1596,16 @@ onMounted(() => {
   }
   stage.value = s
 })
+
+// The WebGL canvas is created by HumanStage: give it a text alternative. Every
+// edit it reflects is also reachable through the labelled controls beside it.
+function labelStageCanvas() {
+  const cv = stageHost.value?.querySelector('canvas')
+  if (!cv) return
+  cv.setAttribute('role', 'img')
+  cv.setAttribute('aria-label', t('a11y.character.stage3d'))
+}
+watch(() => t('a11y.character.stage3d'), labelStageCanvas)
 
 onBeforeUnmount(() => {
   cancelAnimationFrame(applyRaf)
@@ -1891,7 +1929,7 @@ defineExpose({ snapshot, randomize, flash, onKey })
 
 .h3e-cat.on {
   background: rgba(var(--accent-rgb), 0.14);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .h3e-cat.on::before {
@@ -2025,7 +2063,7 @@ defineExpose({ snapshot, randomize, flash, onKey })
 }
 
 .h3e-crumb-sub {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .h3e-topright {
@@ -2139,7 +2177,7 @@ defineExpose({ snapshot, randomize, flash, onKey })
 
 /* the focus ring + press feedback every <button> gets would fight the pinning */
 .h3e-handle:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--focus-color);
   outline-offset: 2px;
 }
 
@@ -2218,8 +2256,8 @@ defineExpose({ snapshot, randomize, flash, onKey })
   gap: 14px;
   padding: 7px 14px;
   border-radius: 12px;
-  background: rgba(var(--accent-rgb), 0.85);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   font-size: 12.5px;
   font-weight: 600;
   pointer-events: none;
@@ -2329,8 +2367,8 @@ defineExpose({ snapshot, randomize, flash, onKey })
 
 .h3e-primary {
   white-space: nowrap;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   font-size: 13px;
   font-weight: 600;
   padding: 0 14px;
@@ -2423,9 +2461,9 @@ defineExpose({ snapshot, randomize, flash, onKey })
 }
 
 .h3e-subtab.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
 }
 
 .h3e-search-row {
@@ -2456,7 +2494,7 @@ defineExpose({ snapshot, randomize, flash, onKey })
 
 .h3e-mini:hover,
 .h3e-mini.on {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -2596,9 +2634,9 @@ defineExpose({ snapshot, randomize, flash, onKey })
 }
 
 .h3e-pill.on {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  border-color: var(--accent-strong);
+  color: var(--on-accent);
 }
 
 .h3e-tone-ramp {

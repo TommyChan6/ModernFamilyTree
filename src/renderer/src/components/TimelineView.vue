@@ -53,6 +53,7 @@
           'tool-grabbing': handleDragging
         }
       ]"
+      data-click-redundant
       @pointerdown="onPointerDown"
       @wheel.prevent="onWheel"
       @pointermove="onStageMove"
@@ -60,10 +61,54 @@
       @click="onStageClick"
       @dblclick="onStageDblClick"
     >
-      <canvas ref="bgEl" class="tl-canvas"></canvas>
-      <canvas ref="glEl" class="tl-canvas"></canvas>
-      <canvas ref="fgEl" class="tl-canvas"></canvas>
-      <canvas ref="fxEl" class="tl-canvas tl-fx"></canvas>
+      <canvas ref="bgEl" class="tl-canvas" aria-hidden="true"></canvas>
+      <canvas ref="glEl" class="tl-canvas" aria-hidden="true"></canvas>
+      <canvas
+        ref="fgEl"
+        class="tl-canvas"
+        role="application"
+        tabindex="0"
+        :aria-label="tr('a11y.timeline.canvasLabel')"
+        aria-describedby="tl-alt"
+        @keydown="onCanvasKey"
+      ></canvas>
+      <canvas ref="fxEl" class="tl-canvas tl-fx" aria-hidden="true"></canvas>
+
+      <!-- Text alternative for the canvas: lives by birth, family summary, chronicle -->
+      <CanvasAlt
+        id="tl-alt"
+        :label="tr('a11y.timeline.altLabel')"
+        @pointerdown.stop
+        @click.stop
+        @dblclick.stop
+        @wheel.stop
+      >
+        <p>{{ altSummary }}</p>
+        <p>{{ tr('a11y.timeline.keysHelp') }}</p>
+        <button type="button" class="btn btn-xs btn-outline" @click="openDirectory">
+          {{ tr('a11y.timeline.openDirectory') }}
+        </button>
+        <h3 class="tl-alt-h">{{ tr('a11y.timeline.livesHeading') }}</h3>
+        <ol class="tl-alt-list">
+          <li v-for="l in alt.rows" :key="l.id">
+            {{ l.name }}, {{ lifeSpanText(l) }}
+            <template v-if="l.living"> ({{ tr('a11y.timeline.living') }})</template>
+          </li>
+        </ol>
+        <p v-if="alt.more">{{ tr('a11y.timeline.more', { n: alt.more }) }}</p>
+        <template v-if="altEras.length">
+          <h3 class="tl-alt-h">{{ tr('a11y.timeline.erasHeading') }}</h3>
+          <ul class="tl-alt-list">
+            <li v-for="e in altEras" :key="e.id">{{ e.text }}</li>
+          </ul>
+        </template>
+        <template v-if="altEvents.length">
+          <h3 class="tl-alt-h">{{ tr('a11y.timeline.eventsHeading') }}</h3>
+          <ul class="tl-alt-list">
+            <li v-for="e in altEvents" :key="e.id">{{ e.text }}</li>
+          </ul>
+        </template>
+      </CanvasAlt>
 
       <!-- Empty state -->
       <div v-if="!placedCount" class="tl-empty">
@@ -244,6 +289,7 @@
                   :class="{ on: focusGender === o.id, 'is-icon': !!o.icon }"
                   :title="o.icon ? tr(o.labelKey) : undefined"
                   :aria-label="tr(o.labelKey)"
+                  :aria-pressed="focusGender === o.id"
                   @click="focusGender = o.id"
                 >
                   <UiIcon v-if="o.icon" :name="o.icon" :size="14" />
@@ -259,6 +305,7 @@
                   :key="o.id"
                   class="tl-focus-chip"
                   :class="{ on: focusLife === o.id }"
+                  :aria-pressed="focusLife === o.id"
                   :disabled="o.id !== 'all' && !store.currentDate"
                   :title="o.id !== 'all' && !store.currentDate ? tr('timeline.focus.needYear') : ''"
                   @click="focusLife = o.id"
@@ -360,6 +407,8 @@
         <div
           v-if="mEdit"
           class="tl-medit"
+          role="dialog"
+          :aria-label="tr('a11y.timeline.marriageDialog', { names: mEdit.names })"
           :style="{ left: mEdit.px + 'px', top: mEdit.py + 'px' }"
           @pointerdown.stop
           @wheel.stop
@@ -375,12 +424,17 @@
               type="number"
               class="tl-medit-input"
               :placeholder="tr('timeline.marriage.year')"
+              :aria-label="tr('timeline.marriage.year')"
               min="1"
               max="2200"
               @keydown.enter="saveMarriageEdit"
               @keydown.escape="mEdit = null"
             />
-            <select v-model="mEdit.status" class="tl-medit-select">
+            <select
+              v-model="mEdit.status"
+              class="tl-medit-select"
+              :aria-label="tr('a11y.timeline.marriageStatus')"
+            >
               <option value="active">{{ tr('timeline.marriage.married') }}</option>
               <option value="divorced">{{ tr('timeline.marriage.divorced') }}</option>
             </select>
@@ -421,6 +475,7 @@
           v-if="toolDef"
           :key="toolDef.id"
           class="tl-hud"
+          role="status"
           :style="{ '--mc': toolDef.color }"
           @pointerdown.stop
           @click.stop
@@ -450,6 +505,8 @@
       <div
         v-if="nameBubble"
         class="tl-bubble"
+        role="dialog"
+        :aria-label="nameBubble.title"
         :style="{ left: nameBubble.sx + 'px', top: nameBubble.sy + 'px', '--mc': nameBubble.color }"
         @pointerdown.stop
         @click.stop
@@ -464,6 +521,7 @@
           v-model="nameBubble.value"
           class="tl-bubble-input"
           :placeholder="tr('timeline.bubble.namePh', { noun: nounLabel(store.noun).toLowerCase() })"
+          :aria-label="tr('timeline.bubble.namePh', { noun: nounLabel(store.noun).toLowerCase() })"
           @keydown.enter.prevent="commitBubble(true)"
         />
         <div v-if="nameBubble.coParents.length" class="tl-bubble-co">
@@ -473,6 +531,7 @@
             :key="c.id"
             class="tl-co-chip"
             :class="{ on: nameBubble.coParentId === c.id }"
+            :aria-pressed="nameBubble.coParentId === c.id"
             :style="{ '--pc': c.color }"
             @click="toggleCoParent(c.id)"
           >
@@ -497,6 +556,8 @@
       <div
         v-if="linkPick"
         class="tl-linkpick"
+        role="dialog"
+        :aria-label="tr('a11y.timeline.linkDialog')"
         :class="{ up: linkPick.up }"
         :style="{ left: linkPick.x + 'px', top: linkPick.y + 'px' }"
         @pointerdown.stop
@@ -591,6 +652,16 @@ import { useTimeTravel } from './time/useTimeTravel'
 import { withAlpha } from './webgl/overlayUtils.js'
 import { inkPigment, rgbToHex, hexToRgb01 } from './webgl/inkMath'
 import SceneTabs from './SceneTabs.vue'
+import CanvasAlt from './ui/CanvasAlt.vue'
+import { announce } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
+import {
+  timelineKeyAction,
+  lifeOrder,
+  cycleLife,
+  altLives,
+  lifeSpanText
+} from './timeline/timelineKeyNav'
 import MiniMap from './MiniMap.vue'
 import CanvasToggles from './CanvasToggles.vue'
 import { confirmDialog, toast } from '../lib/dialogs.js'
@@ -1374,6 +1445,7 @@ function isTypingTarget(el) {
 function onStretchKeyDown(e) {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
+  if (!singleKeyAllowed(e)) return
   const k = e.key.toLowerCase()
   if (k === 'x' || k === 'z') stretchKeys.add(k)
 }
@@ -1825,6 +1897,84 @@ function focusPerson(id) {
   tweenTo(px, ls, ntx, nty, 520)
 }
 
+// ── Keyboard model + text alternative (WCAG 2.1.1 / 1.1.1) ──────────────────
+// The focused canvas: arrows pan, + - 0 zoom, [ ] walk the lives in birth
+// order, Enter opens the profile, Alt+Shift+arrows move the selected lives
+// in time (the keyboard twin of the Time-drag gesture). Esc is the layered
+// handler above. Bare-character keys honour the single-key shortcuts switch.
+const alt = computed(() =>
+  altLives(
+    layout.value.people,
+    (id) => personById.value.get(id)?.name || tr('timeline.canvas.unnamed'),
+    (id) => personById.value.get(id)?.death?.year == null
+  )
+)
+const altSummary = computed(() =>
+  tr('a11y.timeline.summary', {
+    people: layout.value.people.length,
+    couples: layout.value.marriages.length,
+    families: layout.value.families.length,
+    eras: store.eras.length,
+    events: store.events.length
+  })
+)
+const altWhen = (a, b) =>
+  `${fmtDate(a) || tr('timeline.tip.undated')}${b ? ' – ' + (fmtDate(b) || tr('timeline.tip.now')) : ''}`
+const altEras = computed(() =>
+  store.eras.slice(0, 60).map((e) => ({
+    id: e.id,
+    text: `${defaultNameLabel(e.name)}, ${fmtDate(e.start) || '…'} – ${fmtDate(e.end) || tr('timeline.tip.now')}`
+  }))
+)
+const altEvents = computed(() =>
+  store.events.slice(0, 120).map((ev) => ({
+    id: ev.id,
+    text: `${defaultNameLabel(ev.title)}, ${altWhen(ev.date, ev.end)}${ev.place ? ', ' + ev.place : ''}`
+  }))
+)
+function openDirectory() {
+  store.activeView = 'directory'
+}
+function announceLife(id) {
+  const p = layout.value.people.find((x) => x.id === id)
+  if (!p) return
+  const name = personById.value.get(id)?.name || tr('timeline.canvas.unnamed')
+  announce(tr('a11y.timeline.lifeSelected', { name, span: lifeSpanText({ ...p, living: false }) }))
+}
+function onCanvasKey(e) {
+  if (e.defaultPrevented || e.target !== fgEl.value) return
+  const act = timelineKeyAction(e, singleKeyAllowed(e))
+  if (!act) return
+  switch (act.type) {
+    case 'pan':
+      cancelTween()
+      tweenTo(pxPerYear.value, laneScale.value, tx.value + act.dx, ty.value + act.dy, 140)
+      break
+    case 'zoom':
+      zoomBy(act.factor)
+      break
+    case 'fit':
+      fitAll(true)
+      break
+    case 'cycle': {
+      const id = cycleLife(lifeOrder(layout.value.people), store.selectedPersonId, act.dir)
+      if (!id) return
+      store.selectPerson(id, { modal: false })
+      focusPerson(id)
+      announceLife(id)
+      break
+    }
+    case 'open':
+      if (!store.selectedPersonId) return
+      store.selectPerson(store.selectedPersonId)
+      break
+    case 'shift':
+      if (!shiftSelectedLives(act.years)) return
+      break
+  }
+  e.preventDefault()
+}
+
 // ── Kinship lens (see the family through one person's eyes) ─────────────────
 // Same lens as the graph: each relative's portrait rings in their kin colour
 // and a pill names what they are to the viewpoint ("second cousin", 表姐,
@@ -1836,7 +1986,7 @@ const kinLensOn = ref(false)
 const kinFilter = ref('all') // all | blood | marriage | ancestors | descendants
 const kinWalkSet = ref(null)
 const quizOpen = ref(false)
-const KIN_REDUCED = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+const KIN_MQL = window.matchMedia?.('(prefers-reduced-motion: reduce)') // live: .matches tracks the OS setting
 const KIN_STEP_MS = 115
 
 const kinLensMap = computed(() =>
@@ -1888,7 +2038,7 @@ function kinRevealP(k) {
   return t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)
 }
 function startKinReveal() {
-  if (KIN_REDUCED) return
+  if (KIN_MQL?.matches) return
   kinRevealT0 = performance.now()
   kinNow = kinRevealT0
   const total = 10 * KIN_STEP_MS + 1500
@@ -2710,14 +2860,25 @@ function shiftGhost() {
 }
 async function finishShift(d) {
   fx?.setGhost(null)
-  const delta = shiftDelta(d)
+  await commitShift(d.group, shiftDelta(d), d.last, d.id)
+}
+/** Keyboard twin of the Time drag: the selected lives move `years` in time. */
+function shiftSelectedLives(years) {
+  const placed = new Set(layout.value.people.map((x) => x.id))
+  const group = [...selectedSet.value].filter((id) => placed.has(id))
+  if (!group.length || !years) return false
+  const s = renderer?.personScreen(group[0])
+  commitShift(group, years, s ? { x: s.x, y: s.y0 } : null, group[0])
+  return true
+}
+async function commitShift(group, delta, at, leadId) {
   if (!delta) return
   const placed = new Map(layout.value.people.map((x) => [x.id, x]))
   const valueOf = (id, fid) => store.fieldValuesOf.get(id)?.get(fid)?.value
   const { updates, unsupported } = shiftLivesUpdates(
     store.fieldDefs,
     valueOf,
-    d.group,
+    group,
     delta,
     (id) => {
       const y = placed.get(id)?.birthYear
@@ -2728,17 +2889,17 @@ async function finishShift(d) {
   if (!updates.length) return
   const res = await store.setFieldValuesBatch(updates)
   if (!res?.success) return
-  fx?.ripple(d.last.x, d.last.y, cssVar('--accent'))
+  if (at) fx?.ripple(at.x, at.y, cssVar('--accent'))
   const n = Math.abs(delta)
   const later = delta > 0
   const msg =
-    d.group.length > 1
+    group.length > 1
       ? tr(later ? 'graph.timeDrag.movedManyLater' : 'graph.timeDrag.movedManyEarlier', {
-          count: d.group.length,
+          count: group.length,
           n
         })
       : tr(later ? 'timeline.toasts.movedLater' : 'timeline.toasts.movedEarlier', {
-          name: shortName(d.id),
+          name: shortName(leadId),
           n
         })
   undoToast(msg, 'fields:setValuesBatch')
@@ -2997,6 +3158,7 @@ function onToolKeydown(e) {
   }
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
+  if (!singleKeyAllowed(e)) return
   const t = TIMELINE_TOOLS.find((x) => x.key === e.key)
   if (t) {
     e.preventDefault()
@@ -3125,6 +3287,7 @@ function onTiltKey(e) {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
   const k = e.key.toLowerCase()
   if (k !== 't' && k !== 'q' && k !== 'e') return
+  if (!singleKeyAllowed(e)) return
   if (!props.active || store.activeView !== 'timeline') return
   if (store.modalOpen || store.formOpen || store.chronicleEditor) return
   if (
@@ -3399,7 +3562,7 @@ onBeforeUnmount(() => {
 .tl-count {
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
@@ -3468,6 +3631,21 @@ onBeforeUnmount(() => {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* The focusable canvas wears an inset ring (the stage clips an outset one). */
+.tl-canvas:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -3px;
+}
+.tl-alt-h {
+  margin: 12px 0 4px;
+  font-size: var(--fs-md, 13px);
+}
+.tl-alt-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: var(--fs-sm, 12px);
 }
 
 /* Interaction effects (ghosts, bursts, traced chains) ride above the labels. */
@@ -3577,7 +3755,7 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 .tl-hud-label kbd {
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   padding: 0 5px;
 }
 .tl-hud-hint {
@@ -3682,7 +3860,7 @@ onBeforeUnmount(() => {
 }
 .tl-bubble-input {
   width: 100%;
-  height: 30px;
+  min-height: 30px;
   padding: 0 9px;
   border-radius: var(--r-sm);
   border: 1px solid var(--border);
@@ -3695,6 +3873,10 @@ onBeforeUnmount(() => {
   transition:
     border-color var(--dur) ease,
     box-shadow var(--dur) ease;
+}
+.tl-bubble-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .tl-bubble-input:focus {
   border-color: var(--mc);
@@ -3714,6 +3896,7 @@ onBeforeUnmount(() => {
 .tl-co-chip {
   --pc: var(--accent);
   padding: 2px 9px;
+  min-height: 24px;
   border-radius: var(--r-pill);
   border: 1px solid color-mix(in srgb, var(--pc) 40%, var(--border));
   background: transparent;
@@ -3916,7 +4099,7 @@ onBeforeUnmount(() => {
 .tl-ctrl-active,
 .tl-ctrl-active:hover {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.3);
 }
 .tl-zoom-label {
@@ -4028,7 +4211,7 @@ onBeforeUnmount(() => {
 .tl-focus-chip.on {
   background: var(--adim);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .tl-focus-chip:disabled {
   opacity: 0.5;
@@ -4125,6 +4308,11 @@ onBeforeUnmount(() => {
     border-color 0.15s,
     box-shadow 0.15s;
 }
+.tl-medit-input:focus-visible,
+.tl-medit-select:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
 .tl-medit-input:focus {
   border-color: var(--accent);
   box-shadow: 0 0 0 2px rgba(var(--accent-rgb), 0.15);
@@ -4165,7 +4353,7 @@ onBeforeUnmount(() => {
   color: var(--t1);
 }
 .tl-medit-btn.primary {
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: var(--accent);
   color: #fff;
 }

@@ -5,6 +5,8 @@
       :key="c"
       class="sw-dot"
       :class="{ active: c.toLowerCase() === (modelValue || '').toLowerCase() }"
+      :aria-pressed="c.toLowerCase() === (modelValue || '').toLowerCase()"
+      :aria-label="t('a11y.character.swatch', { color: c })"
       :style="{ '--c': c }"
       :title="c"
       @click="$emit('pick', c)"
@@ -12,6 +14,7 @@
     <label class="sw-custom" :title="t('character.customColor')" :style="{ '--c': modelValue }">
       <input
         type="color"
+        :aria-label="t('character.customColor')"
         :value="modelValue || '#8f87a3'"
         @input="$emit('live', $event.target.value)"
         @change="$emit('done')"
@@ -47,8 +50,8 @@ const { t } = useI18n()
 .sw-dot,
 .sw-custom {
   position: relative;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   background: var(--c);
@@ -76,6 +79,11 @@ const { t } = useI18n()
   justify-content: center;
   background: conic-gradient(from 0deg, #f66, #fd6, #6f8, #6df, #86f, #f6c, #f66);
   overflow: hidden;
+}
+
+.sw-custom:focus-within {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 .sw-plus {

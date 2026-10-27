@@ -3,19 +3,21 @@
     <Transition name="settings-modal">
       <div v-if="store.appSettingsOpen" class="sm-backdrop ink-veil" @click.self="close">
         <div
+          ref="boxRef"
           class="sm-box ink-mount ink-unroll ink-rollers"
           role="dialog"
           aria-modal="true"
           :aria-label="t('settings.title')"
         >
           <!-- Sidebar tabs -->
-          <nav class="sm-nav">
+          <nav class="sm-nav" :aria-label="t('settings.title')">
             <div class="sm-nav-title">{{ t('settings.title') }}</div>
             <button
               v-for="tab in tabs"
               :key="tab.id"
               class="sm-nav-item"
               :class="{ active: active === tab.id }"
+              :aria-current="active === tab.id ? 'page' : undefined"
               @click="active = tab.id"
             >
               <UiIcon class="sm-nav-icon" :name="tab.icon" :size="16" />
@@ -49,6 +51,7 @@
                     :key="loc.code"
                     class="sm-lang"
                     :class="{ active: store.language === loc.code }"
+                    :aria-pressed="store.language === loc.code"
                     @click="store.setLanguage(loc.code)"
                   >
                     <span class="sm-lang-native">{{ loc.native }}</span>
@@ -71,10 +74,11 @@
                     <p class="sm-field-desc">{{ t('settings.theme.desc') }}</p>
                   </div>
                 </div>
-                <div class="sm-segment">
+                <div class="sm-segment" role="group" :aria-label="t('settings.theme.title')">
                   <button
                     class="sm-seg-btn"
                     :class="{ active: store.theme === 'light' }"
+                    :aria-pressed="store.theme === 'light'"
                     @click="store.setTheme('light')"
                   >
                     <UiIcon name="sun" :size="16" />
@@ -83,6 +87,7 @@
                   <button
                     class="sm-seg-btn"
                     :class="{ active: store.theme === 'dark' }"
+                    :aria-pressed="store.theme === 'dark'"
                     @click="store.setTheme('dark')"
                   >
                     <UiIcon name="moon" :size="16" />
@@ -91,13 +96,16 @@
                   <button
                     class="sm-seg-btn sm-seg-ink"
                     :class="{ active: store.theme === 'ink' }"
+                    :aria-pressed="store.theme === 'ink'"
                     @click="store.setTheme('ink')"
                   >
-                    <span class="sm-ink-seal">墨</span> {{ t('settings.theme.ink') }}
+                    <span class="sm-ink-seal" aria-hidden="true">墨</span>
+                    {{ t('settings.theme.ink') }}
                   </button>
                   <button
                     class="sm-seg-btn"
                     :class="{ active: store.theme === 'medieval' }"
+                    :aria-pressed="store.theme === 'medieval'"
                     @click="store.setTheme('medieval')"
                   >
                     <UiIcon name="castle" :size="16" />
@@ -172,6 +180,7 @@
                   class="sm-noun-input"
                   type="text"
                   maxlength="24"
+                  :aria-label="t('settings.noun.title')"
                   :value="nounLabel(store.noun)"
                   :placeholder="t('settings.noun.placeholder')"
                   @change="store.setNoun($event.target.value)"
@@ -186,17 +195,39 @@
                     <p class="sm-field-desc">{{ t('settings.programMode.desc') }}</p>
                   </div>
                 </div>
-                <div class="sm-segment">
+                <div class="sm-segment" role="group" :aria-label="t('settings.programMode.title')">
                   <button
                     v-for="m in ['simple', 'standard', 'advanced']"
                     :key="m"
                     class="sm-seg-btn"
                     :class="{ active: store.programMode === m }"
+                    :aria-pressed="store.programMode === m"
                     @click="store.setProgramMode(m)"
                   >
                     {{ t('mode.' + m) }}
                   </button>
                 </div>
+              </div>
+
+              <div class="sm-field">
+                <div class="sm-field-head">
+                  <UiIcon class="sm-field-icon" name="keyboard" :size="18" />
+                  <div>
+                    <label class="sm-field-title sm-switch-label" for="sm-single-key">{{
+                      t('a11y.settings.singleKey')
+                    }}</label>
+                    <p id="sm-single-key-hint" class="sm-field-desc">
+                      {{ t('a11y.settings.singleKeyHint') }}
+                    </p>
+                  </div>
+                </div>
+                <input
+                  id="sm-single-key"
+                  v-model="singleKeyShortcuts"
+                  type="checkbox"
+                  class="switch"
+                  aria-describedby="sm-single-key-hint"
+                />
               </div>
             </section>
 
@@ -232,21 +263,23 @@
               <h3 class="sm-h">{{ t('feedback.title') }}</h3>
               <p class="sm-intro">{{ t('feedback.intro') }}</p>
 
-              <label class="sm-label">{{ t('feedback.typeLabel') }}</label>
-              <div class="sm-segment">
+              <div id="sm-fb-type-label" class="sm-label">{{ t('feedback.typeLabel') }}</div>
+              <div class="sm-segment" role="group" aria-labelledby="sm-fb-type-label">
                 <button
                   v-for="c in feedbackTypes"
                   :key="c"
                   class="sm-seg-btn"
                   :class="{ active: fbType === c }"
+                  :aria-pressed="fbType === c"
                   @click="fbType = c"
                 >
                   {{ t('feedback.type.' + c) }}
                 </button>
               </div>
 
-              <label class="sm-label">{{ t('feedback.messageLabel') }}</label>
+              <label class="sm-label" for="sm-fb-message">{{ t('feedback.messageLabel') }}</label>
               <textarea
+                id="sm-fb-message"
                 v-model="fbMessage"
                 class="sm-textarea"
                 rows="6"
@@ -302,6 +335,8 @@
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
+import { useModalA11y } from '../lib/a11y'
+import { singleKeyShortcuts } from '../lib/shortcuts'
 import { ACCENT_PRESETS, DEFAULT_ACCENT } from '../lib/accent.js'
 import UiIcon from './ui/UiIcon.js'
 import { nounLabel } from '../lib/dataLabels'
@@ -324,6 +359,9 @@ const tabs = [
   { id: 'about', icon: 'info', labelKey: 'settings.tabs.about' }
 ]
 const active = ref('general')
+const boxRef = ref(null)
+// Escape is handled below, so the helper only provides focus-in / trap / restore.
+useModalA11y(boxRef)
 
 const feedbackTypes = ['bug', 'idea', 'praise', 'other']
 const fbType = ref('bug')
@@ -438,7 +476,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .sm-nav-item.active {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .sm-nav-icon {
@@ -481,7 +519,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 .sm-field-icon {
   flex-shrink: 0;
   margin-top: 1px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .sm-field-title {
@@ -544,14 +582,14 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
   position: absolute;
   top: 10px;
   right: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Segmented controls */
 .sm-noun-input {
   width: 220px;
   padding: 8px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--elevated);
   color: var(--t1);
@@ -563,6 +601,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .sm-noun-input:focus {
   border-color: var(--accent);
+}
+
+.sm-noun-input:focus-visible,
+.sm-textarea:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
+.sm-switch-label {
+  display: block;
+  cursor: pointer;
 }
 
 .sm-segment {
@@ -600,7 +649,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 
 .sm-seg-btn.active {
   background: var(--surface);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
 }
 
@@ -705,7 +754,7 @@ kbd {
   width: 100%;
   resize: vertical;
   padding: 11px 13px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 10px;
   background: var(--elevated);
   color: var(--t1);
@@ -749,7 +798,7 @@ kbd {
   height: 72px;
   margin-top: 8px;
   border-radius: 22px;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   border: 1px solid rgba(var(--accent-rgb), 0.3);
 }
@@ -784,7 +833,7 @@ kbd {
 }
 
 .sm-meta-row a {
-  color: var(--accent);
+  color: var(--accent-text);
   text-decoration: none;
 }
 

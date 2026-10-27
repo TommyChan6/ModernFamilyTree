@@ -6,9 +6,11 @@
     <Transition name="ce">
       <div v-if="ed" class="ce-overlay" @pointerdown.self="close" @keydown.esc="close">
         <div
+          ref="dialogEl"
           class="ce"
           role="dialog"
           aria-modal="true"
+          :aria-labelledby="uid + '-kicker'"
           @keydown.ctrl.enter="save"
           @keydown.meta.enter="save"
         >
@@ -37,8 +39,9 @@
           </div>
 
           <div class="ce-head">
-            <span class="ce-kicker">{{ kicker }}</span>
+            <span :id="uid + '-kicker'" class="ce-kicker">{{ kicker }}</span>
             <button
+              type="button"
               class="ce-x"
               :title="t('chronicle.editor.close')"
               :aria-label="t('chronicle.editor.closeAria')"
@@ -54,12 +57,13 @@
               ref="firstEl"
               v-model="draft.name"
               class="ce-title"
+              :aria-label="t('chronicle.editor.eraNamePh')"
               :placeholder="t('chronicle.editor.eraNamePh')"
               maxlength="80"
             />
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.from') }}</label>
-              <DateInput v-if="!openStart" v-model="draft.start" />
+              <span :id="uid + '-from'" class="ce-label">{{ t('chronicle.editor.from') }}</span>
+              <DateInput v-if="!openStart" v-model="draft.start" :labelledby="uid + '-from'" />
               <span v-else class="ce-open">{{ t('chronicle.editor.beginning') }}</span>
               <label class="ce-check"
                 ><input v-model="openStart" type="checkbox" />
@@ -67,8 +71,8 @@
               >
             </div>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.until') }}</label>
-              <DateInput v-if="!openEnd" v-model="draft.end" />
+              <span :id="uid + '-until'" class="ce-label">{{ t('chronicle.editor.until') }}</span>
+              <DateInput v-if="!openEnd" v-model="draft.end" :labelledby="uid + '-until'" />
               <span v-else class="ce-open">{{ t('chronicle.editor.ongoing') }}</span>
               <label class="ce-check"
                 ><input v-model="openEnd" type="checkbox" />
@@ -76,14 +80,17 @@
               >
             </div>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.colour') }}</label>
-              <div class="ce-swatches">
+              <span :id="uid + '-colour'" class="ce-label">{{ t('chronicle.editor.colour') }}</span>
+              <div class="ce-swatches" role="group" :aria-labelledby="uid + '-colour'">
                 <button
                   v-for="(c, i) in ERA_COLORS"
                   :key="c"
+                  type="button"
                   class="ce-swatch"
                   :class="{ on: draft.color === c }"
                   :style="{ background: c, '--i': i }"
+                  :aria-label="c"
+                  :aria-pressed="draft.color === c"
                   @click="draft.color = c"
                 ></button>
                 <input
@@ -91,11 +98,12 @@
                   type="color"
                   class="ce-color"
                   :title="t('chronicle.editor.anyColour')"
+                  :aria-label="t('chronicle.editor.anyColour')"
                 />
               </div>
             </div>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.icon') }}</label>
+              <span class="ce-label">{{ t('chronicle.editor.icon') }}</span>
               <IconPicker
                 v-model="draft.icon"
                 class="ce-icons"
@@ -112,15 +120,18 @@
               ref="firstEl"
               v-model="draft.title"
               class="ce-title"
+              :aria-label="t('chronicle.editor.eventTitlePh')"
               :placeholder="t('chronicle.editor.eventTitlePh')"
               maxlength="120"
             />
-            <div class="ce-kinds">
+            <div class="ce-kinds" role="group" :aria-label="t('a11y.chronicle.kind')">
               <button
                 v-for="(k, i) in EVENT_KINDS"
                 :key="k.id"
+                type="button"
                 class="ce-kind"
                 :class="{ on: draft.kind === k.id }"
+                :aria-pressed="draft.kind === k.id"
                 :style="{ '--kc': k.color, '--i': i }"
                 :title="kindLabel(k)"
                 @click="pickKind(k)"
@@ -130,25 +141,29 @@
               </button>
             </div>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.when') }}</label>
-              <DateInput v-model="draft.date" />
+              <span :id="uid + '-when'" class="ce-label">{{ t('chronicle.editor.when') }}</span>
+              <DateInput v-model="draft.date" :labelledby="uid + '-when'" />
               <label class="ce-check"
                 ><input v-model="lasts" type="checkbox" /> {{ t('chronicle.editor.lasts') }}</label
               >
             </div>
             <Transition name="ce-slide">
               <div v-if="lasts" class="ce-row">
-                <label class="ce-label">{{ t('chronicle.editor.until') }}</label>
-                <DateInput v-model="draft.end" />
+                <span :id="uid + '-until2'" class="ce-label">{{
+                  t('chronicle.editor.until')
+                }}</span>
+                <DateInput v-model="draft.end" :labelledby="uid + '-until2'" />
               </div>
             </Transition>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.weight') }}</label>
-              <div class="ce-seg">
+              <span :id="uid + '-weight'" class="ce-label">{{ t('chronicle.editor.weight') }}</span>
+              <div class="ce-seg" role="group" :aria-labelledby="uid + '-weight'">
                 <button
                   v-for="o in IMPORTANCE"
                   :key="o.v"
+                  type="button"
                   :class="{ on: (draft.importance || 2) === o.v }"
+                  :aria-pressed="(draft.importance || 2) === o.v"
                   :title="t(`chronicle.editor.importance.${o.id}Hint`)"
                   @click="draft.importance = o.v"
                 >
@@ -160,8 +175,8 @@
               </div>
             </div>
             <div class="ce-row ce-row-top">
-              <label class="ce-label">{{ t('chronicle.editor.who') }}</label>
-              <div class="ce-cast">
+              <span :id="uid + '-who'" class="ce-label">{{ t('chronicle.editor.who') }}</span>
+              <div class="ce-cast" role="group" :aria-labelledby="uid + '-who'">
                 <TransitionGroup name="ce-chip">
                   <span
                     v-for="p in castPreview"
@@ -171,6 +186,7 @@
                   >
                     <span class="ce-person-dot"></span>{{ p.name }}
                     <button
+                      type="button"
                       class="ce-person-x"
                       :title="t('chronicle.editor.remove')"
                       :aria-label="t('chronicle.editor.removeName', { name: p.name })"
@@ -180,7 +196,7 @@
                     </button>
                   </span>
                 </TransitionGroup>
-                <button v-if="!picking" class="ce-add" @click="picking = true">
+                <button v-if="!picking" type="button" class="ce-add" @click="picking = true">
                   <UiIcon name="plus" :size="14" />{{
                     t('chronicle.editor.addNoun', { noun: nounLabel(store.noun).toLowerCase() })
                   }}
@@ -197,8 +213,11 @@
               </div>
             </div>
             <div class="ce-row">
-              <label class="ce-label">{{ t('chronicle.editor.where') }}</label>
+              <label class="ce-label" :for="uid + '-place'">{{
+                t('chronicle.editor.where')
+              }}</label>
               <input
+                :id="uid + '-place'"
                 v-model="draft.place"
                 class="ce-input"
                 :placeholder="t('chronicle.editor.placePh')"
@@ -211,19 +230,29 @@
             v-model="draft.description"
             class="ce-desc"
             rows="3"
+            :aria-label="
+              isEra ? t('chronicle.editor.eraDescPh') : t('chronicle.editor.eventDescPh')
+            "
             :placeholder="
               isEra ? t('chronicle.editor.eraDescPh') : t('chronicle.editor.eventDescPh')
             "
           ></textarea>
 
           <div class="ce-foot">
-            <button v-if="!isNew" class="btn btn-sm btn-danger" @click="remove">
+            <button v-if="!isNew" type="button" class="btn btn-sm btn-danger" @click="remove">
               {{ t('dialog.delete') }}
             </button>
             <span class="ce-spacer"></span>
             <span class="ce-hint"><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span>
-            <button class="btn btn-sm btn-ghost" @click="close">{{ t('dialog.cancel') }}</button>
-            <button class="btn btn-sm btn-primary" :class="{ 'is-loading': saving }" @click="save">
+            <button type="button" class="btn btn-sm btn-ghost" @click="close">
+              {{ t('dialog.cancel') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm btn-primary"
+              :class="{ 'is-loading': saving }"
+              @click="save"
+            >
               {{ isNew ? t('chronicle.editor.add') : t('chronicle.editor.save') }}
             </button>
           </div>
@@ -234,7 +263,8 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, reactive, ref, useId, watch } from 'vue'
+import { useModalA11y } from '../../lib/a11y'
 import { useMainStore } from '../../store/index.js'
 import { EVENT_KINDS, ERA_COLORS, eventKind } from '../../../../shared/chronicle'
 import { format } from '../../../../shared/calendarMath'
@@ -285,6 +315,11 @@ const IMPORTANCE = [
   { v: 2, id: 'notable', stars: 1 },
   { v: 3, id: 'major', stars: 3 }
 ]
+
+const uid = useId()
+const dialogEl = ref(null)
+// Esc is handled by this component's own capture listener, so no onClose.
+useModalA11y(dialogEl)
 
 const draft = reactive({})
 const openStart = ref(false)
@@ -551,7 +586,7 @@ async function remove() {
 }
 .ce-prev-pill.imp-1 {
   font-size: 12px;
-  opacity: 0.85;
+  color: var(--t2);
 }
 .ce-prev-disc {
   width: 24px;
@@ -602,6 +637,8 @@ async function remove() {
   margin-left: auto;
   width: var(--ctl-sm);
   height: var(--ctl-sm);
+  min-width: 24px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -630,6 +667,10 @@ async function remove() {
 }
 .ce-title:focus {
   border-color: var(--accent);
+}
+.ce-title:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .ce-row {
   display: flex;
@@ -675,8 +716,8 @@ async function remove() {
   align-items: center;
 }
 .ce-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   cursor: pointer;
@@ -767,7 +808,7 @@ async function remove() {
 .ce-stars {
   display: inline-flex;
   gap: 1px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ce-seg button.on {
   background: var(--surface);
@@ -805,8 +846,8 @@ async function remove() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 18px;
-  height: 18px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   border: none;
   border-radius: 50%;
@@ -825,7 +866,7 @@ async function remove() {
   height: var(--ctl-sm);
   border: 1px dashed var(--border-strong);
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: var(--r-pill);
   padding: 0 12px 0 9px;
   font-family: var(--font);
@@ -850,7 +891,7 @@ async function remove() {
   outline: none;
 }
 .ce-input {
-  height: 30px;
+  min-height: 30px;
 }
 .ce-desc {
   resize: vertical;
@@ -860,6 +901,11 @@ async function remove() {
 .ce-desc:focus {
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
+}
+.ce-input:focus-visible,
+.ce-desc:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .ce-foot {
   display: flex;

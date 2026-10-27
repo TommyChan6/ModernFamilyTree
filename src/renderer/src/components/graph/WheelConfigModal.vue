@@ -3,6 +3,7 @@
     <Transition name="wcfg">
       <div v-if="open" class="wcfg-backdrop" @click.self="emit('close')">
         <div
+          ref="boxEl"
           class="wcfg-box"
           role="dialog"
           aria-modal="true"
@@ -12,10 +13,11 @@
             <div>
               <h2 class="wcfg-h2">{{ t('graphWheel.config.title') }}</h2>
               <p class="wcfg-sub">
-                {{ t('graphWheel.config.subPre') }} <b>Tab</b> {{ t('graphWheel.config.subPost') }}
+                {{ t('graphWheel.config.subPre') }} <b>W</b> {{ t('graphWheel.config.subPost') }}
               </p>
             </div>
             <button
+              type="button"
               class="wcfg-close"
               :title="t('graphWheel.config.close')"
               :aria-label="t('graphWheel.config.closeAria')"
@@ -28,14 +30,22 @@
           <div class="wcfg-body">
             <!-- ── Preview wheel: click a sector to edit that direction ────── -->
             <div class="wcfg-wheel-pane">
-              <svg class="wcfg-wheel" viewBox="-104 -104 208 208">
+              <svg
+                class="wcfg-wheel"
+                viewBox="-104 -104 208 208"
+                role="group"
+                :aria-label="t('a11y.graph.wcfgDirections')"
+              >
                 <circle class="wcfg-base" r="94" />
                 <g
                   v-for="(s, i) in resolved"
                   :key="i"
+                  v-clickable
                   class="wcfg-sector"
                   :class="{ on: i === sel, 'is-empty': s.empty }"
                   :style="{ '--sc': s.color || 'var(--accent)', '--i': i }"
+                  :aria-label="sectorLabel(i, s)"
+                  :aria-pressed="i === sel"
                   @click="sel = i"
                 >
                   <path class="wcfg-fill" :d="sectorPath(i, 32, 90)" />
@@ -69,6 +79,7 @@
                     :class="{ on: currentId === c.id }"
                     :style="{ '--sc': c.color || 'var(--accent)' }"
                     :title="c.hint"
+                    :aria-pressed="currentId === c.id"
                     @click="assign(c.slot)"
                   >
                     <UiIcon class="wcfg-card-ic" :name="c.icon" :size="16" />
@@ -87,6 +98,7 @@
                     class="wcfg-chip"
                     :class="{ on: currentId === 'link:' + d.key }"
                     :style="{ '--sc': typeColor(d) }"
+                    :aria-pressed="currentId === 'link:' + d.key"
                     @click="assign({ kind: 'link', type: d.key })"
                   >
                     <UiIcon class="wcfg-chip-glyph" :name="iconOr(d.glyph, 'link')" :size="14" />
@@ -105,6 +117,8 @@
                     :class="{ on: currentId === 'paint:' + c }"
                     :style="{ background: c }"
                     :title="t('graphWheel.config.paintTitle', { color: c })"
+                    :aria-label="t('graphWheel.config.paintTitle', { color: c })"
+                    :aria-pressed="currentId === 'paint:' + c"
                     @click="assign({ kind: 'paint', color: c })"
                   ></button>
                 </div>
@@ -119,6 +133,7 @@
                     class="wcfg-chip"
                     :class="{ on: currentId === 'tag:' + tg.id }"
                     :style="{ '--sc': tg.color || 'var(--accent)' }"
+                    :aria-pressed="currentId === 'tag:' + tg.id"
                     @click="assign({ kind: 'tag', tagId: tg.id })"
                   >
                     <UiIcon class="wcfg-chip-glyph" :name="iconOr(tg.icon, 'tag')" :size="14" />
@@ -145,6 +160,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useModalA11y } from '../../lib/a11y'
 import { useMainStore } from '../../store/index.js'
 import UiIcon, { hasIcon } from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
@@ -168,6 +184,14 @@ const emit = defineEmits(['close'])
 const store = useMainStore()
 const { t } = useI18n()
 const sel = ref(0)
+const boxEl = ref(null)
+// Escape already closes this dialog (GraphCanvas's global handler), so no onClose.
+useModalA11y(boxEl)
+
+function sectorLabel(i, s) {
+  const dir = t('graphWheel.dirs.' + WHEEL_DIRECTIONS[i])
+  return `${dir}: ${s.empty ? t('graphWheel.config.emptySlot') : s.label}`
+}
 
 watch(
   () => props.open,
@@ -399,6 +423,13 @@ function resetDefaults() {
 .wcfg-sector:hover .wcfg-fill {
   fill: color-mix(in srgb, var(--sc) 14%, var(--surface));
 }
+.wcfg-sector:focus {
+  outline: none;
+}
+.wcfg-sector:focus-visible .wcfg-fill {
+  stroke: var(--focus-color);
+  stroke-width: 3;
+}
 .wcfg-sector.on {
   transform: scale(1.04);
 }
@@ -436,7 +467,7 @@ function resetDefaults() {
   padding: 1px 5px;
   border-radius: 6px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11px;
   font-weight: 700;
 }
@@ -551,8 +582,8 @@ function resetDefaults() {
   flex-wrap: wrap;
 }
 .wcfg-swatch {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   padding: 0;
@@ -603,12 +634,12 @@ function resetDefaults() {
   transform: translateY(-1px);
 }
 .wcfg-btn-primary {
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: var(--accent);
   color: var(--on-accent);
 }
 .wcfg-btn-primary:hover {
-  background: var(--accent-hover);
+  background: var(--accent-strong-hover);
   color: var(--on-accent);
 }
 

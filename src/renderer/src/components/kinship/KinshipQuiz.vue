@@ -7,14 +7,23 @@
         @click.self="$emit('close')"
         @keydown.esc="$emit('close')"
       >
-        <div class="kq" role="dialog" aria-modal="true" :aria-label="t('kinship.quiz.title')">
+        <div
+          ref="panelEl"
+          class="kq"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="t('kinship.quiz.title')"
+        >
           <header class="kq-head">
             <span class="kq-title"
               ><UiIcon name="dices" :size="16" />{{ t('kinship.quiz.title') }}</span
             >
             <KinLangPicker />
             <span :key="score" class="kq-score" :title="t('kinship.quiz.score')">
-              <UiIcon name="star" :size="14" />{{ score }}
+              <UiIcon name="star" :size="14" /><span class="sr-only">{{
+                t('kinship.quiz.score')
+              }}</span
+              >{{ score }}
             </span>
             <span
               v-if="streak >= 2"
@@ -22,9 +31,13 @@
               class="kq-streak"
               :title="t('kinship.quiz.streak')"
             >
-              <UiIcon name="flame" :size="14" />{{ streak }}
+              <UiIcon name="flame" :size="14" /><span class="sr-only">{{
+                t('kinship.quiz.streak')
+              }}</span
+              >{{ streak }}
             </span>
             <button
+              type="button"
               class="kq-x"
               :title="t('kinship.quiz.closeEsc')"
               :aria-label="t('kinship.quiz.close')"
@@ -34,7 +47,7 @@
             </button>
           </header>
 
-          <div class="kq-dots">
+          <div class="kq-dots" aria-hidden="true">
             <span
               v-for="(r, i) in results"
               :key="i"
@@ -55,7 +68,12 @@
             <div class="kq-confetti" aria-hidden="true">
               <span v-for="n in 26" :key="n" :style="confettiStyle(n)"></span>
             </div>
-            <svg class="kq-ring" viewBox="0 0 120 120">
+            <svg
+              class="kq-ring"
+              viewBox="0 0 120 120"
+              role="img"
+              :aria-label="`${score}/${questions.length} ${t('kinship.quiz.correct')}`"
+            >
               <circle cx="60" cy="60" r="50" class="kq-ring-track" />
               <circle
                 cx="60"
@@ -73,7 +91,7 @@
               {{ t('kinship.quiz.bestStreak') }}
               <UiIcon class="kq-best-ic" name="flame" :size="14" />{{ bestStreak }}
             </div>
-            <button class="btn btn-primary" @click="start">
+            <button type="button" class="btn btn-primary" @click="start">
               {{ t('kinship.quiz.playAgain') }}
             </button>
           </div>
@@ -96,6 +114,7 @@
                 <button
                   v-for="(o, i) in optionsNow"
                   :key="o.key"
+                  type="button"
                   class="kq-opt"
                   :class="optClass(o)"
                   :style="{
@@ -107,13 +126,21 @@
                 >
                   <span v-if="o.personId" class="kq-opt-av">{{ initials(o.personId) }}</span>
                   <span class="kq-opt-t">{{ o.personId ? personName(o.personId) : o.label }}</span>
+                  <template v-if="picked !== null && o.key === q.answer">
+                    <UiIcon name="check" :size="16" :stroke="2.6" />
+                    <span class="sr-only">{{ t('a11y.quiz.correctAnswer') }}</span>
+                  </template>
+                  <template v-else-if="picked !== null && o.key === picked">
+                    <UiIcon name="x" :size="16" :stroke="2.6" />
+                    <span class="sr-only">{{ t('a11y.quiz.yourAnswer') }}</span>
+                  </template>
                   <span class="kq-opt-k">{{ 'ABCD'[i] }}</span>
                 </button>
               </div>
 
               <Transition name="kq-reveal">
                 <div v-if="picked !== null" class="kq-reveal">
-                  <div class="kq-verdict" :class="lastOk ? 'ok' : 'bad'">
+                  <div class="kq-verdict" :class="lastOk ? 'ok' : 'bad'" role="status">
                     {{ lastOk ? pickCheer() : t('kinship.quiz.notQuite') }}
                   </div>
                   <KinshipCard v-if="q.kind !== 'hops'" :a="q.a" :b="q.b" />
@@ -129,7 +156,7 @@
                       )
                     }}
                   </div>
-                  <button class="btn btn-primary kq-next" @click="next">
+                  <button type="button" class="btn btn-primary kq-next" @click="next">
                     {{
                       qi === questions.length - 1
                         ? t('kinship.quiz.seeResults')
@@ -155,9 +182,15 @@ import KinshipCard from './KinshipCard.vue'
 import KinLangPicker from './KinLangPicker.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
+import { useModalA11y } from '../../lib/a11y'
+import { singleKeyAllowed } from '../../lib/shortcuts'
 
 const props = defineProps({ open: { type: Boolean, default: false } })
 defineEmits(['close'])
+
+const panelEl = ref(null)
+// Esc closes via the overlay's own @keydown.esc, so no onClose here.
+useModalA11y(panelEl)
 
 const K = useKinship()
 const { personName, personColor, kinLang } = K
@@ -307,7 +340,7 @@ function onKey(e) {
   const i = 'abcd'.indexOf(e.key.toLowerCase())
   const j = '1234'.indexOf(e.key)
   const k = i >= 0 ? i : j
-  if (k >= 0 && picked.value === null && optionsNow.value[k]) {
+  if (k >= 0 && picked.value === null && optionsNow.value[k] && singleKeyAllowed(e)) {
     e.preventDefault()
     answer(optionsNow.value[k])
   } else if (e.key === 'Enter' && picked.value !== null) {
@@ -372,7 +405,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 }
 .kq-streak {
   font-weight: 800;
-  color: var(--danger);
+  color: var(--danger-text);
   animation: kq-bump 0.45s var(--ease-spring);
 }
 @keyframes kq-bump {
@@ -383,6 +416,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
 .kq-x {
   width: var(--ctl-sm);
   height: var(--ctl-sm);
+  min-width: 24px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -434,7 +469,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   font-weight: 800;
   text-transform: uppercase;
   letter-spacing: 0.1em;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .kq-q {
   font-size: 19px;
@@ -500,7 +535,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey))
   place-items: center;
   background: var(--pc);
   color: #fff;
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 800;
   flex-shrink: 0;
 }

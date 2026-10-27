@@ -7,7 +7,7 @@
     class="ka"
     :viewBox="`0 0 ${W} ${H}`"
     :style="{ '--len': pathLen }"
-    role="img"
+    role="group"
     :aria-label="ariaLabel"
   >
     <defs>
@@ -64,9 +64,11 @@
     <g
       v-for="(p, i) in pts"
       :key="p.id + ':' + i"
+      v-clickable
       class="ka-node"
       :class="{ 'ka-end': i === 0 || i === pts.length - 1, 'ka-key': p.keystone }"
       :style="{ '--d': 0.35 + i * 0.12 + 's' }"
+      :aria-label="p.name || p.short"
       @click="$emit('pick', p.id)"
     >
       <circle v-if="p.keystone" :cx="p.x" :cy="p.y" r="14" class="ka-halo" />
@@ -178,7 +180,7 @@ const ariaLabel = computed(() => props.points.map((p) => p.name).join(' → '))
   stroke-dasharray: none;
 }
 .ka-gen {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   fill: var(--t3);
   text-anchor: end;
@@ -228,8 +230,13 @@ const ariaLabel = computed(() => props.points.map((p) => p.name).join(' → '))
   stroke-width: 2;
   transition: r 0.18s var(--ease-spring);
 }
-.ka-node:hover circle:not(.ka-halo) {
+.ka-node:hover circle:not(.ka-halo),
+.ka-node:focus-visible circle:not(.ka-halo) {
   r: 9;
+}
+.ka-node:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 @keyframes ka-pop {
   from {

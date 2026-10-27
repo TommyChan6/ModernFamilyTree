@@ -10,6 +10,7 @@
       >
       <KinLangPicker />
       <button
+        type="button"
         class="kc-swap"
         :class="{ spun: flipped }"
         :title="t('kinship.card.flip')"
@@ -291,6 +292,8 @@ function ordinalNum(n) {
 .kc-swap {
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -305,7 +308,7 @@ function ordinalNum(n) {
     color 0.2s ease;
 }
 .kc-swap:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .kc-swap.spun {
   transform: rotate(180deg);

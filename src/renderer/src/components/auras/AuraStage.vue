@@ -4,10 +4,10 @@
     class="aura-stage"
     :class="{ 'is-flat': !gl }"
     :style="{ '--aura-c': look.color, height: height + 'px' }"
-    role="img"
+    role="group"
     :aria-label="t('auras.preview.sample', { noun: noun })"
   >
-    <canvas v-show="gl" ref="canvasEl" class="as-gl"></canvas>
+    <canvas v-show="gl" ref="canvasEl" class="as-gl" aria-hidden="true"></canvas>
     <div v-if="!gl" class="as-fallback" aria-hidden="true">
       <span class="as-fb-node"><UiIcon :name="ornIcon" :size="26" /></span>
       <i class="as-fb-line"></i>
@@ -408,6 +408,8 @@ defineExpose({ replay })
   place-items: center;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border-radius: 50%;
   border: 1px solid var(--border);

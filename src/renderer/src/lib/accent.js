@@ -85,10 +85,51 @@ export function luminance([r, g, b]) {
   return 0.2126 * c(r) + 0.7152 * c(g) + 0.0722 * c(b)
 }
 
+/** WCAG contrast ratio (1..21) between two [r,g,b] colors. */
+export function contrastRatio(a, b) {
+  const la = luminance(a)
+  const lb = luminance(b)
+  return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05)
+}
+
+/**
+ * Nudge a color's lightness (dir −1 darker, +1 lighter) in 1% steps, keeping
+ * hue and saturation, until it reaches `min`:1 against `other`. Returns the
+ * color unchanged when it already passes.
+ */
+export function fitContrast(rgb, other, min, dir) {
+  if (contrastRatio(rgb, other) >= min) return rgb
+  const [h, s, l] = rgbToHsl(rgb)
+  let cur = rgb
+  for (let i = 1; i <= 100; i++) {
+    const nl = Math.min(1, Math.max(0, l + dir * 0.01 * i))
+    cur = hslToRgb([h, s, nl]).map(Math.round)
+    if (contrastRatio(cur, other) >= min || nl === 0 || nl === 1) break
+  }
+  return cur
+}
+
+const WHITE = [255, 255, 255]
+export const ON_ACCENT_DARK = '#11131c'
+const ON_ACCENT_DARK_RGB = parseHex(ON_ACCENT_DARK)
+// Worst-case surfaces accent-coloured TEXT sits on: an accent-tinted chip on
+// the theme's elevated/hover surface. Fitting against these keeps every
+// `--accent-text` use (badges, chips, soft buttons) at 4.5:1 or better.
+const TEXT_BG_DARK = parseHex('#2a3352')
+const TEXT_BG_LIGHT = parseHex('#cdd5ec')
+const FOCUS_BG_DARK = parseHex('#181c27')
+const FOCUS_BG_LIGHT = parseHex('#dde3f0')
+
 /**
  * The CSS custom properties for an accent. Invalid input falls back to the
- * default accent. `--on-accent` flips to near-black for very light accents so
- * primary-button labels stay readable.
+ * default accent. Contrast-safe variants (WCAG 2.2 AA) are derived alongside:
+ *  - `--on-accent` / `--accent-strong*`: label colour + fill for SOLID accent
+ *    surfaces (primary buttons). Mid-tone accents keep white text on a slightly
+ *    deepened fill; light accents (amber, teal…) take near-black text on the
+ *    vivid accent. Always ≥4.5:1.
+ *  - `--accent-text-d/-l`: the accent as TEXT on dark / light surfaces (≥4.5:1).
+ *  - `--focus-d/-l`: the accent as a focus indicator on dark / light (≥3:1).
+ * The theme CSS picks the -d or -l member (global.css `--accent-text`/`--focus-color`).
  */
 export function accentVars(hex) {
   const rgb = parseHex(hex) ?? parseHex(DEFAULT_ACCENT)
@@ -96,12 +137,31 @@ export function accentVars(hex) {
   const hover = hslToRgb([h, s, Math.max(0, l - 0.07)])
   // Gradient partner: a hue step toward violet/pink, same energy.
   const partner = hslToRgb([h + 38, Math.min(1, s * 1.05), Math.min(0.72, l + 0.02)])
+
+  // Solid-fill family: white text where it is (nearly) reachable, else dark text.
+  const whiteRatio = contrastRatio(rgb, WHITE)
+  const useWhite = whiteRatio >= 2.9
+  const text = useWhite ? WHITE : ON_ACCENT_DARK_RGB
+  const dir = useWhite ? -1 : 1
+  const fit = (c) => fitContrast(c.map(Math.round), text, 4.7, dir)
+  const strong = fit(rgb)
+  const [sh, ss, sl] = rgbToHsl(strong)
+  const strongHover = fit(hslToRgb([sh, ss, Math.min(1, Math.max(0, sl + dir * 0.05))]))
+  const strongPartner = fit(partner)
+
   return {
     '--accent': toHex(rgb),
     '--accent-rgb': rgb.join(', '),
     '--accent-hover': toHex(hover),
     '--accent-2': toHex(partner),
-    '--on-accent': luminance(rgb) > 0.6 ? '#11131c' : '#ffffff',
+    '--on-accent': useWhite ? '#ffffff' : ON_ACCENT_DARK,
+    '--accent-strong': toHex(strong),
+    '--accent-strong-hover': toHex(strongHover),
+    '--accent-strong-2': toHex(strongPartner),
+    '--accent-text-d': toHex(fitContrast(rgb, TEXT_BG_DARK, 4.5, 1)),
+    '--accent-text-l': toHex(fitContrast(rgb, TEXT_BG_LIGHT, 4.5, -1)),
+    '--focus-d': toHex(fitContrast(rgb, FOCUS_BG_DARK, 3.2, 1)),
+    '--focus-l': toHex(fitContrast(rgb, FOCUS_BG_LIGHT, 3.2, -1)),
     '--adim': `rgba(${rgb.join(', ')}, 0.14)`
   }
 }

@@ -124,22 +124,33 @@
   --accent-2: #3d5a73 !important;
   --on-accent: #fbf4e6 !important;
   --adim: rgba(179, 53, 42, 0.12) !important;
+  /* the WCAG-safe accent family (lib/accent.js) is overridden too, so the
+     user's accent can't leak into solid fills / text / focus rings here */
+  --accent-strong: #b3352a !important;
+  --accent-strong-hover: #962a21 !important;
+  --accent-strong-2: #3d5a73 !important;
+  --accent-text: #9a2d23;
+  --focus-color: #9a2d23;
 
-  --pink: #b5586c;
-  --amber: #b3842c;
-  --green: #4f7d5c;
+  /* status + kin hues darkened to ≥4.5:1 on --elevated/--hover (text use) */
+  --pink: #94425a;
+  --amber: #7a5608;
+  --green: #3b6347;
   --danger: #9e2a1f;
+  --danger-text: #9e2a1f;
+  --danger-solid: #9e2a1f;
   --danger-rgb: 158, 42, 31;
   --kin-blood: #b3352a;
-  --kin-spouse: #a2496a;
-  --kin-marriage: #3f7f7a;
+  --kin-spouse: #94425a;
+  --kin-marriage: #336b66;
   --kin-step: #6b5a8e;
-  --kin-social: #4f7d5c;
-  --kin-distant: #857a68;
+  --kin-social: #3b6347;
+  --kin-distant: #665a4b;
 
   --t1: #1f1b15;
   --t2: #4a4236;
-  --t3: #75695a;
+  --t3: #665a4b; /* ≥4.5:1 on --bg, --elevated and --hover */
+  --control-border: rgba(48, 36, 20, 0.55);
 
   --shadow-sm: 0 1px 3px rgba(60, 40, 15, 0.12);
   --shadow: 0 6px 22px rgba(60, 40, 15, 0.14);
@@ -327,7 +338,7 @@
 /* counts read as small square seals */
 :where(:root[data-theme='ink']) .badge {
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1px rgba(179, 53, 42, 0.55);
   border-radius: 2px 3px 2px 4px;
   font-family: var(--font-ink-label);
@@ -406,7 +417,7 @@
   font-family: var(--font);
   font-size: 13.5px;
   background-color: rgba(255, 251, 240, 0.55);
-  border-color: rgba(48, 36, 20, 0.2);
+  border-color: var(--control-border);
   box-shadow: inset 0 1px 2px rgba(60, 40, 15, 0.06);
 }
 :where(:root[data-theme='ink'])
@@ -420,7 +431,7 @@
     textarea,
     select
   ):focus {
-  border-color: rgba(179, 53, 42, 0.6);
+  border-color: var(--focus-color);
   background-color: rgba(255, 252, 244, 0.85);
   box-shadow:
     inset 0 -1px 0 rgba(179, 53, 42, 0.5),

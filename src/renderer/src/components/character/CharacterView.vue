@@ -14,7 +14,12 @@
           <img v-if="person?.primary_image" :src="avatarUrl" alt="" />
           <span v-else>{{ (person?.name || '?').charAt(0) }}</span>
         </span>
-        <select v-model="personId" class="cv-select" :title="t('character.person')">
+        <select
+          v-model="personId"
+          class="cv-select"
+          :title="t('character.person')"
+          :aria-label="t('character.person')"
+        >
           <option v-for="p in store.persons" :key="p.id" :value="p.id">{{ p.name }}</option>
         </select>
       </label>
@@ -23,10 +28,17 @@
         class="cv-label-input"
         :value="draft.label"
         :placeholder="t('character.labelPh')"
+        :aria-label="t('character.labelPh')"
         @input="liveEdit((d) => (d.label = $event.target.value))"
         @change="endEdit"
       />
-      <div v-if="draft" class="cv-styles" role="tablist">
+      <div
+        v-if="draft"
+        v-tablist
+        class="cv-styles"
+        role="tablist"
+        :aria-label="t('a11y.character.stylesLabel')"
+      >
         <button
           v-for="s in STYLE_LIST"
           :key="s.id"
@@ -37,6 +49,10 @@
               (draft.style_id === s.id || (!stylePacks[draft.style_id] && s === STYLE_LIST[0]))
           }"
           role="tab"
+          :aria-selected="
+            !is3D &&
+            (draft.style_id === s.id || (!stylePacks[draft.style_id] && s === STYLE_LIST[0]))
+          "
           :title="styleBlurb(s.id)"
           @click="setStyle(s.id)"
         >
@@ -47,6 +63,7 @@
           class="cv-style cv-style-3d"
           :class="{ on: is3D }"
           role="tab"
+          :aria-selected="is3D"
           :title="styleBlurb(HUMAN3D_STYLE)"
           @click="setStyle(HUMAN3D_STYLE)"
         >
@@ -62,7 +79,7 @@
 
     <div class="cv-root" :class="{ 'cv-solo': !draft || show3D }">
       <!-- ── Wardrobe rail: grouped slot categories ─────────────────────────── -->
-      <aside v-if="draft && !show3D" class="cv-wardrobe">
+      <aside v-if="draft && !show3D" class="cv-wardrobe" :aria-label="t('a11y.character.wardrobe')">
         <div v-for="g in GROUPS" :key="g.id" class="cv-group">
           <div class="cv-group-label">{{ t('character.groups.' + g.id) }}</div>
           <button
@@ -74,12 +91,16 @@
               empty: !effectivePart(slotId),
               locked: locks.includes(slotId)
             }"
+            :aria-pressed="selectedSlot === slotId"
             :title="t('character.slots.' + slotId)"
             @click="selectSlot(slotId)"
           >
             <UiIcon class="cv-slot-icon" :name="slotIcon(slotId)" :size="18" />
             <span class="cv-slot-name">{{ t('character.slots.' + slotId) }}</span>
             <UiIcon v-if="locks.includes(slotId)" class="cv-slot-lock" name="lock" :size="11" />
+            <span v-if="locks.includes(slotId)" class="sr-only">{{
+              t('a11y.character.locked')
+            }}</span>
           </button>
         </div>
       </aside>
@@ -107,7 +128,7 @@
             @thumb="onThumb3D"
           />
           <Transition name="cv-toast">
-            <div v-if="toast" class="cv-toast">{{ toast }}</div>
+            <div v-if="toast" class="cv-toast" role="status">{{ toast }}</div>
           </Transition>
         </div>
         <div v-else class="cv-stage-area">
@@ -200,6 +221,7 @@
                 :key="c.id"
                 class="cv-chip"
                 :class="{ on: cameraMode === c.id }"
+                :aria-pressed="cameraMode === c.id"
                 :title="t('character.cams.' + c.id)"
                 @click="cameraMode = c.id"
               >
@@ -215,6 +237,7 @@
                 :key="b.id"
                 class="cv-bd"
                 :class="{ on: (draft.backdrop || 'studio') === b.id }"
+                :aria-pressed="(draft.backdrop || 'studio') === b.id"
                 :title="t('character.backdrops.' + b.id)"
                 :aria-label="t('character.backdrops.' + b.id)"
                 @click="setBackdrop(b.id)"
@@ -225,6 +248,7 @@
               <button
                 class="cv-bd"
                 :class="{ on: fx }"
+                :aria-pressed="fx"
                 :title="t('character.fxToggle')"
                 :aria-label="t('character.fxToggle')"
                 @click="toggleFx"
@@ -240,11 +264,14 @@
                 :key="e.id"
                 class="cv-emote"
                 :class="{ on: (draft.expression || 'neutral') === e.id }"
+                :aria-pressed="(draft.expression || 'neutral') === e.id"
                 :title="t('character.expr.' + e.id)"
                 :aria-label="t('character.expr.' + e.id)"
                 @click="setExpression(e.id)"
                 @pointerenter="emote = e.id"
                 @pointerleave="emote = null"
+                @focus="emote = e.id"
+                @blur="emote = null"
               >
                 <UiIcon :name="e.icon" :size="18" />
               </button>
@@ -325,7 +352,7 @@
           </template>
 
           <Transition name="cv-toast">
-            <div v-if="toast" class="cv-toast">{{ toast }}</div>
+            <div v-if="toast" class="cv-toast" role="status">{{ toast }}</div>
           </Transition>
 
           <Teleport to="body">
@@ -351,6 +378,7 @@
               :key="doc.id"
               class="cv-look"
               :class="{ active: doc.id === activeDocId }"
+              :aria-current="doc.id === activeDocId ? 'true' : undefined"
               @click="activeDocId = doc.id"
             >
               <img class="cv-look-thumb" :src="thumbOf(doc)" alt="" />
@@ -379,12 +407,21 @@
 
       <!-- ── Inspector ──────────────────────────────────────────────────────── -->
       <aside v-if="draft && !show3D" class="cv-inspector">
-        <nav class="cv-tabs">
+        <nav
+          v-tablist
+          class="cv-tabs"
+          role="tablist"
+          :aria-label="t('a11y.character.inspectorTabs')"
+        >
           <button
             v-for="tab in TABS"
+            :id="'cv-tab-' + tab.id"
             :key="tab.id"
             class="cv-tab"
             :class="{ on: inspectorTab === tab.id }"
+            role="tab"
+            aria-controls="cv-tabpanel"
+            :aria-selected="inspectorTab === tab.id"
             @click="inspectorTab = tab.id"
           >
             <UiIcon class="cv-tab-icon" :name="tab.icon" :size="18" />
@@ -392,7 +429,12 @@
           </button>
         </nav>
 
-        <div class="cv-tab-body">
+        <div
+          id="cv-tabpanel"
+          class="cv-tab-body"
+          role="tabpanel"
+          :aria-labelledby="'cv-tab-' + inspectorTab"
+        >
           <Transition name="cv-pane" mode="out-in">
             <!-- Parts -->
             <div v-if="inspectorTab === 'parts'" key="parts" class="cv-pane">
@@ -405,6 +447,7 @@
                   <button
                     class="cv-mini"
                     :class="{ on: currentSlotState.flip }"
+                    :aria-pressed="!!currentSlotState.flip"
                     :title="t('character.flipPart')"
                     :aria-label="t('character.flipPart')"
                     @click="flipSlot"
@@ -414,6 +457,7 @@
                   <button
                     class="cv-mini"
                     :class="{ on: locks.includes(selectedSlot) }"
+                    :aria-pressed="locks.includes(selectedSlot)"
                     :title="t('character.lockHint')"
                     :aria-label="t('character.lockHint')"
                     @click="toggleLock(selectedSlot)"
@@ -468,6 +512,7 @@
                   <button
                     class="cv-mini"
                     :class="{ on: locks.includes('palette') }"
+                    :aria-pressed="locks.includes('palette')"
                     :title="t('character.lockHint')"
                     :aria-label="t('character.lockHint')"
                     @click="toggleLock('palette')"
@@ -481,6 +526,7 @@
                     :key="i"
                     class="cv-preset"
                     :title="t('character.applyPreset')"
+                    :aria-label="t('a11y.character.preset', { n: i + 1 })"
                     @click="applyPreset(p)"
                   >
                     <span
@@ -551,6 +597,8 @@
                 <input
                   class="cv-age-slider"
                   type="range"
+                  :aria-label="t('character.age')"
+                  :aria-valuetext="ageStage"
                   min="-1"
                   max="1"
                   step="0.05"
@@ -575,6 +623,7 @@
                   <button
                     class="cv-mini"
                     :class="{ on: locks.includes('morph') }"
+                    :aria-pressed="locks.includes('morph')"
                     :title="t('character.lockHint')"
                     :aria-label="t('character.lockHint')"
                     @click="toggleLock('morph')"
@@ -611,6 +660,7 @@
                     min="0"
                     class="cv-age-input"
                     :placeholder="t('character.ageFrom')"
+                    :aria-label="t('character.ageFrom')"
                     :value="draft.age_from ?? ''"
                     @input="liveEdit((d) => (d.age_from = toAge($event.target.value)))"
                     @change="endEdit"
@@ -621,6 +671,7 @@
                     min="0"
                     class="cv-age-input"
                     :placeholder="t('character.ageTo')"
+                    :aria-label="t('character.ageTo')"
                     :value="draft.age_to ?? ''"
                     @input="liveEdit((d) => (d.age_to = toAge($event.target.value)))"
                     @change="endEdit"
@@ -686,6 +737,7 @@
                     v-model="dnaInput"
                     class="cv-dna-input"
                     :placeholder="t('character.pasteDna')"
+                    :aria-label="t('character.pasteDna')"
                   />
                   <button class="cv-soft-btn" :disabled="!dnaInput.trim()" @click="applyDNA">
                     {{ t('character.apply') }}
@@ -747,6 +799,7 @@ import { docToSvg } from './render/svgExport'
 import { BACKDROPS, paintBackdrop } from './render/backdrops'
 import { confirmDialog, toast as appToast } from '../../lib/dialogs.js'
 import Character3DEditor from './human3d/Character3DEditor.vue'
+import { singleKeyAllowed } from '../../lib/shortcuts'
 import { HUMAN3D_STYLE, sanitizeModel3D } from '../../../../shared/character3d'
 import {
   inheritModel3D,
@@ -833,7 +886,15 @@ function writePref(key, value) {
     /* private mode — the preference just doesn't stick */
   }
 }
-const fx = ref(readPref('ft.character.fx', '1') !== '0')
+// Ambient motion defaults off for people who asked the OS for less motion.
+const prefersReducedMotion = (() => {
+  try {
+    return !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+  } catch {
+    return false
+  }
+})()
+const fx = ref(readPref('ft.character.fx', prefersReducedMotion ? '0' : '1') !== '0')
 function toggleFx() {
   fx.value = !fx.value
   writePref('ft.character.fx', fx.value ? '1' : '0')
@@ -1668,6 +1729,7 @@ function onKeydown(e) {
     return
   }
   if (e.ctrlKey || e.metaKey || e.altKey) return
+  if (!singleKeyAllowed(e)) return
   if (is3D.value) {
     if (key === 'r') editor3d.value?.onKey('r')
     return
@@ -1737,7 +1799,7 @@ watch(
   align-items: center;
   justify-content: center;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-weight: 700;
   box-shadow: 0 0 0 2px var(--adim);
 }
@@ -1758,6 +1820,14 @@ watch(
   font-family: var(--font);
   font-size: 13px;
   outline: none;
+}
+
+.cv-select:focus-visible,
+.cv-label-input:focus-visible,
+.cv-dna-input:focus-visible,
+.cv-age-input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 
 .cv-select {
@@ -1809,8 +1879,8 @@ watch(
 }
 
 .cv-style.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   box-shadow: 0 4px 14px var(--adim);
 }
 
@@ -1847,7 +1917,7 @@ watch(
   right: -4px;
   padding: 1px 5px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #7c5cff, #2bb8ff);
+  background: linear-gradient(135deg, #5a3fe0, #0b72c4);
   color: #fff;
   font-size: 11px;
   font-weight: 800;
@@ -1996,7 +2066,7 @@ watch(
 }
 
 .cv-slot-btn.active .cv-slot-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   transform: scale(1.15);
 }
 
@@ -2046,7 +2116,7 @@ watch(
 }
 
 .cv-empty-mark {
-  color: var(--accent);
+  color: var(--accent-text);
   filter: drop-shadow(0 6px 18px var(--adim));
 }
 
@@ -2088,7 +2158,7 @@ watch(
   font-weight: 800;
   letter-spacing: 2px;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cv-chooser-title {
@@ -2200,6 +2270,7 @@ watch(
   font-size: 13px;
   color: var(--t2);
   cursor: pointer;
+  min-height: 24px;
 }
 
 .cv-check input {
@@ -2251,8 +2322,8 @@ watch(
 }
 
 .cv-chip.on {
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
 }
 
 .cv-backdrops {
@@ -2294,7 +2365,7 @@ watch(
 
 .cv-bd.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
@@ -2345,7 +2416,7 @@ watch(
 
 .cv-emote.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1.5px var(--accent);
 }
 
@@ -2404,7 +2475,7 @@ watch(
 
 .cv-pill-primary {
   padding: 0 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 12.5px;
   font-weight: 700;
 }
@@ -2423,8 +2494,8 @@ watch(
   transform: translateX(-50%);
   padding: 7px 16px;
   border-radius: 999px;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   font-size: 12.5px;
   font-weight: 700;
   box-shadow: var(--shadow);
@@ -2534,7 +2605,7 @@ watch(
 }
 
 .cv-look-add:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .cv-look-enter-active {
@@ -2599,7 +2670,7 @@ watch(
 }
 
 .cv-tab.on .cv-tab-icon {
-  color: var(--accent);
+  color: var(--accent-text);
   transform: scale(1.1);
 }
 
@@ -2731,8 +2802,8 @@ watch(
 .cv-view input[type='range']::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 15px;
-  height: 15px;
+  width: 20px;
+  height: 20px;
   border-radius: 50%;
   background: var(--accent);
   border: 2px solid var(--surface);
@@ -2759,7 +2830,7 @@ watch(
 .cv-age-badge {
   font-size: 12px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
   padding: 2px 10px;
   border-radius: 999px;

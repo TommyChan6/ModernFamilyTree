@@ -288,12 +288,16 @@ math is pure in `kinship/kinshipGraph.ts` + `kinshipNames.ts`.
 
 ## Action wheel (edit modes)
 
-Holding **Tab** over the canvas blooms a radial menu of eight directional slots under
+Holding **W** anywhere on the graph view (or **Tab** while the canvas has *mouse*
+focus; a keyboard-focused canvas never captures Tab, so keyboard users can always
+Tab onward — WCAG 2.1.2) blooms a radial menu of eight directional slots under
 the cursor ([`ActionWheel.vue`](../src/renderer/src/components/graph/ActionWheel.vue));
 flick toward a slot and release to enter that **edit mode**. While a mode is live a
 HUD chip names it at the bottom of the canvas and plain clicks route to its verb
 instead of selecting (`handleModeClick` in `GraphCanvas.vue`); modifier gestures
-(shift multi-select, ctrl trace) keep working. Esc or a quick Tab tap exits.
+(shift multi-select, ctrl trace) keep working. Esc or a quick Tab tap exits. With the
+wheel open the arrow keys aim at a sector and Enter commits; `W` is a bare-letter
+shortcut, so it obeys Settings → General → Single-key shortcuts.
 
 Mode kinds live in the pure catalog
 [`wheelModes.js`](../src/renderer/src/components/graph/wheelModes.js): `add` (click

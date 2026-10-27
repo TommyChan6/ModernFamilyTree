@@ -56,7 +56,11 @@
               <span class="asc-main">
                 <span class="asc-src">
                   <template v-if="c.kind === 'tag'">
-                    <i class="asc-tagdot" :style="{ background: c.tag.color }"></i>
+                    <i
+                      class="asc-tagdot"
+                      aria-hidden="true"
+                      :style="{ background: c.tag.color }"
+                    ></i>
                     <span class="asc-name">{{ defaultNameLabel(c.tag.label) }}</span>
                   </template>
                   <template v-else>
@@ -118,7 +122,12 @@
             <UiIcon name="x" :size="15" />
           </button>
         </div>
-        <div v-if="store.caps.tags" class="seg as-kinds" role="radiogroup">
+        <div
+          v-if="store.caps.tags"
+          class="seg as-kinds"
+          role="radiogroup"
+          :aria-label="t('auras.addTitle')"
+        >
           <button
             v-for="k in ['tag', 'trait']"
             :key="k"
@@ -146,7 +155,7 @@
               class="as-pick-row"
               @click="pickTag(tg)"
             >
-              <i class="asc-tagdot" :style="{ background: tg.color }"></i>
+              <i class="asc-tagdot" aria-hidden="true" :style="{ background: tg.color }"></i>
               <span class="as-pick-name">{{ defaultNameLabel(tg.label) }}</span>
               <span v-if="hasTagAura(tg)" class="as-pick-has">
                 <UiIcon name="sparkles" :size="11" />{{ t('auras.hasEffect') }}
@@ -753,6 +762,8 @@ watch(
   flex: none;
   width: var(--ctl-xs);
   height: var(--ctl-xs);
+  min-width: 24px;
+  min-height: 24px;
   padding: 0;
   border: none;
   border-radius: var(--r-sm);
@@ -764,7 +775,7 @@ watch(
     background var(--dur) ease;
 }
 .asc-remove:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.1);
 }
 .asc-body {
@@ -898,7 +909,7 @@ watch(
   gap: 3px;
   font-size: 11px;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .as-pick-none {
   margin: 6px 4px;

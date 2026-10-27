@@ -2,6 +2,8 @@
   <div
     ref="rootEl"
     class="board"
+    role="region"
+    :aria-label="t('directory.modes.board.label')"
     :class="{ light: isLight, 'is-far': lod === 'far' }"
     @pointerdown="onDown"
     @pointermove="onHoverMove"
@@ -20,7 +22,7 @@
     </div>
 
     <!-- The world: ONE transform for pan/zoom; items only re-render on cull. -->
-    <div ref="worldEl" class="world">
+    <div ref="worldEl" class="world" role="list" :aria-label="t('rail.directory')">
       <svg ref="svgEl" class="yarn" width="1" height="1" overflow="visible" aria-hidden="true">
         <g v-for="e in edgeViews" :key="e.key" class="y" :class="e.cls" :style="e.style">
           <path class="y-shadow" :d="e.d" />
@@ -32,29 +34,43 @@
       <div
         v-for="v in polViews"
         :key="v.id"
-        class="pol"
-        :class="v.cls"
-        :data-pid="v.id"
-        :style="v.style"
-        @pointerenter="onPolEnter(v.id)"
-        @pointerleave="onPolLeave(v.id)"
+        class="a11y-li"
+        role="listitem"
+        :aria-setsize="persons.length"
+        :aria-posinset="(indexOfId.get(v.id) ?? 0) + 1"
       >
-        <div class="pol-in" :style="v.inStyle">
-          <div v-if="lod === 'far'" class="pol-far" :style="{ '--pin': v.pin }">
-            <i></i>
-          </div>
-          <PolaroidCard v-else :person="v.p" :dead="v.dead" :pin="v.pin" :tags="v.tags" />
+        <div
+          v-clickable
+          class="pol"
+          :class="v.cls"
+          :data-pid="v.id"
+          :style="v.style"
+          :aria-label="personLabel(v.p)"
+          :aria-current="v.selected ? 'true' : undefined"
+          :aria-description="t('a11y.people.boardMoveHint')"
+          @pointerenter="onPolEnter(v.id)"
+          @pointerleave="onPolLeave(v.id)"
+          @focus="onPolEnter(v.id)"
+          @blur="onPolLeave(v.id)"
+          @keydown="onPolKey($event, v.id)"
+        >
+          <div class="pol-in" :style="v.inStyle">
+            <div v-if="lod === 'far'" class="pol-far" :style="{ '--pin': v.pin }">
+              <i></i>
+            </div>
+            <PolaroidCard v-else :person="v.p" :dead="v.dead" :pin="v.pin" :tags="v.tags" />
 
-          <svg v-if="v.selected" class="pol-mark" :viewBox="MARK_BOX" aria-hidden="true">
-            <path :d="markD(v.id)" pathLength="1" />
-          </svg>
+            <svg v-if="v.selected" class="pol-mark" :viewBox="MARK_BOX" aria-hidden="true">
+              <path :d="markD(v.id)" pathLength="1" />
+            </svg>
 
-          <div
-            v-if="v.hover && !v.cls.lifted && lod !== 'far' && caseLines(v.p).length"
-            class="pol-case"
-          >
-            <div v-for="(l, i) in caseLines(v.p)" :key="i" class="pol-case-line">
-              <UiIcon v-if="l.icon" class="pol-case-icon" :name="l.icon" :size="11" />{{ l.text }}
+            <div
+              v-if="v.hover && !v.cls.lifted && lod !== 'far' && caseLines(v.p).length"
+              class="pol-case"
+            >
+              <div v-for="(l, i) in caseLines(v.p)" :key="i" class="pol-case-line">
+                <UiIcon v-if="l.icon" class="pol-case-icon" :name="l.icon" :size="11" />{{ l.text }}
+              </div>
             </div>
           </div>
         </div>
@@ -76,6 +92,7 @@
 
       <div class="board-ui" @pointerdown.stop @wheel.stop.prevent>
         <button
+          type="button"
           class="bu-btn"
           :title="t('directory.board.zoomOut')"
           :aria-label="t('directory.board.zoomOut')"
@@ -85,6 +102,7 @@
         </button>
         <span ref="zoomText" class="bu-zoom">100%</span>
         <button
+          type="button"
           class="bu-btn"
           :title="t('directory.board.zoomIn')"
           :aria-label="t('directory.board.zoomIn')"
@@ -93,11 +111,17 @@
           <UiIcon name="plus" :size="14" />
         </button>
         <span class="bu-sep"></span>
-        <button class="bu-btn bu-wide" :title="t('directory.board.fitTitle')" @click="fitAnimated">
+        <button
+          type="button"
+          class="bu-btn bu-wide"
+          :title="t('directory.board.fitTitle')"
+          @click="fitAnimated"
+        >
           <UiIcon name="maximize" :size="14" />
           {{ t('directory.board.fit') }}
         </button>
         <button
+          type="button"
           class="bu-btn bu-wide"
           :disabled="!hasMoved"
           :title="t('directory.board.tidyTitle')"
@@ -121,6 +145,7 @@ import { useMainStore } from '../../store/index.js'
 import { isDeceased, ageOf } from './peopleLayout.js'
 import { useThumbnail } from './useThumbnail.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 import { useI18n } from '../../i18n'
 import { defaultNameLabel } from '../../lib/dataLabels'
 import {
@@ -319,6 +344,7 @@ function posOf(id) {
 
 // ── Strings ─────────────────────────────────────────────────────────────────
 const shownIds = computed(() => new Set(props.persons.map((p) => p.id)))
+const indexOfId = computed(() => new Map(props.persons.map((p, i) => [p.id, i])))
 const edges = computed(() => {
   const ids = shownIds.value
   const pairs = new Map()
@@ -702,6 +728,30 @@ function onBoardLeave() {
   lamp.ty = viewH * 0.42
   kick()
 }
+// Keyboard: Enter/Space opens the person; arrows carry the polaroid (the drag alternative).
+const NUDGE = 24
+function onPolKey(e, id) {
+  if (e.target !== e.currentTarget || e.altKey || e.ctrlKey || e.metaKey) return
+  const d = {
+    ArrowLeft: [-NUDGE, 0],
+    ArrowRight: [NUDGE, 0],
+    ArrowUp: [0, -NUDGE],
+    ArrowDown: [0, NUDGE]
+  }[e.key]
+  if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault()
+    store.selectPerson(id)
+  } else if (d) {
+    e.preventDefault()
+    const b = posOf(id) || { x: 0, y: 0 }
+    let z = 0
+    for (const v of Object.values(overrides.value)) z = Math.max(z, v.z || 0)
+    overrides.value = { ...overrides.value, [id]: { x: b.x + d[0], y: b.y + d[1], z: z + 1 } }
+    hintGone.value = true
+    persist()
+    kick()
+  }
+}
 function onPolEnter(id) {
   if (gesture) return
   hoverId.value = id
@@ -1001,6 +1051,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 /* ── Surface + material palette ─────────────────────────────────────────── */
 .board {
   /* Dark theme: a dim, lamp-lit board */
@@ -1382,7 +1435,7 @@ onBeforeUnmount(() => {
   min-height: 30px;
   padding: 4px 4px 5px;
   font-family: var(--hand);
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   line-height: 1.15;
   color: var(--ink);

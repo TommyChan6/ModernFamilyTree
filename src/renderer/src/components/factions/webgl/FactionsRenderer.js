@@ -120,7 +120,8 @@ export class FactionsRenderer {
     // 水墨 Ink theme (setInk): wash pools, brush threads/arcs, ink roundels,
     // drifting mist and drop ripples; the overlay text lives in FactionsInk.js.
     this.ink = false
-    this._reduced = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    this._reducedMq = window.matchMedia?.('(prefers-reduced-motion: reduce)') ?? null
+    this._reduced = !!this._reducedMq?.matches
     this._fontsOk = false
     this._lastRenderTs = 0
     this._ripples = [] // { x, y, rgb, start }
@@ -138,6 +139,16 @@ export class FactionsRenderer {
     this.zones.setMotion(this._reduced ? 0 : 1)
     this.membranes.setMotion(this._reduced ? 0 : 1)
     this.scene.add(this.mist.object3d)
+    // The OS setting can flip while the view is open — follow it live.
+    this._onReducedChange = () => {
+      this._reduced = !!this._reducedMq?.matches
+      const m = this._reduced ? 0 : 1
+      this.mist.setMotion(m)
+      this.zones.setMotion(m)
+      this.membranes.setMotion(m)
+      this.requestRedraw()
+    }
+    this._reducedMq?.addEventListener?.('change', this._onReducedChange)
 
     this.picker = new Picker()
     this._frame = this._frame.bind(this)
@@ -984,6 +995,7 @@ export class FactionsRenderer {
 
   dispose() {
     this.disposed = true
+    this._reducedMq?.removeEventListener?.('change', this._onReducedChange)
     this._glCanvas?.removeEventListener('webglcontextlost', this._onContextLost)
     this._glCanvas?.removeEventListener('webglcontextrestored', this._onContextRestored)
     this.atlas.dispose()

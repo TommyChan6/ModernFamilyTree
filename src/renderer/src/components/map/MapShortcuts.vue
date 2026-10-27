@@ -1,9 +1,9 @@
 <template>
   <div class="msc-veil" @pointerdown.self="emit('close')" @wheel.stop>
-    <section class="msc" role="dialog" :aria-label="t('map.keys.title')">
+    <section ref="dialogEl" class="msc" role="dialog" aria-modal="true" aria-labelledby="msc-title">
       <header class="msc-head">
         <UiIcon name="keyboard" :size="18" />
-        <h2 class="msc-title">{{ t('map.keys.title') }}</h2>
+        <h2 id="msc-title" class="msc-title">{{ t('map.keys.title') }}</h2>
         <button
           class="msc-x"
           :title="t('map.inspector.close')"
@@ -27,13 +27,15 @@
           </div>
         </div>
       </div>
+      <p class="msc-note">{{ t('a11y.map.singleKeyNote') }}</p>
     </section>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
+import { useModalA11y } from '../../lib/a11y'
 import UiIcon from '../ui/UiIcon.js'
 import { ALL_TOOLS } from './mapKinds'
 
@@ -41,6 +43,10 @@ import { ALL_TOOLS } from './mapKinds'
 // tool catalog so the sheet can never drift from what the keys really do.
 const emit = defineEmits(['close'])
 const { t } = useI18n()
+// Esc is already handled by MapView's key layer; this adds focus-in, the Tab
+// trap and focus return.
+const dialogEl = ref(null)
+useModalA11y(dialogEl)
 
 const mod = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl'
 
@@ -72,6 +78,9 @@ const groups = computed(() => [
     id: 'view',
     rows: [
       { label: t('map.keys.pan'), keys: ['Space+drag'] },
+      { label: t('a11y.map.keysPan'), keys: ['← ↑ → ↓', 'Shift'] },
+      { label: t('a11y.map.keysSelect'), keys: ['PgUp', 'PgDn'] },
+      { label: t('a11y.map.keysInspector'), keys: ['Enter'] },
       { label: t('map.keys.zoom'), keys: ['+', '−'] },
       { label: t('map.keys.fit'), keys: ['0'] },
       { label: t('map.keys.find'), keys: [mod + '+F'] },
@@ -85,6 +94,11 @@ const groups = computed(() => [
 </script>
 
 <style scoped>
+.msc-note {
+  margin: 12px 2px 0;
+  font-size: var(--fs-sm);
+  color: var(--t2);
+}
 .msc-veil {
   position: absolute;
   inset: 0;

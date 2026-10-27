@@ -2,7 +2,7 @@
   <!-- A live miniature of the person's graph node: gender-gradient fill,
        optional portrait, breathing highlight ring, and the composed label. -->
   <div class="np">
-    <div class="np-stage">
+    <div class="np-stage" aria-hidden="true">
       <div v-if="ringColor != null" class="np-ring" :style="{ '--ring-c': ringCss }"></div>
       <div class="np-node" :style="{ '--node-c': color }">
         <img v-if="image" :src="image" class="np-img" alt="" />

@@ -26,7 +26,7 @@
       </p>
 
       <!-- Sign-up confirmation notice (email confirmation is on) -->
-      <div v-if="notice" class="notice">
+      <div v-if="notice" class="notice" role="status">
         <UiIcon class="notice-icon" name="mail" :size="16" />
         <span>{{ notice }}</span>
       </div>
@@ -57,7 +57,7 @@
           />
         </label>
 
-        <p v-if="error" class="error">{{ error }}</p>
+        <p v-if="error" class="error" role="alert">{{ error }}</p>
 
         <button class="btn-primary" type="submit" :disabled="busy">
           {{ busy ? t('auth.sb.wait') : isSignUp ? t('auth.sb.signUp') : t('auth.signIn') }}
@@ -159,13 +159,14 @@ async function submit() {
   font-size: 13px;
   font-weight: 600;
   cursor: pointer;
+  min-height: 24px;
   padding: 0;
   margin-bottom: 14px;
   transition: color 0.15s ease;
 }
 
 .back-btn:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .brand {
@@ -177,7 +178,7 @@ async function submit() {
 
 .brand-mark {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .brand-name {
@@ -223,7 +224,7 @@ async function submit() {
 .field input {
   width: 100%;
   padding: 10px 12px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 9px;
   background: var(--elevated);
   color: var(--t1);
@@ -240,6 +241,11 @@ async function submit() {
   box-shadow: 0 0 0 3px var(--adim);
 }
 
+.field input:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
+}
+
 .field input:disabled {
   opacity: 0.6;
 }
@@ -250,7 +256,7 @@ async function submit() {
   border-radius: 8px;
   background: rgba(var(--danger-rgb), 0.12);
   border: 1px solid rgba(var(--danger-rgb), 0.35);
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 13px;
 }
 
@@ -270,7 +276,7 @@ async function submit() {
 .notice-icon {
   flex-shrink: 0;
   margin-top: 2px;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .btn-primary {
@@ -278,7 +284,7 @@ async function submit() {
   padding: 11px 14px;
   border: none;
   border-radius: 9px;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 14px;
@@ -312,11 +318,12 @@ async function submit() {
 .toggle-btn {
   border: none;
   background: transparent;
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font);
   font-size: 13px;
   font-weight: 700;
   cursor: pointer;
+  min-height: 24px;
   padding: 0 2px;
 }
 

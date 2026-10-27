@@ -3,9 +3,12 @@
     <!-- Toolbar trigger (the Style Studio shows the gallery inline instead) -->
     <button
       v-if="!inline"
+      ref="btnEl"
+      type="button"
       class="csp-btn"
       :class="{ open }"
       :title="t('directory.cardStyle.current', { style: styleLabel(current.id) })"
+      aria-haspopup="true"
       :aria-expanded="open"
       @click="toggle"
     >
@@ -16,7 +19,12 @@
 
     <!-- Floating gallery -->
     <Transition name="csp-pop">
-      <div v-if="open || inline" class="csp-panel">
+      <div
+        v-if="open || inline"
+        class="csp-panel"
+        role="group"
+        :aria-label="t('directory.cardStyle.title')"
+      >
         <div v-if="!inline" class="csp-head">
           <span class="csp-title">{{ t('directory.cardStyle.title') }}</span>
           <span class="csp-sub">{{ t('directory.cardStyle.sub') }}</span>
@@ -25,8 +33,11 @@
           <button
             v-for="(s, i) in STYLES"
             :key="s.id"
+            type="button"
             class="csp-item"
             :class="{ active: s.id === store.cardStyle }"
+            :aria-pressed="s.id === store.cardStyle"
+            :aria-label="styleLabel(s.id)"
             :style="{ '--i': i }"
             :title="styleBlurb(s.id)"
             @click="pick(s.id)"
@@ -143,10 +154,12 @@ function pick(id) {
 function onDocPointerDown(e) {
   if (open.value && rootEl.value && !rootEl.value.contains(e.target)) open.value = false
 }
+const btnEl = ref(null)
 function onDocKeydown(e) {
   if (open.value && e.key === 'Escape') {
     e.stopPropagation()
     open.value = false
+    btnEl.value?.focus()
   }
 }
 onMounted(() => {
@@ -350,7 +363,7 @@ onUnmounted(() => {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-strong);
   color: var(--on-accent);
   display: flex;
   align-items: center;

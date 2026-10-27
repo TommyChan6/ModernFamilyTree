@@ -1,5 +1,5 @@
 <template>
-  <canvas ref="canvasEl" class="mst"></canvas>
+  <canvas ref="canvasEl" class="mst" aria-hidden="true"></canvas>
 </template>
 
 <script setup>

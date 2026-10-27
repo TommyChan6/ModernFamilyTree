@@ -685,6 +685,16 @@ otherwise render as the light theme. Tests: `tests/medievalArt.test.js`.
   feedback. Control heights `--ctl-xs/sm/md/lg` (24/28/32/40px) and text sizes
   `--fs-xs…xl`: every control in one toolbar/strip shares ONE height step.
   Readable copy never below 11px; dim text with `--t2`/`--t3`, never `opacity`.
+- **Accessibility (WCAG 2.2 AA; full contract in [`docs/accessibility.md`](docs/accessibility.md)):**
+  text uses `--accent-text` / `--danger-text` (never raw `var(--accent)`), solid accent fills use
+  `--accent-strong` + `--on-accent`, form borders `--control-border`, focus `--focus-color`
+  (`tests/a11yTokens.test.js` pins the contrast per theme). Dialogs use `useModalA11y` from
+  `lib/a11y.ts` + `role="dialog" aria-modal`; non-button click targets use `v-clickable` (or a real
+  `<button>`); tablists use `v-tablist`; toggles `aria-pressed`; icon-only buttons need an
+  `aria-label`; every `<canvas>` is `aria-hidden` or `role="application"`/`img` with a label and a
+  `CanvasAlt` text alternative; bare-key hotkeys are gated with `singleKeyAllowed(e)`
+  (`lib/shortcuts.ts`); a rule that removes `outline` needs a `:focus-visible` style. Accessibility
+  strings live under `a11y.*` in all four locales. `tests/a11yGuard.test.js` enforces the source rules.
 - **Icons: no emoji, ever** (their per-OS font metrics knock button contents
   off-centre; `tests/uiIcons.test.js` fails on emoji in source). Every icon is a
   NAME from `components/ui/icons.js` — Lucide kebab-case names from the curated

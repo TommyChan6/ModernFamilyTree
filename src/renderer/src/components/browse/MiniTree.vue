@@ -33,7 +33,11 @@
     @pointercancel="onUp"
     @dblclick="fit"
   >
-    <svg class="mt-svg">
+    <svg
+      class="mt-svg"
+      role="group"
+      :aria-label="t('a11y.browse.tree', { n: layout.nodes.length })"
+    >
       <g :transform="`translate(${view.tx} ${view.ty}) scale(${view.k})`">
         <path
           v-for="(l, i) in fullLinks"
@@ -48,6 +52,10 @@
           v-for="n in layout.nodes"
           :key="n.id"
           class="mt-node"
+          role="button"
+          tabindex="0"
+          :aria-label="nodeLabel(n)"
+          :aria-pressed="n.id === selected"
           :class="[
             n.gender,
             {
@@ -60,6 +68,7 @@
           @pointerenter="hover = n.id"
           @pointerleave="hover = null"
           @click.stop="pick(n.id)"
+          @keydown.enter.space.self.prevent="pick(n.id)"
         >
           <circle class="mt-halo" r="24" />
           <circle class="mt-dot" r="16" />
@@ -74,6 +83,8 @@
 
 <script setup>
 import { computed, reactive, ref, onMounted, onUnmounted, nextTick, watch } from 'vue'
+import { useI18n } from '../../i18n'
+import { genderLabel } from '../../lib/dataLabels'
 
 const props = defineProps({
   /** TreeLayout from browseModel.treeOf() */
@@ -84,6 +95,13 @@ const props = defineProps({
   highlight: { type: Array, default: () => [] }
 })
 const emit = defineEmits(['pick'])
+
+const { t } = useI18n()
+// Spoken name of a node: name, role and (colour-coded) gender in words.
+function nodeLabel(n) {
+  const g = n.gender === 'm' ? genderLabel('male') : n.gender === 'f' ? genderLabel('female') : ''
+  return [n.name, n.role, g].filter(Boolean).join(', ')
+}
 
 const ROW = 1.35 // cover row height in layout units
 const UX = 96 // full-view px per layout unit
@@ -361,6 +379,10 @@ function zoomCenter(f) {
   opacity: 0.18;
 }
 
+.mt-node:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 3px;
+}
 .mt-node {
   cursor: pointer;
   transition: opacity 0.2s ease;

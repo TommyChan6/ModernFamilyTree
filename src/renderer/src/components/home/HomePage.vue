@@ -4,12 +4,15 @@
     <div ref="auraRef" class="cursor-aura" aria-hidden="true"></div>
 
     <!-- ── Nav ─────────────────────────────────────────────────────────── -->
+    <button type="button" class="sr-only-focusable" @click="focusMain">
+      {{ t('a11y.home.skip') }}
+    </button>
     <header class="nav" :class="{ scrolled }" :style="{ '--progress': scrollProgress }">
       <button class="nav-logo" type="button" @click="scrollTo('top')">
         <span class="nav-logo-mark"><UiIcon name="tree-deciduous" :size="18" /></span>
         <span class="nav-logo-name">Family Tree</span>
       </button>
-      <nav class="nav-links">
+      <nav class="nav-links" :aria-label="t('a11y.home.sections')">
         <button type="button" @click="scrollTo('features')">{{ t('home.nav.features') }}</button>
         <button type="button" @click="scrollTo('views')">{{ t('home.nav.views') }}</button>
         <button type="button" @click="scrollTo('explore')">{{ t('home.nav.explore') }}</button>
@@ -21,6 +24,7 @@
           :class="{ on: store.isInk }"
           type="button"
           :title="store.isInk ? t('topbar.inkOff') : t('topbar.inkOn')"
+          :aria-label="store.isInk ? t('topbar.inkOff') : t('topbar.inkOn')"
           :aria-pressed="store.isInk"
           @click="store.toggleInk()"
         >
@@ -67,210 +71,215 @@
     </header>
 
     <!-- ── Hero ────────────────────────────────────────────────────────── -->
-    <section ref="heroRef" class="hero" @click="onHeroClick">
-      <!-- 水墨 ink theme: paper, hills and a 家 watermark under the constellation -->
-      <InkBackdrop watermark="家" />
-      <div class="hero-aurora" aria-hidden="true">
-        <div class="aurora-blob blob-a"></div>
-        <div class="aurora-blob blob-b"></div>
-        <div class="aurora-blob blob-c"></div>
-      </div>
-      <canvas ref="heroCanvas" class="hero-canvas"></canvas>
-      <div class="hero-vignette"></div>
-      <div class="hero-grain" aria-hidden="true"></div>
-
-      <div class="hero-content" :style="heroParallax">
-        <p class="hero-eyebrow">
-          <UiIcon name="sparkle" :size="12" />
-          {{ t('home.hero.eyebrow') }}
-          <UiIcon name="sparkle" :size="12" />
-        </p>
-        <h1 class="hero-title" :class="{ cjk: isCjk }" :aria-label="t('home.hero.titleLabel')">
-          <span
-            v-for="(word, i) in titleWords"
-            :key="i"
-            class="word"
-            :class="{ grad: word.grad }"
-            :style="{ animationDelay: 0.2 + i * 0.09 + 's' }"
-            >{{ word.text }}</span
-          >
-        </h1>
-        <p class="hero-sub">{{ t('home.hero.sub') }}</p>
-        <div class="hero-ctas">
-          <button class="cta-primary magnetic" type="button" @click="primaryAction">
-            <UiIcon name="tree-deciduous" :size="18" />
-            {{ isAuthed ? t('home.hero.ctaOpen') : t('home.hero.ctaStart') }}
-          </button>
-          <button
-            v-if="!isAuthed"
-            class="cta-ghost magnetic"
-            type="button"
-            :disabled="guestBusy"
-            @click="tryDemo"
-          >
-            <template v-if="!guestBusy">
-              <UiIcon name="play" :size="16" />
-              {{ t('home.hero.ctaDemo') }}
-            </template>
-            <span v-else class="demo-spinner"></span>
-          </button>
+    <main id="home-main" ref="mainRef" tabindex="-1">
+      <section ref="heroRef" class="hero" data-click-redundant @click="onHeroClick">
+        <!-- 水墨 ink theme: paper, hills and a 家 watermark under the constellation -->
+        <InkBackdrop watermark="家" />
+        <div class="hero-aurora" aria-hidden="true">
+          <div class="aurora-blob blob-a"></div>
+          <div class="aurora-blob blob-b"></div>
+          <div class="aurora-blob blob-c"></div>
         </div>
-        <Transition name="hero-error">
-          <p v-if="demoError" class="hero-error">{{ demoError }}</p>
-        </Transition>
-        <p class="hero-trust">{{ t('home.hero.trust') }}</p>
-      </div>
+        <canvas ref="heroCanvas" class="hero-canvas" aria-hidden="true"></canvas>
+        <div class="hero-vignette" aria-hidden="true"></div>
+        <div class="hero-grain" aria-hidden="true"></div>
 
-      <button
-        class="hero-scroll-cue"
-        type="button"
-        :title="t('home.hero.scroll')"
-        @click="scrollTo('features')"
-      >
-        <span class="cue-mouse"><span class="cue-wheel"></span></span>
-      </button>
+        <div class="hero-content" :style="heroParallax">
+          <p class="hero-eyebrow">
+            <UiIcon name="sparkle" :size="12" />
+            {{ t('home.hero.eyebrow') }}
+            <UiIcon name="sparkle" :size="12" />
+          </p>
+          <h1 class="hero-title" :class="{ cjk: isCjk }" :aria-label="t('home.hero.titleLabel')">
+            <span
+              v-for="(word, i) in titleWords"
+              :key="i"
+              class="word"
+              :class="{ grad: word.grad }"
+              :style="{ animationDelay: 0.2 + i * 0.09 + 's' }"
+              >{{ word.text }}</span
+            >
+          </h1>
+          <p class="hero-sub">{{ t('home.hero.sub') }}</p>
+          <div class="hero-ctas">
+            <button class="cta-primary magnetic" type="button" @click="primaryAction">
+              <UiIcon name="tree-deciduous" :size="18" />
+              {{ isAuthed ? t('home.hero.ctaOpen') : t('home.hero.ctaStart') }}
+            </button>
+            <button
+              v-if="!isAuthed"
+              class="cta-ghost magnetic"
+              type="button"
+              :disabled="guestBusy"
+              :aria-busy="guestBusy"
+              :aria-label="t('home.hero.ctaDemo')"
+              @click="tryDemo"
+            >
+              <template v-if="!guestBusy">
+                <UiIcon name="play" :size="16" />
+                {{ t('home.hero.ctaDemo') }}
+              </template>
+              <span v-else class="demo-spinner"></span>
+            </button>
+          </div>
+          <Transition name="hero-error">
+            <p v-if="demoError" class="hero-error" role="alert">{{ demoError }}</p>
+          </Transition>
+          <p class="hero-trust">{{ t('home.hero.trust') }}</p>
+        </div>
 
-      <Transition name="hint">
-        <span v-if="!skyClicked" class="hero-hint">
-          <UiIcon name="sparkles" :size="14" />
-          {{ t('home.hero.hint') }}
-        </span>
-      </Transition>
-    </section>
-
-    <!-- ── Features ────────────────────────────────────────────────────── -->
-    <section id="features" class="section">
-      <div class="section-head" data-reveal>
-        <p class="kicker">{{ t('home.features.kicker') }}</p>
-        <h2>
-          {{ t('home.features.titleLead') }}<em>{{ t('home.features.titleEm') }}</em
-          >{{ t('home.features.titleTail') }}
-        </h2>
-        <p class="section-sub">{{ t('home.features.sub') }}</p>
-      </div>
-      <div class="feature-grid">
-        <article
-          v-for="(f, i) in FEATURES"
-          :key="f.id"
-          class="feature"
-          data-reveal
-          :style="{ '--reveal-delay': (i % 3) * 90 + 'ms' }"
-          @mousemove="featureGlow"
+        <button
+          class="hero-scroll-cue"
+          type="button"
+          :title="t('home.hero.scroll')"
+          :aria-label="t('home.hero.scroll')"
+          @click="scrollTo('features')"
         >
-          <div class="feature-icon"><UiIcon :name="f.icon" :size="22" /></div>
-          <h3>{{ t('home.features.items.' + f.id + '.title') }}</h3>
-          <p>{{ t('home.features.items.' + f.id + '.text') }}</p>
-        </article>
-      </div>
-    </section>
+          <span class="cue-mouse"><span class="cue-wheel"></span></span>
+        </button>
 
-    <!-- ── View showcase ───────────────────────────────────────────────── -->
-    <section id="views" class="section">
-      <div class="section-head" data-reveal>
-        <p class="kicker">{{ t('home.views.kicker') }}</p>
-        <h2>
-          {{ t('home.views.titleLead') }}<em>{{ t('home.views.titleEm') }}</em>
-        </h2>
-        <p class="section-sub">{{ t('home.views.sub') }}</p>
-      </div>
-      <div data-reveal>
-        <ViewShowcase />
-      </div>
-    </section>
+        <Transition name="hint">
+          <span v-if="!skyClicked" class="hero-hint">
+            <UiIcon name="sparkles" :size="14" />
+            {{ t('home.hero.hint') }}
+          </span>
+        </Transition>
+      </section>
 
-    <!-- ── Stats ───────────────────────────────────────────────────────── -->
-    <section ref="statsRef" class="stats" data-reveal>
-      <div v-for="s in STATS" :key="s.id" class="stat-block">
-        <div class="stat-num">
-          <span class="stat-value" :data-target="s.value">0</span
-          ><span class="stat-suffix">{{ s.suffix }}</span>
+      <!-- ── Features ────────────────────────────────────────────────────── -->
+      <section id="features" class="section">
+        <div class="section-head" data-reveal>
+          <p class="kicker">{{ t('home.features.kicker') }}</p>
+          <h2>
+            {{ t('home.features.titleLead') }}<em>{{ t('home.features.titleEm') }}</em
+            >{{ t('home.features.titleTail') }}
+          </h2>
+          <p class="section-sub">{{ t('home.features.sub') }}</p>
         </div>
-        <div class="stat-label">{{ t('home.stats.' + s.id) }}</div>
-      </div>
-    </section>
-
-    <!-- ── Marquee ─────────────────────────────────────────────────────── -->
-    <section class="marquee-zone">
-      <p class="marquee-title" data-reveal>{{ t('home.marquee.title') }}</p>
-      <div class="marquee">
-        <div class="marquee-track">
-          <span v-for="(name, i) in marqueeRow1" :key="'a' + i" class="marquee-item">{{
-            name
-          }}</span>
+        <div class="feature-grid">
+          <article
+            v-for="(f, i) in FEATURES"
+            :key="f.id"
+            class="feature"
+            data-reveal
+            :style="{ '--reveal-delay': (i % 3) * 90 + 'ms' }"
+            @mousemove="featureGlow"
+          >
+            <div class="feature-icon"><UiIcon :name="f.icon" :size="22" /></div>
+            <h3>{{ t('home.features.items.' + f.id + '.title') }}</h3>
+            <p>{{ t('home.features.items.' + f.id + '.text') }}</p>
+          </article>
         </div>
-      </div>
-      <div class="marquee marquee-reverse">
-        <div class="marquee-track">
-          <span v-for="(name, i) in marqueeRow2" :key="'b' + i" class="marquee-item alt">{{
-            name
-          }}</span>
-        </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- ── Community ───────────────────────────────────────────────────── -->
-    <section id="explore" class="section">
-      <div class="section-head" data-reveal>
-        <p class="kicker">{{ t('home.explore.kicker') }}</p>
-        <h2>
-          {{ t('home.explore.titleLead') }}<em>{{ t('home.explore.titleEm') }}</em
-          >{{ t('home.explore.titleTail') }}
-        </h2>
-        <p class="section-sub">{{ t('home.explore.sub') }}</p>
-      </div>
-      <div data-reveal>
-        <CommunityGallery @start="primaryAction" />
-      </div>
-    </section>
-
-    <!-- ── About the maker ─────────────────────────────────────────────── -->
-    <section id="about" class="section">
-      <div class="about-card" data-reveal>
-        <div class="about-emblem">
-          <div class="about-orbit orbit-1"><span class="orbit-dot"></span></div>
-          <div class="about-orbit orbit-2"><span class="orbit-dot pink"></span></div>
-          <div class="about-orbit orbit-3"><span class="orbit-dot green"></span></div>
-          <div class="about-core"><UiIcon name="tree-deciduous" :size="40" :stroke="1.75" /></div>
-          <UiIcon class="emblem-twinkle tw-1" name="sparkle" :size="13" />
-          <UiIcon class="emblem-twinkle tw-2" name="sparkle" :size="13" />
-          <UiIcon class="emblem-twinkle tw-3" name="sparkle" :size="10" />
+      <!-- ── View showcase ───────────────────────────────────────────────── -->
+      <section id="views" class="section">
+        <div class="section-head" data-reveal>
+          <p class="kicker">{{ t('home.views.kicker') }}</p>
+          <h2>
+            {{ t('home.views.titleLead') }}<em>{{ t('home.views.titleEm') }}</em>
+          </h2>
+          <p class="section-sub">{{ t('home.views.sub') }}</p>
         </div>
-        <div class="about-text">
-          <p class="kicker">{{ t('home.about.kicker') }}</p>
-          <h2>{{ t('home.about.title') }}</h2>
-          <p>{{ t('home.about.body', { app: APP_NAME }) }}</p>
-          <div class="about-actions">
-            <a class="about-btn primary" :href="mailtoHello">
-              <UiIcon name="mail" :size="16" />
-              {{ t('home.about.hello') }}
-            </a>
-            <a class="about-btn" :href="mailtoIdea">
-              <UiIcon name="lightbulb" :size="16" />
-              {{ t('home.about.idea') }}
-            </a>
+        <div data-reveal>
+          <ViewShowcase />
+        </div>
+      </section>
+
+      <!-- ── Stats ───────────────────────────────────────────────────────── -->
+      <section ref="statsRef" class="stats" data-reveal>
+        <div v-for="s in STATS" :key="s.id" class="stat-block">
+          <div class="stat-num">
+            <span class="stat-value" :data-target="s.value">0</span
+            ><span class="stat-suffix">{{ s.suffix }}</span>
+          </div>
+          <div class="stat-label">{{ t('home.stats.' + s.id) }}</div>
+        </div>
+      </section>
+
+      <!-- ── Marquee ─────────────────────────────────────────────────────── -->
+      <section class="marquee-zone">
+        <p class="marquee-title" data-reveal>{{ t('home.marquee.title') }}</p>
+        <div class="marquee" aria-hidden="true">
+          <div class="marquee-track">
+            <span v-for="(name, i) in marqueeRow1" :key="'a' + i" class="marquee-item">{{
+              name
+            }}</span>
           </div>
         </div>
-      </div>
-    </section>
+        <div class="marquee marquee-reverse" aria-hidden="true">
+          <div class="marquee-track">
+            <span v-for="(name, i) in marqueeRow2" :key="'b' + i" class="marquee-item alt">{{
+              name
+            }}</span>
+          </div>
+        </div>
+      </section>
 
-    <!-- ── Final CTA ───────────────────────────────────────────────────── -->
-    <section class="final" data-reveal>
-      <div class="final-sky" aria-hidden="true">
-        <span class="shoot shoot-1"></span>
-        <span class="shoot shoot-2"></span>
-        <span class="shoot shoot-3"></span>
-      </div>
-      <div class="final-border" aria-hidden="true"></div>
-      <div class="final-inner">
-        <h2>{{ isAuthed ? t('home.final.titleAuthed') : t('home.final.titleGuest') }}</h2>
-        <p>{{ isAuthed ? t('home.final.subAuthed') : t('home.final.subGuest') }}</p>
-        <button class="cta-primary big magnetic" type="button" @click="primaryAction">
-          {{ isAuthed ? t('home.final.ctaAuthed') : t('home.final.ctaGuest') }}
-          <UiIcon name="arrow-right" :size="18" />
-        </button>
-        <p class="final-note">{{ t('home.final.note') }}</p>
-      </div>
-    </section>
+      <!-- ── Community ───────────────────────────────────────────────────── -->
+      <section id="explore" class="section">
+        <div class="section-head" data-reveal>
+          <p class="kicker">{{ t('home.explore.kicker') }}</p>
+          <h2>
+            {{ t('home.explore.titleLead') }}<em>{{ t('home.explore.titleEm') }}</em
+            >{{ t('home.explore.titleTail') }}
+          </h2>
+          <p class="section-sub">{{ t('home.explore.sub') }}</p>
+        </div>
+        <div data-reveal>
+          <CommunityGallery @start="primaryAction" />
+        </div>
+      </section>
+
+      <!-- ── About the maker ─────────────────────────────────────────────── -->
+      <section id="about" class="section">
+        <div class="about-card" data-reveal>
+          <div class="about-emblem">
+            <div class="about-orbit orbit-1"><span class="orbit-dot"></span></div>
+            <div class="about-orbit orbit-2"><span class="orbit-dot pink"></span></div>
+            <div class="about-orbit orbit-3"><span class="orbit-dot green"></span></div>
+            <div class="about-core"><UiIcon name="tree-deciduous" :size="40" :stroke="1.75" /></div>
+            <UiIcon class="emblem-twinkle tw-1" name="sparkle" :size="13" />
+            <UiIcon class="emblem-twinkle tw-2" name="sparkle" :size="13" />
+            <UiIcon class="emblem-twinkle tw-3" name="sparkle" :size="10" />
+          </div>
+          <div class="about-text">
+            <p class="kicker">{{ t('home.about.kicker') }}</p>
+            <h2>{{ t('home.about.title') }}</h2>
+            <p>{{ t('home.about.body', { app: APP_NAME }) }}</p>
+            <div class="about-actions">
+              <a class="about-btn primary" :href="mailtoHello">
+                <UiIcon name="mail" :size="16" />
+                {{ t('home.about.hello') }}
+              </a>
+              <a class="about-btn" :href="mailtoIdea">
+                <UiIcon name="lightbulb" :size="16" />
+                {{ t('home.about.idea') }}
+              </a>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ── Final CTA ───────────────────────────────────────────────────── -->
+      <section class="final" data-reveal>
+        <div class="final-sky" aria-hidden="true">
+          <span class="shoot shoot-1"></span>
+          <span class="shoot shoot-2"></span>
+          <span class="shoot shoot-3"></span>
+        </div>
+        <div class="final-border" aria-hidden="true"></div>
+        <div class="final-inner">
+          <h2>{{ isAuthed ? t('home.final.titleAuthed') : t('home.final.titleGuest') }}</h2>
+          <p>{{ isAuthed ? t('home.final.subAuthed') : t('home.final.subGuest') }}</p>
+          <button class="cta-primary big magnetic" type="button" @click="primaryAction">
+            {{ isAuthed ? t('home.final.ctaAuthed') : t('home.final.ctaGuest') }}
+            <UiIcon name="arrow-right" :size="18" />
+          </button>
+          <p class="final-note">{{ t('home.final.note') }}</p>
+        </div>
+      </section>
+    </main>
 
     <!-- ── Footer ──────────────────────────────────────────────────────── -->
     <footer class="footer">
@@ -403,6 +412,11 @@ const marqueeRow2 = [
 const pageRef = ref(null)
 const heroRef = ref(null)
 const heroCanvas = ref(null)
+const mainRef = ref(null)
+// Skip link target: jump past the nav to the page content.
+function focusMain() {
+  mainRef.value?.focus({ preventScroll: false })
+}
 const statsRef = ref(null)
 let hero = null
 
@@ -578,6 +592,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+/* the skip link lands focus here; the page body itself is not a control */
+#home-main:focus {
+  outline: none;
+}
 /* ══ Page shell ═══════════════════════════════════════════════════════════ */
 .home {
   position: fixed;
@@ -687,7 +705,7 @@ onUnmounted(() => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 11px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.32));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -772,7 +790,7 @@ onUnmounted(() => {
   justify-content: center;
   height: var(--ctl-md);
   border: none;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
   padding: 0 18px;
   border-radius: 10px;
@@ -967,7 +985,7 @@ onUnmounted(() => {
   font-size: 12.5px;
   font-weight: 800;
   letter-spacing: 3.5px;
-  color: var(--accent);
+  color: var(--accent-text);
   margin: 0 0 18px;
   animation: fade-drop 0.9s ease both;
 }
@@ -1046,7 +1064,7 @@ onUnmounted(() => {
   border: none;
   border-radius: 14px;
   padding: 0 30px;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
   font-family: var(--font);
   font-size: 15px;
@@ -1314,7 +1332,7 @@ onUnmounted(() => {
   font-weight: 800;
   letter-spacing: 2.6px;
   text-transform: uppercase;
-  color: var(--accent);
+  color: var(--accent-text);
   margin: 0 0 10px;
 }
 
@@ -1439,7 +1457,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 14px;
   background: linear-gradient(
     135deg,
@@ -1681,7 +1699,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent);
+  color: var(--accent-text);
   border-radius: 26px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.3));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -1764,7 +1782,7 @@ onUnmounted(() => {
 .emblem-twinkle.tw-3 {
   top: 42%;
   right: -8px;
-  color: var(--accent);
+  color: var(--accent-text);
   animation-delay: 1.7s;
 }
 
@@ -1827,7 +1845,7 @@ onUnmounted(() => {
 
 .about-btn.primary {
   border: none;
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   color: var(--on-accent);
 }
 
@@ -2083,7 +2101,7 @@ onUnmounted(() => {
 
 .footer-col button:hover,
 .footer-col a:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .footer-bottom {
@@ -2237,7 +2255,7 @@ onUnmounted(() => {
   border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
   background:
     var(--ink-paper-light, none) center / 256px 256px,
-    var(--accent);
+    var(--accent-strong);
   background-blend-mode: multiply, normal;
   box-shadow:
     inset 0 0 0 1px rgba(90, 15, 10, 0.3),
@@ -2286,7 +2304,7 @@ onUnmounted(() => {
 :root[data-theme='ink'] .word.grad {
   background: none;
   -webkit-text-fill-color: currentColor;
-  color: var(--accent);
+  color: var(--accent-text);
   animation: word-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 :root[data-theme='ink'] .hero-sub,
@@ -2299,7 +2317,7 @@ onUnmounted(() => {
   font-weight: 400;
 }
 :root[data-theme='ink'] .section-head em {
-  color: var(--accent);
+  color: var(--accent-text);
   background: none;
   -webkit-text-fill-color: currentColor;
 }

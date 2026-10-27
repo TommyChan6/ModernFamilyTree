@@ -1,6 +1,13 @@
 <template>
   <Transition name="apane">
-    <div v-if="mode" class="action-pane" :class="{ 'ap-clean': store.cleanView }" @click.stop>
+    <div
+      v-if="mode"
+      class="action-pane"
+      :class="{ 'ap-clean': store.cleanView }"
+      role="region"
+      :aria-label="t('a11y.graph.actionPane')"
+      @click.stop
+    >
       <Transition name="apmode" mode="out-in">
         <!-- ══ Relationship line selected ═══════════════════════════════════ -->
         <div v-if="mode === 'rel'" key="rel" class="ap-inner">
@@ -39,6 +46,7 @@
                 :key="s"
                 class="ap-seg-opt"
                 :class="{ on: rel.status === s }"
+                :aria-pressed="rel.status === s"
                 @click="setRelStatus(s)"
               >
                 {{ statusLabel(s) }}
@@ -58,6 +66,7 @@
             <button
               class="ap-btn"
               :class="{ on: soloType === rel.type }"
+              :aria-pressed="soloType === rel.type"
               :title="t('graphActions.isolateHint')"
               @click="$emit('solo', rel.type)"
             >
@@ -107,6 +116,7 @@
                 :key="f.v"
                 class="ap-seg-opt"
                 :class="{ on: selFilter === f.v }"
+                :aria-pressed="selFilter === f.v"
                 :title="t('graphActions.filters.' + f.v + '.title')"
                 @click="setFilter(f.v)"
               >
@@ -128,6 +138,7 @@
                 :key="s"
                 class="ap-seg-opt"
                 :class="{ on: uniformStatus === s }"
+                :aria-pressed="uniformStatus === s"
                 :title="
                   t('graphActions.setAllStatus', {
                     count: relCount,
@@ -151,6 +162,7 @@
                   :key="s.id"
                   class="ap-seg-opt"
                   :class="{ on: styleSize === s.v }"
+                  :aria-pressed="styleSize === s.v"
                   :title="t('graphActions.sizes.' + s.id + '.title')"
                   @click="$emit('set-size', s.v)"
                 >
@@ -165,6 +177,8 @@
                   class="ap-swatch ap-swatch-auto"
                   :class="{ on: !styleColor }"
                   :title="t('graphActions.autoColor')"
+                  :aria-label="t('graphActions.autoColor')"
+                  :aria-pressed="!styleColor"
                   @click="$emit('set-color', null)"
                 ></button>
                 <button
@@ -173,6 +187,8 @@
                   class="ap-swatch"
                   :class="{ on: styleColor === c }"
                   :style="{ background: c }"
+                  :aria-label="t('graphWheel.config.paintTitle', { color: c })"
+                  :aria-pressed="styleColor === c"
                   @click="$emit('set-color', c)"
                 ></button>
               </div>
@@ -199,9 +215,12 @@
                 v-for="(pid, i) in headIds"
                 :key="pid"
                 class="ap-dot"
+                aria-hidden="true"
                 :style="{ '--pc': colorOf(pid), '--d': i }"
               ></span>
-              <span v-if="extraCount" class="ap-dot ap-dot-more">+{{ extraCount }}</span>
+              <span v-if="extraCount" class="ap-dot ap-dot-more" aria-hidden="true"
+                >+{{ extraCount }}</span
+              >
             </div>
             <div class="ap-title-wrap">
               <div class="ap-title">{{ peopleTitle }}</div>
@@ -265,6 +284,7 @@
               v-if="canPin"
               class="ap-btn"
               :class="{ on: pinned }"
+              :aria-pressed="pinned"
               :title="pinned ? t('graphActions.unpinHint') : t('graphActions.pinHint')"
               @click="$emit('toggle-pin')"
             >
@@ -297,6 +317,7 @@
               <button
                 class="ap-swap"
                 :title="t('graphActions.swapDirHint')"
+                :aria-label="t('graphActions.swapDirHint')"
                 @click="flipped = !flipped"
               >
                 <b :style="{ color: colorOf(pairA) }">{{ shortName(pairA) }}</b>
@@ -353,6 +374,7 @@
                   :key="s.id"
                   class="ap-seg-opt"
                   :class="{ on: styleSize === s.v }"
+                  :aria-pressed="styleSize === s.v"
                   :title="t('graphActions.sizes.' + s.id + '.title')"
                   @click="$emit('set-size', s.v)"
                 >
@@ -367,6 +389,8 @@
                   class="ap-swatch ap-swatch-auto"
                   :class="{ on: !styleColor }"
                   :title="t('graphActions.autoColor')"
+                  :aria-label="t('graphActions.autoColor')"
+                  :aria-pressed="!styleColor"
                   @click="$emit('set-color', null)"
                 ></button>
                 <button
@@ -375,6 +399,8 @@
                   class="ap-swatch"
                   :class="{ on: styleColor === c }"
                   :style="{ background: c }"
+                  :aria-label="t('graphWheel.config.paintTitle', { color: c })"
+                  :aria-pressed="styleColor === c"
                   @click="$emit('set-color', c)"
                 ></button>
               </div>
@@ -911,7 +937,7 @@ async function deleteRel() {
   border-radius: 999px;
   background: var(--hover);
   color: var(--t2);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   line-height: 1;
   font-weight: 700;
   box-shadow: none;
@@ -1022,7 +1048,7 @@ async function deleteRel() {
 }
 .ap-btn.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 35%, transparent);
 }
 .ap-btn-full {
@@ -1037,11 +1063,11 @@ async function deleteRel() {
   box-shadow: none;
 }
 .ap-btn-danger {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.1);
 }
 .ap-btn-danger:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   background: rgba(var(--danger-rgb), 0.18);
   border-color: rgba(var(--danger-rgb), 0.4);
 }
@@ -1111,7 +1137,7 @@ async function deleteRel() {
 }
 .ap-seg-opt.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* Color swatches. */
@@ -1122,8 +1148,8 @@ async function deleteRel() {
   flex-wrap: wrap;
 }
 .ap-swatch {
-  width: 17px;
-  height: 17px;
+  width: 24px;
+  height: 24px;
   border-radius: 50%;
   border: 2px solid transparent;
   padding: 0;
@@ -1236,7 +1262,7 @@ async function deleteRel() {
   color: var(--t3);
 }
 .ap-swap-ic {
-  color: var(--accent);
+  color: var(--accent-text);
   transition: transform 0.3s cubic-bezier(0.34, 1.4, 0.64, 1);
 }
 
@@ -1248,7 +1274,7 @@ async function deleteRel() {
   gap: 5px;
   font-size: var(--fs-sm);
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-text);
   padding: 3px 0;
 }
 .apflash-enter-active {

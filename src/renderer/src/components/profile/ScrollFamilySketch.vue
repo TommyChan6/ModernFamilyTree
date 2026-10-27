@@ -11,6 +11,7 @@
     <button
       v-for="(n, i) in sketch.nodes"
       :key="n.otherId + n.side"
+      type="button"
       class="fs-node"
       :class="['fs-' + n.side, { 'fs-ended': n.ended, 'fs-on': drawn }]"
       :style="{ left: n.x + 'px', top: n.y + 'px', '--i': i }"

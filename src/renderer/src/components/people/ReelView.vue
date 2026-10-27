@@ -2,6 +2,8 @@
   <div
     ref="reelEl"
     class="reel"
+    role="region"
+    :aria-label="t('directory.modes.reel.label')"
     :class="{ 'reel-dragging': dragging }"
     @pointerdown="onDown"
     @wheel.prevent="onWheel"
@@ -17,44 +19,54 @@
       <!-- The lens: a glass bar marking the drum's focal line -->
       <div class="reel-lens" aria-hidden="true"></div>
 
-      <div class="reel-scene">
+      <div class="reel-scene" role="list" :aria-label="t('rail.directory')">
         <div
           v-for="s in strips"
           :key="s.p.id"
-          class="strip"
-          :class="{
-            'is-focus': s.i === focusedIndex,
-            dead: s.dead,
-            selected: store.selectedPersonId === s.p.id
-          }"
-          :style="s.style"
-          @click="onStripClick(s)"
+          class="a11y-li"
+          role="listitem"
+          :aria-setsize="count"
+          :aria-posinset="s.i + 1"
         >
-          <div class="strip-holes"></div>
-          <div class="strip-avatar" :style="{ '--sc': s.color }">
-            <StripArt :person="s.p" />
-          </div>
-          <div class="strip-id">
-            <span class="strip-name">{{ s.p.name || t('directory.common.unnamed') }}</span>
-            <span class="strip-sub">
-              {{ s.p.occupation || (s.p.gender ? genderLabel(s.p.gender) : '—') }}
-              <template v-if="s.p.location"> · {{ s.p.location }}</template>
-            </span>
-          </div>
-          <div class="strip-spacer"></div>
-          <span
-            v-if="firstTag(s.p.id)"
-            class="strip-tag"
-            :style="{ '--tc': firstTag(s.p.id).color || 'var(--accent)' }"
+          <div
+            v-clickable
+            class="strip"
+            :class="{
+              'is-focus': s.i === focusedIndex,
+              dead: s.dead,
+              selected: store.selectedPersonId === s.p.id
+            }"
+            :style="s.style"
+            :aria-label="personLabel(s.p)"
+            :aria-current="store.selectedPersonId === s.p.id ? 'true' : undefined"
+            @click="onStripClick(s)"
           >
-            {{ defaultNameLabel(firstTag(s.p.id).label) }}
-          </span>
-          <span class="strip-years">{{ lifeText(s.p) }}</span>
-          <span class="strip-kin" :title="t('directory.reel.relations')">
-            <UiIcon name="link" :size="12" />{{ statsOf(s.p.id).kin }}
-          </span>
-          <div class="strip-holes strip-holes-r"></div>
-          <div class="strip-shine"></div>
+            <div class="strip-holes"></div>
+            <div class="strip-avatar" :style="{ '--sc': s.color }">
+              <StripArt :person="s.p" />
+            </div>
+            <div class="strip-id">
+              <span class="strip-name">{{ s.p.name || t('directory.common.unnamed') }}</span>
+              <span class="strip-sub">
+                {{ s.p.occupation || (s.p.gender ? genderLabel(s.p.gender) : '—') }}
+                <template v-if="s.p.location"> · {{ s.p.location }}</template>
+              </span>
+            </div>
+            <div class="strip-spacer"></div>
+            <span
+              v-if="firstTag(s.p.id)"
+              class="strip-tag"
+              :style="{ '--tc': firstTag(s.p.id).color || 'var(--accent)' }"
+            >
+              {{ defaultNameLabel(firstTag(s.p.id).label) }}
+            </span>
+            <span class="strip-years">{{ lifeText(s.p) }}</span>
+            <span class="strip-kin" :title="t('directory.reel.relations')">
+              <UiIcon name="link" :size="12" />{{ statsOf(s.p.id).kin }}
+            </span>
+            <div class="strip-holes strip-holes-r"></div>
+            <div class="strip-shine"></div>
+          </div>
         </div>
       </div>
 
@@ -63,20 +75,33 @@
       <div class="reel-fade reel-fade-bottom" aria-hidden="true"></div>
 
       <!-- A–Z jump rail -->
-      <div class="reel-az" @pointerdown.stop>
+      <div
+        class="reel-az"
+        role="group"
+        :aria-label="t('a11y.people.jumpToLetter')"
+        @pointerdown.stop
+      >
         <button
           v-for="l in letters"
           :key="l.ch"
+          type="button"
           class="reel-az-l"
           :class="{ on: l.ch === focusedLetter }"
+          :aria-pressed="l.ch === focusedLetter"
           @click="goTo(l.index)"
         >
           {{ l.ch }}
         </button>
       </div>
 
-      <div class="reel-count" @pointerdown.stop>
+      <div
+        class="reel-count"
+        role="group"
+        :aria-label="t('a11y.people.stagePosition')"
+        @pointerdown.stop
+      >
         <button
+          type="button"
           class="reel-count-arrow"
           :title="t('directory.reel.prevHint')"
           :aria-label="t('directory.stage.prev')"
@@ -84,8 +109,9 @@
         >
           <UiIcon name="chevron-up" :size="14" />
         </button>
-        {{ focusedIndex + 1 }} / {{ persons.length }}
+        <span aria-live="polite">{{ focusedIndex + 1 }} / {{ persons.length }}</span>
         <button
+          type="button"
           class="reel-count-arrow"
           :title="t('directory.reel.nextHint')"
           :aria-label="t('directory.stage.next')"
@@ -106,6 +132,7 @@ import { genderLabel, defaultNameLabel } from '../../lib/dataLabels'
 import { isDeceased } from './peopleLayout.js'
 import { useThumbnail } from './useThumbnail.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 
 // The Reel: people as film-strip rows on a spinning picker drum. Strips curve
 // away above and below the focal line (rotateX around a horizontal axis);
@@ -383,6 +410,9 @@ function lifeText(p) {
 }
 
 /* ── One strip ── */
+.a11y-li {
+  display: contents;
+}
 .strip {
   position: absolute;
   left: 50%;
@@ -601,14 +631,14 @@ function lifeText(p) {
   }
 }
 .reel-az-l {
-  width: 20px;
-  height: 17px;
+  width: 24px;
+  height: 24px;
   border: none;
   border-radius: 5px;
   background: transparent;
   color: var(--t3);
   font-family: var(--font);
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   cursor: pointer;
   transition:
@@ -622,7 +652,7 @@ function lifeText(p) {
 }
 .reel-az-l.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 /* ── Count pill ── */

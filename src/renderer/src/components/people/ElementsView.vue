@@ -1,5 +1,5 @@
 <template>
-  <div class="elx">
+  <div class="elx" role="region" :aria-label="t('directory.modes.elements.label')">
     <div v-if="!persons.length" class="elx-empty">
       <div class="elx-empty-icon"><UiIcon name="atom" :size="44" :stroke="1.5" /></div>
       <div class="elx-empty-title">{{ t('directory.elements.emptyTitle') }}</div>
@@ -85,6 +85,8 @@
               <button
                 v-for="g in GROUPINGS"
                 :key="g.id"
+                :aria-pressed="grouping === g.id"
+                type="button"
                 class="elx-seg-btn"
                 :class="{ on: grouping === g.id }"
                 @click="setGrouping(g.id)"
@@ -97,6 +99,8 @@
               <button
                 v-for="c in COLORINGS"
                 :key="c.id"
+                :aria-pressed="coloring === c.id"
+                type="button"
                 class="elx-seg-btn"
                 :class="{ on: coloring === c.id }"
                 @click="setColoring(c.id)"
@@ -109,6 +113,8 @@
             <button
               v-for="c in categories"
               :key="c.key"
+              :aria-pressed="activeCat === c.key"
+              type="button"
               class="elx-leg"
               :class="{ on: activeCat === c.key, off: activeCat && activeCat !== c.key }"
               :style="{ '--el-cc': c.color }"
@@ -137,6 +143,8 @@
       <div ref="scrollEl" class="elx-scroll" @scroll.passive="onScroll">
         <div
           class="elx-sizer"
+          role="list"
+          :aria-label="t('rail.directory')"
           :class="{ snap: morph && morph.phase === 'from' }"
           :style="sizerStyle"
         >
@@ -167,32 +175,44 @@
           <div
             v-for="tl in tiles"
             :key="tl.p.id"
-            class="el"
-            :class="{
-              enter: tl.enter,
-              pop: tl.pop,
-              dead: tl.dead,
-              selected: store.selectedPersonId === tl.p.id,
-              lit: activeCat && tl.cat === activeCat,
-              dim: activeCat && tl.cat !== activeCat
-            }"
-            :style="tl.style"
-            @pointerenter="onTileEnter(tl.p.id)"
-            @pointerleave="onTileLeave"
-            @click="select(tl.p.id)"
+            class="a11y-li"
+            role="listitem"
+            :aria-setsize="persons.length"
+            :aria-posinset="tl.no"
           >
-            <div class="el-in">
-              <span class="el-num">{{ tl.no }}</span>
-              <UiIcon
-                v-if="tl.dead"
-                class="el-moon"
-                name="moon"
-                :size="12"
-                :label="t('directory.elements.deceased')"
-              />
-              <div class="el-sym" :data-len="symLen(tl.sym)">{{ tl.sym }}</div>
-              <div class="el-name">{{ tl.p.name || t('directory.elements.unnamed') }}</div>
-              <div class="el-mass">{{ tl.mass }}</div>
+            <div
+              v-clickable
+              class="el"
+              :class="{
+                enter: tl.enter,
+                pop: tl.pop,
+                dead: tl.dead,
+                selected: store.selectedPersonId === tl.p.id,
+                lit: activeCat && tl.cat === activeCat,
+                dim: activeCat && tl.cat !== activeCat
+              }"
+              :style="tl.style"
+              :aria-label="personLabel(tl.p)"
+              :aria-current="store.selectedPersonId === tl.p.id ? 'true' : undefined"
+              @pointerenter="onTileEnter(tl.p.id)"
+              @focus="onTileEnter(tl.p.id)"
+              @blur="onTileLeave"
+              @pointerleave="onTileLeave"
+              @click="select(tl.p.id)"
+            >
+              <div class="el-in">
+                <span class="el-num">{{ tl.no }}</span>
+                <UiIcon
+                  v-if="tl.dead"
+                  class="el-moon"
+                  name="moon"
+                  :size="12"
+                  :label="t('directory.elements.deceased')"
+                />
+                <div class="el-sym" :data-len="symLen(tl.sym)">{{ tl.sym }}</div>
+                <div class="el-name">{{ tl.p.name || t('directory.elements.unnamed') }}</div>
+                <div class="el-mass">{{ tl.mass }}</div>
+              </div>
             </div>
           </div>
         </div>
@@ -209,6 +229,7 @@ import { defaultNameLabel } from '../../lib/dataLabels'
 import { isDeceased, ageOf } from './peopleLayout.js'
 import { useThumbnail } from './useThumbnail.js'
 import UiIcon from '../ui/UiIcon.js'
+import { personLabel } from './personLabel'
 import {
   COL_PITCH,
   ROW_PITCH,
@@ -782,6 +803,9 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 /* Registered so tile tints interpolate when the colouring changes. */
 @property --el-cc {
   syntax: '<color>';
@@ -1007,7 +1031,7 @@ onBeforeUnmount(() => {
   min-width: 0;
 }
 .elx-stats dt {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.6px;
   text-transform: uppercase;
@@ -1069,7 +1093,7 @@ onBeforeUnmount(() => {
 }
 .elx-seg-label {
   padding: 0 7px 0 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.6px;
   text-transform: uppercase;
@@ -1096,7 +1120,7 @@ onBeforeUnmount(() => {
 }
 .elx-seg-btn.on {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 35%, transparent);
 }
 
@@ -1230,7 +1254,7 @@ onBeforeUnmount(() => {
   color: var(--t3);
 }
 .elx-col-n {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--t3);
   font-variant-numeric: tabular-nums;
@@ -1343,7 +1367,7 @@ onBeforeUnmount(() => {
   position: absolute;
   top: 3px;
   left: 5px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--t2);
   font-variant-numeric: tabular-nums;
@@ -1374,7 +1398,7 @@ onBeforeUnmount(() => {
 }
 .el-name {
   max-width: 100%;
-  font-size: 9.5px;
+  font-size: 11px;
   font-weight: 700;
   color: var(--t1);
   white-space: nowrap;
@@ -1382,7 +1406,7 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 .el-mass {
-  font-size: 9px;
+  font-size: 11px;
   font-weight: 600;
   color: var(--t2);
   font-variant-numeric: tabular-nums;

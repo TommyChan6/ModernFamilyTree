@@ -1,6 +1,13 @@
 <template>
   <div class="mn-backdrop" :class="{ hero: first }" @pointerdown.self="!first && emit('close')">
-    <div class="mn" @keydown.stop>
+    <div
+      ref="dialogEl"
+      class="mn"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="mn-title"
+      @keydown.stop
+    >
       <button
         v-if="!first"
         class="mn-x"
@@ -14,7 +21,9 @@
         <UiIcon name="map" :size="14" />
         {{ first ? t('map.new.kickerFirst') : t('map.new.kicker') }}
       </div>
-      <h2 class="mn-title">{{ first ? t('map.new.titleFirst') : t('map.new.title') }}</h2>
+      <h2 id="mn-title" class="mn-title">
+        {{ first ? t('map.new.titleFirst') : t('map.new.title') }}
+      </h2>
       <p class="mn-sub">{{ t('map.new.sub') }}</p>
 
       <div class="mn-step">1 · {{ t('map.new.start') }}</div>
@@ -24,6 +33,7 @@
           :key="s.id"
           class="mn-start"
           :class="{ on: start === s.id }"
+          :aria-pressed="start === s.id"
           :style="{ '--i': i }"
           @click="start = s.id"
         >
@@ -39,6 +49,7 @@
             :key="sh.id"
             class="mn-shape"
             :class="{ on: shape === sh.id }"
+            :aria-pressed="shape === sh.id"
             @click="shape = sh.id"
           >
             <span
@@ -61,6 +72,7 @@
           :key="st.id"
           class="mn-style"
           :class="{ on: styleId === st.id }"
+          :aria-pressed="styleId === st.id"
           :style="{ '--i': i }"
           @click="styleId = st.id"
         >
@@ -84,6 +96,7 @@
           v-model="name"
           class="mn-name"
           :placeholder="t('map.new.namePh')"
+          :aria-label="t('map.new.namePh')"
           maxlength="80"
           @keydown.enter="create"
         />
@@ -99,6 +112,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useI18n } from '../../i18n'
+import { useModalA11y } from '../../lib/a11y'
 import MapStyleThumb from './MapStyleThumb.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { MAP_STYLE_LIST, styleOf } from './mapStyles'
@@ -107,12 +121,16 @@ import { generateWorld } from './mapGen'
 // Create a map: pick a starting point (a generated world, open ocean, or
 // open land), a sheet shape, and a style — every style card previews the
 // exact world you'll get.
-defineProps({
+const props = defineProps({
   first: { type: Boolean, default: false },
   theme: { type: String, default: 'dark' }
 })
 const emit = defineEmits(['create', 'close'])
 const { t } = useI18n()
+
+// Focus-in, Tab trap, focus return; Esc closes it (the first-run hero can't be dismissed).
+const dialogEl = ref(null)
+useModalA11y(dialogEl, { onClose: () => !props.first && emit('close') })
 
 const STARTS = [
   { id: 'generate', icon: 'dices' },
@@ -256,7 +274,7 @@ function create() {
   letter-spacing: 1.6px;
   text-transform: uppercase;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mn-title {
   font-size: 24px;
@@ -327,7 +345,7 @@ function create() {
   margin-bottom: 2px;
 }
 .mn-start.on .mn-start-icon {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mn-start-name,
 .mn-style-name {
@@ -374,7 +392,7 @@ function create() {
 }
 .mn-shape.on {
   border-color: var(--accent);
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
 }
 .mn-shape-box {
@@ -430,6 +448,10 @@ function create() {
   font-size: 14px;
   font-family: var(--font);
   outline: none;
+}
+.mn-name:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 .mn-name:focus {
   border-color: var(--accent);

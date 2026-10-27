@@ -9,6 +9,8 @@
       class="sh-sink"
       data-grid-keys
       :aria-label="t('sheet.aria')"
+      :aria-controls="gridId"
+      :aria-activedescendant="activeCellId"
       autocomplete="off"
       spellcheck="false"
       @keydown="onSinkKey"
@@ -33,6 +35,7 @@
           :value="fxValue"
           :readonly="!fxEditable"
           :placeholder="fxPlaceholder"
+          :aria-label="t('a11y.sheet.formulaBar')"
           spellcheck="false"
           @focus="onFxFocus"
           @input="onFxInput"
@@ -40,22 +43,33 @@
         />
       </label>
       <div class="sh-actions">
-        <button class="sh-btn primary" :title="t('sheet.bar.addRowTitle')" @click="addRow">
+        <button
+          type="button"
+          class="sh-btn primary"
+          :title="t('sheet.bar.addRowTitle')"
+          @click="addRow"
+        >
           <UiIcon name="plus" :size="14" :stroke="2.4" />{{ nounLabel(store.noun) }}
         </button>
         <button
+          type="button"
           data-menu-toggle
           class="sh-btn"
           :class="{ open: menu?.kind === 'addcol' }"
+          aria-haspopup="true"
+          :aria-expanded="menu?.kind === 'addcol'"
           :title="t('sheet.bar.addTraitTitle')"
           @click="toggleMenu('addcol', $event)"
         >
           <UiIcon name="plus" :size="14" :stroke="2.4" />{{ t('sheet.bar.trait') }}
         </button>
         <button
+          type="button"
           class="sh-btn"
           data-menu-toggle
           :class="{ open: menu?.kind === 'cols' }"
+          aria-haspopup="true"
+          :aria-expanded="menu?.kind === 'cols'"
           :title="t('sheet.bar.columnsTitle')"
           @click="toggleMenu('cols', $event)"
         >
@@ -72,6 +86,7 @@
           </Transition>
         </button>
         <button
+          type="button"
           class="sh-btn icon"
           :disabled="!canFill"
           :title="t('sheet.bar.fillDownTitle')"
@@ -86,6 +101,7 @@
         <Transition name="sh-pop-x">
           <button
             v-if="fullRowIds.length"
+            type="button"
             class="sh-btn danger"
             :class="{ armed: armed === 'bar-delete' }"
             @click="onBarDelete"
@@ -109,22 +125,49 @@
       @dblclick="onGridDblClick"
       @contextmenu="onContextMenu"
     >
-      <div class="sh-canvas" :style="{ width: totalW + 'px', height: canvasH + 'px' }">
+      <div
+        :id="gridId"
+        class="sh-canvas"
+        role="grid"
+        aria-multiselectable="true"
+        :aria-label="t('sheet.aria')"
+        :aria-rowcount="rows.length + 1"
+        :aria-colcount="columns.length + 1"
+        :style="{ width: totalW + 'px', height: canvasH + 'px' }"
+      >
         <!-- Header -->
-        <div class="sh-head" :style="{ width: totalW + 'px', height: HEAD_H + 'px' }">
-          <button
-            class="sh-corner"
-            :class="{ all: allSelected }"
-            :title="t('sheet.head.selectAll')"
-            @pointerdown.prevent
-            @click="selectAll"
-          >
-            <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M9 1v8H1z" /></svg>
-          </button>
+        <div
+          class="sh-head"
+          role="row"
+          :aria-rowindex="1"
+          :style="{ width: totalW + 'px', height: HEAD_H + 'px' }"
+        >
+          <div class="a11y-li" role="columnheader" :aria-colindex="1">
+            <button
+              type="button"
+              class="sh-corner"
+              :class="{ all: allSelected }"
+              :title="t('sheet.head.selectAll')"
+              :aria-label="t('sheet.head.selectAll')"
+              @pointerdown.prevent
+              @click="selectAll"
+            >
+              <svg viewBox="0 0 10 10" aria-hidden="true"><path d="M9 1v8H1z" /></svg>
+            </button>
+          </div>
           <div
             v-for="(col, ci) in columns"
             :key="col.key"
             class="sh-hcell"
+            role="columnheader"
+            :aria-colindex="ci + 2"
+            :aria-sort="
+              sortSpec?.key === col.key
+                ? sortSpec.dir === -1
+                  ? 'descending'
+                  : 'ascending'
+                : undefined
+            "
             :class="{
               frozen: col.frozen,
               'frozen-last': ci === frozenCount - 1,
@@ -141,12 +184,14 @@
                 ref="renameEl"
                 v-model="renameDraft"
                 class="sh-rename"
+                :aria-label="t('a11y.sheet.renameColumn')"
                 spellcheck="false"
                 @keydown.stop="onRenameKey"
               />
             </template>
             <template v-else>
               <button
+                type="button"
                 class="sh-hlabel"
                 :title="headTitle(col)"
                 @pointerdown.prevent
@@ -164,10 +209,13 @@
                 </span>
               </button>
               <button
+                type="button"
                 class="sh-hmenu"
                 data-menu-toggle
                 :title="t('sheet.head.options')"
-                :aria-label="t('sheet.head.options')"
+                :aria-label="`${t('sheet.head.options')}: ${colLabel(col)}`"
+                aria-haspopup="menu"
+                :aria-expanded="menu?.kind === 'items' && menu.col?.key === col.key"
                 @pointerdown.prevent
                 @click.stop="openHeadMenu(col, $event)"
               >
@@ -176,29 +224,44 @@
             </template>
             <span
               class="sh-resize"
+              aria-hidden="true"
               :title="t('sheet.head.resize')"
               @pointerdown.stop.prevent="startResize(col, $event)"
               @dblclick.stop="autoFit(col)"
             ></span>
           </div>
-          <button
-            class="sh-hadd"
-            data-menu-toggle
-            :title="t('sheet.bar.addTraitTitle')"
-            :aria-label="t('sheet.bar.addTraitTitle')"
-            @pointerdown.prevent
-            @click="toggleMenu('addcol', $event)"
-          >
-            <UiIcon name="plus" :size="16" />
-          </button>
+          <div class="a11y-li" role="columnheader" :aria-colindex="columns.length + 2">
+            <button
+              type="button"
+              class="sh-hadd"
+              data-menu-toggle
+              aria-haspopup="true"
+              :aria-expanded="menu?.kind === 'addcol'"
+              :title="t('sheet.bar.addTraitTitle')"
+              :aria-label="t('sheet.bar.addTraitTitle')"
+              @pointerdown.prevent
+              @click="toggleMenu('addcol', $event)"
+            >
+              <UiIcon name="plus" :size="16" />
+            </button>
+          </div>
         </div>
 
         <!-- Body -->
-        <div class="sh-body" :class="{ gliding }" :style="{ height: rows.length * ROW_H + 'px' }">
+        <div
+          class="sh-body"
+          role="rowgroup"
+          :class="{ gliding }"
+          :style="{ height: rows.length * ROW_H + 'px' }"
+        >
           <!-- Overlays for the scrolling columns. Clipped so they never draw
                over the frozen pane (rows are separate stacking contexts, so
                z-order alone can't tuck them underneath it). -->
-          <div class="sh-ovl" :style="{ clipPath: `inset(0 0 0 ${scrollLeft + frozenW}px)` }">
+          <div
+            class="sh-ovl"
+            aria-hidden="true"
+            :style="{ clipPath: `inset(0 0 0 ${scrollLeft + frozenW}px)` }"
+          >
             <div
               v-if="selRects.scroll"
               class="sh-selrect"
@@ -217,6 +280,8 @@
             v-for="row in visibleRows"
             :key="row.p.id"
             class="sh-row"
+            role="row"
+            :aria-rowindex="row.i + 2"
             :class="{
               odd: row.i % 2 === 1,
               'in-sel': rowInSel(row.i),
@@ -226,10 +291,11 @@
             }"
             :style="{ transform: `translateY(${row.i * ROW_H}px)`, '--i': row.i - winStart }"
           >
-            <div class="sh-gutter" :data-r="row.i" data-g="1">
+            <div class="sh-gutter" role="rowheader" :aria-colindex="1" :data-r="row.i" data-g="1">
               <span class="sh-rownum">{{ row.i + 1 }}</span>
               <SheetAvatar :person="row.p" />
               <button
+                type="button"
                 class="sh-open"
                 :title="t('sheet.menu.openProfile')"
                 :aria-label="t('sheet.menu.openProfile')"
@@ -243,8 +309,13 @@
             </div>
             <div
               v-for="(cv, ci) in row.cells"
+              :id="`${gridId}-r${row.i}-c${ci}`"
               :key="columns[ci].key"
               class="sh-cell"
+              role="gridcell"
+              :aria-colindex="ci + 2"
+              :aria-selected="cellSel(row.i, ci)"
+              :aria-readonly="!columns[ci].editable || undefined"
               :class="[
                 cellClasses[ci],
                 {
@@ -265,6 +336,7 @@
                   v-model="editing.draft"
                   class="sh-editor multi"
                   :class="{ bad: !!editing.error, shake: shakeTick }"
+                  :aria-label="editorLabel(row.p, ci)"
                   spellcheck="false"
                   @keydown="onEditorKey"
                 ></textarea>
@@ -274,6 +346,7 @@
                   v-model="editing.draft"
                   class="sh-editor"
                   :class="['a-' + columns[ci].align, { bad: !!editing.error, shake: shakeTick }]"
+                  :aria-label="editorLabel(row.p, ci)"
                   spellcheck="false"
                   @keydown="onEditorKey"
                 />
@@ -296,6 +369,7 @@
                 :class="{ on: cv.on }"
                 role="checkbox"
                 :aria-checked="cv.on"
+                :aria-label="colLabel(columns[ci])"
               >
                 <svg viewBox="0 0 12 12" aria-hidden="true">
                   <path d="M2.6 6.4l2.3 2.3 4.6-5" />
@@ -331,7 +405,7 @@
           <!-- Overlays for the frozen pane: a zero-size sticky anchor rides the
                viewport's left edge, so rects placed inside it line up with the
                sticky cells whatever the horizontal scroll. -->
-          <div class="sh-ovl-frozen">
+          <div class="sh-ovl-frozen" aria-hidden="true">
             <div class="sh-ovl-anchor">
               <div
                 v-if="selRects.frozen"
@@ -350,20 +424,24 @@
         </div>
 
         <!-- Add-row strip -->
-        <button
-          v-if="rows.length"
-          class="sh-addrow"
-          :style="{
-            top: HEAD_H + rows.length * ROW_H + 'px',
-            transform: `translateX(${scrollLeft}px)`
-          }"
-          @pointerdown.prevent
-          @click="addRow"
-        >
-          <UiIcon name="plus" :size="14" :stroke="2.4" />
-          {{ t('sheet.addNoun', { noun: nounLower() }) }}
-          <span class="sh-addrow-hint">{{ t('sheet.addRowHint') }}</span>
-        </button>
+        <div v-if="rows.length" class="a11y-li" role="row" :aria-rowindex="rows.length + 2">
+          <div class="a11y-li" role="gridcell" :aria-colindex="1">
+            <button
+              type="button"
+              class="sh-addrow"
+              :style="{
+                top: HEAD_H + rows.length * ROW_H + 'px',
+                transform: `translateX(${scrollLeft}px)`
+              }"
+              @pointerdown.prevent
+              @click="addRow"
+            >
+              <UiIcon name="plus" :size="14" :stroke="2.4" />
+              {{ t('sheet.addNoun', { noun: nounLower() }) }}
+              <span class="sh-addrow-hint">{{ t('sheet.addRowHint') }}</span>
+            </button>
+          </div>
+        </div>
       </div>
 
       <!-- Empty states -->
@@ -378,7 +456,7 @@
           <div class="sh-empty-text">
             {{ store.persons.length ? t('sheet.empty.noMatchesText') : t('sheet.empty.emptyText') }}
           </div>
-          <button class="sh-btn primary sh-empty-btn" @click="addRow">
+          <button type="button" class="sh-btn primary sh-empty-btn" @click="addRow">
             <UiIcon name="plus" :size="14" :stroke="2.4" />{{
               t('sheet.addNoun', { noun: nounLower() })
             }}
@@ -400,6 +478,7 @@
       <Transition name="sh-pop-x">
         <button
           v-if="orderStale && !gliding"
+          type="button"
           class="sh-resort"
           :title="t('sheet.status.resortTitle')"
           @click="reorder"
@@ -455,9 +534,12 @@
           ref="menuEl"
           :key="menu.kind + (menu.col?.key || '')"
           class="sh-menu"
+          :role="menu.kind === 'items' ? 'menu' : 'dialog'"
+          :aria-label="menuLabel"
           :class="'k-' + menu.kind"
           :style="{ left: menu.x + 'px', top: menu.y + 'px' }"
           @pointerdown.stop
+          @keydown="onMenuKey"
         >
           <!-- Add a trait column -->
           <template v-if="menu.kind === 'addcol'">
@@ -467,6 +549,7 @@
               v-model="newCol.label"
               class="sh-menu-input"
               :placeholder="t('sheet.addCol.placeholder')"
+              :aria-label="t('sheet.addCol.placeholder')"
               spellcheck="false"
               @keydown.stop="onAddColKey"
             />
@@ -474,8 +557,10 @@
               <button
                 v-for="(tc, i) in TYPE_CHOICES"
                 :key="tc"
+                type="button"
                 class="sh-type"
                 :class="{ on: newCol.type === tc }"
+                :aria-pressed="newCol.type === tc"
                 :style="{ '--i': i }"
                 @click="newCol.type = tc"
               >
@@ -484,6 +569,7 @@
               </button>
             </div>
             <button
+              type="button"
               class="sh-btn primary sh-menu-go"
               :disabled="!newCol.label.trim()"
               @click="addColumn"
@@ -499,8 +585,10 @@
               <button
                 v-for="(col, i) in allColumns"
                 :key="col.key"
+                type="button"
                 class="sh-colrow"
                 :class="{ off: hiddenSet.has(col.key) }"
+                :aria-pressed="!hiddenSet.has(col.key)"
                 :style="{ '--i': Math.min(i, 14) }"
                 @click="toggleHidden(col.key)"
               >
@@ -510,7 +598,7 @@
                 <UiIcon class="sh-colrow-type" :name="glyphOf(col)" :size="12" />
               </button>
             </div>
-            <button v-if="hiddenCount" class="sh-menu-link" @click="showAllColumns">
+            <button v-if="hiddenCount" type="button" class="sh-menu-link" @click="showAllColumns">
               {{ t('sheet.cols.showAll') }}
             </button>
           </template>
@@ -521,7 +609,9 @@
               <div v-if="it.sep" class="sh-menu-sep"></div>
               <button
                 v-else
+                type="button"
                 class="sh-menu-item"
+                role="menuitem"
                 :class="{ danger: it.danger, armed: armed === it.id }"
                 :disabled="it.disabled"
                 :style="{ '--i': i }"
@@ -551,6 +641,7 @@ import {
   nextTick,
   onMounted,
   onBeforeUnmount,
+  useId,
   h
 } from 'vue'
 import { useMainStore } from '../../store/index.js'
@@ -990,6 +1081,23 @@ function measure() {
 // re-sorts; r/c are the fallback when that person or column goes away.
 const anchor = ref(null)
 const focus = ref(null)
+
+// ARIA grid wiring: the hidden sink holds focus, so the active cell is exposed
+// to assistive tech through aria-activedescendant on it.
+const gridId = `sh-grid-${useId()}`
+const activeCellId = computed(() =>
+  aPos.value ? `${gridId}-r${aPos.value.r}-c${aPos.value.c}` : undefined
+)
+function cellSel(r, c) {
+  const g = sel.value
+  return !!g && r >= g.r0 && r <= g.r1 && c >= g.c0 && c <= g.c1
+}
+function editorLabel(p, ci) {
+  return t('a11y.sheet.editCell', {
+    col: colLabel(columns.value[ci]),
+    name: p.name?.trim() || t('sheet.unnamed')
+  })
+}
 
 function posOf(a) {
   if (!a || !rows.value.length || !columns.value.length) return null
@@ -2113,7 +2221,36 @@ function openMenu(kind, opts) {
     newCol.label = ''
     newCol.type = 'text'
     nextTick(() => addColInput.value?.focus())
+  } else {
+    nextTick(() => menuEl.value?.querySelector('button:not([disabled])')?.focus())
   }
+}
+const menuLabel = computed(() => {
+  const m = menu.value
+  if (!m) return ''
+  if (m.kind === 'addcol') return t('sheet.addCol.title')
+  if (m.kind === 'cols') return t('sheet.bar.columns')
+  return m.col ? colLabel(m.col) : t('a11y.sheet.cellMenu')
+})
+// Menu keys: arrows/Home/End walk the items, Escape closes.
+function onMenuKey(e) {
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    e.stopPropagation()
+    closeMenu()
+    return
+  }
+  if (menu.value?.kind === 'addcol') return
+  const items = [...(menuEl.value?.querySelectorAll('button:not([disabled])') || [])]
+  const i = items.indexOf(document.activeElement)
+  let to = -1
+  if (e.key === 'ArrowDown') to = (i + 1) % items.length
+  else if (e.key === 'ArrowUp') to = (i - 1 + items.length) % items.length
+  else if (e.key === 'Home') to = 0
+  else if (e.key === 'End') to = items.length - 1
+  if (to < 0 || !items.length) return
+  e.preventDefault()
+  items[to].focus()
 }
 function toggleMenu(kind, e) {
   if (menu.value?.kind === kind) return closeMenu()
@@ -2172,6 +2309,18 @@ const menuItems = computed(() => {
         icon: 'move-horizontal',
         label: t('sheet.menu.fit'),
         run: () => autoFit(col)
+      },
+      {
+        id: 'wider',
+        icon: 'plus',
+        label: t('a11y.sheet.widen'),
+        run: () => nudgeWidth(col, 40)
+      },
+      {
+        id: 'narrower',
+        icon: 'minus',
+        label: t('a11y.sheet.narrow'),
+        run: () => nudgeWidth(col, -40)
       },
       {
         id: 'sel',
@@ -2394,6 +2543,13 @@ function startResize(col, e) {
   window.addEventListener('pointercancel', up)
 }
 
+// Keyboard/menu alternative to dragging a column edge.
+function nudgeWidth(col, delta) {
+  store.setSheetPrefs({
+    widths: { ...store.sheetPrefs.widths, [col.key]: clampWidth(col.width + delta) }
+  })
+}
+
 let measureCtx = null
 function autoFit(col) {
   measureCtx = measureCtx || document.createElement('canvas').getContext('2d')
@@ -2481,6 +2637,9 @@ watch(
 </script>
 
 <style scoped>
+.a11y-li {
+  display: contents;
+}
 /* Layer order inside the grid (all within the canvas' stacking context):
    rows (scrolling cells; frozen cells are sticky z1 inside each row) →
    scroll overlays z3 (clipped off the frozen pane) → frozen overlays z4 →
@@ -2590,7 +2749,7 @@ watch(
   font-size: 12.5px;
   font-style: italic;
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sh-fx-input {
   flex: 1 1 auto;
@@ -2605,7 +2764,8 @@ watch(
   box-shadow: none;
 }
 .sh-fx-input:focus {
-  outline: none;
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
   box-shadow: none;
 }
 .sh-fx.ro .sh-fx-input {
@@ -2671,13 +2831,13 @@ watch(
   justify-content: center;
 }
 .sh-btn.primary {
-  background: var(--accent);
+  background: var(--accent-strong);
   border-color: transparent;
   color: #fff;
   box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 40%, transparent);
 }
 .sh-btn.primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-strong);
   color: #fff;
   box-shadow: 0 6px 18px color-mix(in srgb, var(--accent) 45%, transparent);
 }
@@ -2700,7 +2860,7 @@ watch(
   padding: 1px 7px;
   border-radius: 10px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-size: 11.5px;
   font-weight: 700;
 }
@@ -2712,6 +2872,7 @@ watch(
   min-height: 0;
   overflow: auto;
   overscroll-behavior: contain;
+  /* a11y:focus-managed — keys go through the grid's key-sink; the active cell shows the ring */
   outline: none;
   user-select: none;
 }
@@ -2753,7 +2914,7 @@ watch(
 }
 .sh-corner:hover,
 .sh-corner.all {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sh-hcell {
   position: relative;
@@ -2854,7 +3015,7 @@ watch(
   display: inline-flex;
   width: 12px;
   height: 12px;
-  color: var(--accent);
+  color: var(--accent-text);
   opacity: 0;
   transform: scale(0.5);
   transition:
@@ -2897,7 +3058,9 @@ watch(
     background 0.15s,
     color 0.15s;
 }
-.sh-hcell:hover .sh-hmenu {
+.sh-hcell:hover .sh-hmenu,
+.sh-hcell:focus-within .sh-hmenu,
+.sh-hmenu:focus-visible {
   opacity: 1;
 }
 .sh-hmenu:hover {
@@ -2943,8 +3106,9 @@ watch(
   font-weight: 700;
   box-shadow: 0 0 0 3px var(--adim);
 }
-.sh-rename:focus {
-  outline: none;
+.sh-rename:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .sh-hadd {
   flex: 0 0 44px;
@@ -2961,7 +3125,7 @@ watch(
     background 0.15s;
 }
 .sh-hadd:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   background: var(--adim);
 }
 
@@ -3026,7 +3190,7 @@ watch(
   }
 }
 .sh-row.pinned .sh-rownum {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .sh-gutter {
@@ -3057,7 +3221,7 @@ watch(
   transition: color 0.15s;
 }
 .sh-row.in-sel .sh-rownum {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sh-ava {
   flex: 0 0 auto;
@@ -3072,22 +3236,22 @@ watch(
   align-items: center;
   justify-content: center;
   background: var(--adim);
-  color: var(--accent);
-  font-size: 9.5px;
+  color: var(--accent-text);
+  font-size: var(--fs-xs);
   font-weight: 800;
 }
 .sh-open {
   position: absolute;
   right: 5px;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   display: flex;
   align-items: center;
   justify-content: center;
   border: none;
   border-radius: 50%;
-  background: var(--accent);
-  color: #fff;
+  background: var(--accent-strong);
+  color: var(--on-accent);
   cursor: pointer;
   opacity: 0;
   transform: scale(0.6);
@@ -3100,7 +3264,8 @@ watch(
   height: 11px;
   stroke-width: 1.6;
 }
-.sh-gutter:hover .sh-open {
+.sh-gutter:hover .sh-open,
+.sh-open:focus-visible {
   opacity: 1;
   transform: none;
 }
@@ -3521,7 +3686,7 @@ watch(
     top 0.42s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .sh-addrow:hover {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: color-mix(in srgb, var(--accent) 50%, transparent);
   background: var(--adim);
 }
@@ -3779,7 +3944,8 @@ watch(
   font-size: 13px;
 }
 .sh-menu-input:focus {
-  outline: none;
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
   border-color: var(--accent);
   box-shadow: 0 0 0 3px var(--adim);
 }
@@ -3820,7 +3986,7 @@ watch(
   background: var(--adim);
 }
 .sh-type-glyph {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sh-menu-go {
   width: 100%;
@@ -3903,7 +4069,7 @@ watch(
   border: none;
   border-radius: 7px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-family: var(--font);
   font-size: 12.5px;
   font-weight: 700;

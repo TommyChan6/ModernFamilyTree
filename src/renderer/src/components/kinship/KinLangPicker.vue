@@ -2,10 +2,15 @@
   <!-- The kinship naming-language switch: a tiny segmented pill whose thumb
        glides between EN · NO · 简 · 繁. -->
   <div class="klp" role="radiogroup" :aria-label="t('kinship.lang.aria')">
-    <span class="klp-thumb" :style="{ transform: `translateX(${idx * 100}%)` }"></span>
+    <span
+      class="klp-thumb"
+      aria-hidden="true"
+      :style="{ transform: `translateX(${idx * 100}%)` }"
+    ></span>
     <button
       v-for="l in KIN_LANGS"
       :key="l.code"
+      type="button"
       class="klp-btn"
       :class="{ on: l.code === kinLang }"
       role="radio"
@@ -56,14 +61,15 @@ const idx = computed(() =>
   width: 26px;
   height: calc(100% - 4px);
   border-radius: var(--r-pill);
-  background: var(--accent);
+  background: var(--accent-strong);
   box-shadow: 0 2px 8px rgba(var(--accent-rgb), 0.45);
   transition: transform 0.32s var(--ease-spring);
 }
 .klp-btn {
   position: relative;
   z-index: 1;
-  height: calc(var(--ctl-xs) - 6px);
+  min-height: 24px;
+  min-width: 24px;
   border: none;
   background: transparent;
   color: var(--t2);

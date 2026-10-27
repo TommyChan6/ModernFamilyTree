@@ -1,13 +1,13 @@
 <template>
   <div class="icon-picker">
-    <div class="ip-grid" role="listbox" :aria-label="ariaLabel || t('ui.icon')">
+    <div class="ip-grid" role="group" :aria-label="ariaLabel || t('ui.icon')">
       <button
         v-if="allowNone"
         type="button"
         class="ip-cell ip-none"
         :class="{ on: !current }"
-        role="option"
-        :aria-selected="!current"
+        :aria-pressed="!current"
+        :aria-label="t('ui.noIcon')"
         :title="t('ui.noIcon')"
         @click="pick('')"
       >
@@ -19,8 +19,8 @@
         type="button"
         class="ip-cell"
         :class="{ on: current === n }"
-        role="option"
-        :aria-selected="current === n"
+        :aria-pressed="current === n"
+        :aria-label="pretty(n)"
         :title="pretty(n)"
         @click="pick(n)"
       >
@@ -126,7 +126,7 @@ const DEFAULT_OPTIONS = [
   gap: 4px;
 }
 .ip-cell {
-  height: var(--ctl-md);
+  min-height: var(--ctl-md);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -148,7 +148,7 @@ const DEFAULT_OPTIONS = [
 .ip-cell.on {
   background: var(--adim);
   border-color: rgba(var(--accent-rgb), 0.55);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ip-none {
   color: var(--t3);

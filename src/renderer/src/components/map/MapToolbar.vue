@@ -1,11 +1,20 @@
 <template>
-  <nav class="mtb" @pointerdown.stop @wheel.stop>
+  <nav
+    class="mtb"
+    :aria-label="t('a11y.map.toolsLabel')"
+    @pointerdown.stop
+    @wheel.stop
+    @keydown.esc="openGroup = null"
+  >
     <div v-for="g in TOOL_GROUPS" :key="g.id" class="mtb-group" @mouseleave="closeSoon(g.id)">
       <button
         class="mtb-btn"
         :class="{ active: groupOf(tool) === g.id, open: openGroup === g.id }"
         :title="groupTitle(g)"
         :aria-label="groupTitle(g)"
+        :aria-pressed="groupOf(tool) === g.id"
+        :aria-haspopup="g.tools.length > 1 ? 'true' : undefined"
+        :aria-expanded="g.tools.length > 1 ? openGroup === g.id : undefined"
         @click="onGroupClick(g)"
         @mouseenter="hoverOpen(g)"
       >
@@ -25,6 +34,7 @@
               :key="tl.id"
               class="mtb-tool"
               :class="{ active: tool === tl.id }"
+              :aria-pressed="tool === tl.id"
               :style="{ '--i': i }"
               @click="pick(g, tl)"
             >
@@ -42,6 +52,7 @@
       :class="{ active: peopleOpen }"
       :title="t('map.people.toggle')"
       :aria-label="t('map.people.toggle')"
+      :aria-pressed="peopleOpen"
       @click="emit('toggle-people')"
     >
       <UiIcon name="users" :size="18" />
@@ -258,7 +269,7 @@ defineExpose({ remember })
 }
 .mtb-tool.active {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .mtb-tool-icon {
   flex: 0 0 auto;

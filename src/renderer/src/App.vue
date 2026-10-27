@@ -1,5 +1,8 @@
 <template>
   <div class="app-shell">
+    <a class="sr-only-focusable skip-link" href="#main" @click.prevent="focusMain">{{
+      t('a11y.shell.skipToContent')
+    }}</a>
     <header class="topbar">
       <button
         class="home-btn"
@@ -34,7 +37,12 @@
           }}</span>
           <UiIcon class="projects-btn-chevron" name="chevron-right" :size="14" />
         </button>
-        <button class="browse-btn" :title="t('browse.buttonHint')" @click="openBrowsePage">
+        <button
+          class="browse-btn"
+          :title="t('browse.buttonHint')"
+          :aria-label="t('browse.button')"
+          @click="openBrowsePage"
+        >
           <span class="browse-btn-compass" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="16" height="16">
               <circle
@@ -66,6 +74,8 @@
           :class="{ 'kick-undo': undoKick }"
           :disabled="historyBusy || !store.historyStatus.canUndo"
           :title="t('topbar.undo') + ' (Ctrl+Z)'"
+          :aria-label="t('topbar.undo')"
+          aria-keyshortcuts="Control+Z"
           @click="doUndo"
           @animationend="undoKick = false"
         >
@@ -88,6 +98,8 @@
           :class="{ 'kick-redo': redoKick }"
           :disabled="historyBusy || !store.historyStatus.canRedo"
           :title="t('topbar.redo') + ' (Ctrl+X)'"
+          :aria-label="t('topbar.redo')"
+          aria-keyshortcuts="Control+X"
           @click="doRedo"
           @animationend="redoKick = false"
         >
@@ -106,7 +118,7 @@
           </svg>
         </button>
         <Transition name="history-toast">
-          <div v-if="historyToast" :key="historyToast.key" class="history-toast">
+          <div v-if="historyToast" :key="historyToast.key" class="history-toast" role="status">
             <UiIcon
               class="history-toast-glyph"
               :name="historyToast.verb === 'undid' ? 'undo-2' : 'redo-2'"
@@ -120,6 +132,7 @@
       <button
         class="btn btn-outline topbar-search"
         :title="t('topbar.search') + ` (${MOD}+K)`"
+        :aria-keyshortcuts="MOD === '⌘' ? 'Meta+K' : 'Control+K'"
         @click="openPalette"
       >
         <UiIcon name="search" :size="16" />
@@ -150,6 +163,8 @@
           class="labs-btn"
           :class="{ 'labs-on': store.labsEnabled }"
           :title="store.labsEnabled ? t('topbar.labsOn') : t('topbar.labsOff')"
+          :aria-label="store.labsEnabled ? t('topbar.labsOn') : t('topbar.labsOff')"
+          :aria-pressed="store.labsEnabled"
           @click="store.setLabsEnabled(!store.labsEnabled)"
         >
           <UiIcon class="labs-flask" name="labs" :size="16" />
@@ -206,6 +221,8 @@
         class="icon-btn settings-btn"
         :title="t('topbar.settingsHint')"
         :aria-label="t('topbar.settings')"
+        aria-haspopup="dialog"
+        :aria-expanded="store.appSettingsOpen"
         @click="store.toggleAppSettings()"
       >
         <UiIcon name="settings" :size="16" />
@@ -215,6 +232,7 @@
         v-if="store.authUser && !store.isPaid && !store.isGuest"
         class="upgrade-pill"
         :title="t('billing.upgradeHint')"
+        :aria-label="t('billing.upgradeShort')"
         @click="store.openPricing({ reason: 'menu' })"
       >
         <UiIcon class="upgrade-pill-spark" name="sparkles" :size="14" />
@@ -222,7 +240,8 @@
       </button>
       <AccountMenu v-if="store.authUser" />
     </header>
-    <div class="workspace" :style="workspaceStyle">
+    <main id="main" ref="mainRef" class="workspace" tabindex="-1" :style="workspaceStyle">
+      <h1 v-if="!pageOpen" class="sr-only">{{ viewName }}</h1>
       <IconRail />
       <div ref="canvasStackRef" class="canvas-stack">
         <!-- Graph stays mounted (tucked away) so its layout & simulation state persist -->
@@ -287,7 +306,7 @@
         :style="{ width: dockCollapsed ? '28px' : rightWidth + 'px' }"
         @toggle-collapse="dockCollapsed = !dockCollapsed"
       />
-    </div>
+    </main>
     <PersonModal />
     <PersonForm />
     <CommandPalette ref="paletteRef" />
@@ -393,6 +412,7 @@ import ChronicleEditor from './components/chronicle/ChronicleEditor.vue'
 import UiIcon from './components/ui/UiIcon.js'
 import { confirmDialog, toast } from './lib/dialogs.js'
 import { recentPointer } from './lib/themeReveal.js'
+import { singleKeyAllowed } from './lib/shortcuts'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -404,6 +424,39 @@ const paletteRef = ref(null)
 const dockCollapsed = ref(false)
 const canvasStackRef = ref(null)
 const importInput = ref(null)
+const mainRef = ref(null)
+
+// Page shell: skip link, h1 and document.title
+function focusMain() {
+  mainRef.value?.focus()
+}
+
+const pageOpen = computed(
+  () => store.userPageOpen || store.projectsPageOpen || store.browsePageOpen
+)
+const viewName = computed(() => t('rail.' + store.activeView))
+// The name of what the user is looking at: a full-screen page, else the view.
+const pageName = computed(() => {
+  if (!store.authUser) return store.authReady ? t('app.homepage') : ''
+  if (homeOpen.value) return t('app.homepage')
+  if (store.userPageOpen) return t('account.myProfile')
+  if (store.projectsPageOpen) return t('topbar.projects')
+  if (store.browsePageOpen) return t('browse.button')
+  return viewName.value
+})
+watch(
+  [pageName, () => store.activeProject?.name, () => store.authUser],
+  () => {
+    const parts = []
+    if (pageName.value) parts.push(pageName.value)
+    if (store.authUser && store.activeProject?.name) {
+      parts.push(defaultNameLabel(store.activeProject.name))
+    }
+    parts.push('FamilyTree')
+    document.title = parts.join(' — ')
+  },
+  { immediate: true }
+)
 
 // Key-hint glyph for the platform: ⌘ on Apple devices, Ctrl elsewhere.
 const MOD = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl'
@@ -614,7 +667,13 @@ function onKeydown(e) {
     }
     return
   }
-  if (plain && e.key === '?' && !isEditableTarget(e) && !historyHotkeysBlocked()) {
+  if (
+    plain &&
+    e.key === '?' &&
+    singleKeyAllowed(e) &&
+    !isEditableTarget(e) &&
+    !historyHotkeysBlocked()
+  ) {
     e.preventDefault()
     store.openAppSettings('help')
     return
@@ -815,6 +874,27 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
+/* Skip link: first tab stop, visible only while focused */
+.skip-link:focus {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 10000;
+  padding: 8px 14px;
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  color: var(--t1);
+  border: 2px solid var(--focus-color);
+  box-shadow: var(--shadow-lg);
+  font-size: var(--fs-md);
+  font-weight: 700;
+  text-decoration: none;
+}
+
+#main:focus {
+  outline: none;
+}
+
 .topbar {
   flex: 0 0 48px;
   background: var(--surface);
@@ -840,7 +920,7 @@ onUnmounted(() => {
   height: var(--ctl-md);
   margin-left: 10px;
   padding: 0;
-  color: var(--accent);
+  color: var(--accent-text);
   border: 1px solid rgba(var(--accent-rgb), 0.3);
   border-radius: 11px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.24));
@@ -909,7 +989,7 @@ onUnmounted(() => {
   border: none;
   border-radius: var(--r-pill);
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
   font-family: var(--font);
   font-size: 13px;
@@ -983,7 +1063,7 @@ onUnmounted(() => {
 .browse-btn-compass {
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .browse-btn-needle {
@@ -996,8 +1076,14 @@ onUnmounted(() => {
 }
 
 @media (max-width: 900px) {
+  /* visually hidden, not display:none, so the button keeps its text name */
   .browse-btn-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1022,7 +1108,7 @@ onUnmounted(() => {
 .projects-btn-icon {
   display: grid;
   place-items: center;
-  color: var(--accent);
+  color: var(--accent-text);
   flex-shrink: 0;
 }
 
@@ -1053,7 +1139,7 @@ onUnmounted(() => {
   padding: 0 6px;
   border-radius: 999px;
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1100,7 +1186,7 @@ onUnmounted(() => {
 
 .projects-btn:hover .projects-btn-chevron {
   transform: translateX(3px);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .topbar-spacer {
@@ -1121,7 +1207,12 @@ onUnmounted(() => {
 }
 @media (max-width: 1100px) {
   .topbar-search-label {
-    display: none;
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 }
 
@@ -1239,7 +1330,7 @@ onUnmounted(() => {
   color: var(--amber);
 }
 .theme-toggle.light:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .settings-btn svg {
@@ -1394,7 +1485,7 @@ onUnmounted(() => {
 
 .history-toast-glyph {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 
 .history-toast-enter-active {
@@ -1434,9 +1525,9 @@ onUnmounted(() => {
 }
 
 .mode-picker {
-  height: var(--ctl-md);
+  min-height: var(--ctl-md);
   padding: 0 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--control-border);
   border-radius: 8px;
   background: var(--elevated);
   color: var(--t1);
@@ -1445,6 +1536,11 @@ onUnmounted(() => {
   font-weight: 500;
   outline: none;
   cursor: pointer;
+}
+
+.mode-picker:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
 }
 
 /* Labs (experimental features) toggle — Advanced mode only */
@@ -1473,7 +1569,7 @@ onUnmounted(() => {
   background: var(--hover);
 }
 .labs-btn.labs-on {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.45);
   background: var(--adim);
   box-shadow: 0 0 10px rgba(var(--accent-rgb), 0.25);

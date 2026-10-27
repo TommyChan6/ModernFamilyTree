@@ -1,46 +1,58 @@
 <template>
   <div class="scene-tabs" @wheel.stop>
     <span class="st-label">{{ label || t('scenes.label') }}</span>
-    <div class="st-chips">
+    <div class="st-chips" role="group" :aria-label="label || t('scenes.label')">
       <TransitionGroup name="stpill">
-        <button
-          v-for="s in scenes"
-          :key="s.id"
-          class="st-chip"
-          :class="{ active: s.id === activeId }"
-          :title="tooltip ? tooltip(s) : defaultNameLabel(s.name)"
-          @click="onChipClick(s)"
-          @dblclick="startRename(s)"
-        >
+        <div v-for="s in scenes" :key="s.id" class="st-chip" :class="{ active: s.id === activeId }">
           <input
             v-if="renamingId === s.id"
             ref="renameRef"
             v-model="renameValue"
             class="st-rename"
+            :aria-label="t('a11y.scenes.rename')"
             @keydown.enter="confirmRename"
             @keydown.escape="renamingId = null"
             @blur="confirmRename"
             @click.stop
           />
-          <span v-else class="st-name">{{ defaultNameLabel(s.name) }}</span>
-          <span v-if="$slots.badge" class="st-badge"><slot name="badge" :scene="s"></slot></span>
-          <span
+          <button
+            v-else
+            type="button"
+            class="st-main"
+            :aria-current="s.id === activeId ? 'true' : undefined"
+            aria-keyshortcuts="F2"
+            :title="tooltip ? tooltip(s) : defaultNameLabel(s.name)"
+            @click="onChipClick(s)"
+            @dblclick="startRename(s)"
+            @keydown.f2.prevent="startRename(s)"
+          >
+            <span class="st-name">{{ defaultNameLabel(s.name) }}</span>
+            <span v-if="$slots.badge" class="st-badge"><slot name="badge" :scene="s"></slot></span>
+          </button>
+          <button
             v-if="scenes.length > 1 && renamingId !== s.id"
+            type="button"
             class="st-x"
-            role="button"
             :title="deleteLabel"
-            :aria-label="deleteLabel"
+            :aria-label="`${deleteLabel}: ${defaultNameLabel(s.name)}`"
             @click.stop="$emit('remove', s)"
           >
             <UiIcon name="x" :size="12" :stroke="2.4" />
-          </span>
-        </button>
+          </button>
+        </div>
       </TransitionGroup>
-      <button class="st-add" :title="addLabel" :aria-label="addLabel" @click="$emit('create')">
+      <button
+        type="button"
+        class="st-add"
+        :title="addLabel"
+        :aria-label="addLabel"
+        @click="$emit('create')"
+      >
         <UiIcon name="plus" :size="14" />
       </button>
       <button
         v-if="activeId"
+        type="button"
         class="st-add"
         :title="duplicateLabel"
         :aria-label="duplicateLabel"
@@ -143,6 +155,19 @@ defineExpose({ startRename })
   display: none;
 }
 
+.st-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+}
 .st-chip {
   display: inline-flex;
   align-items: center;
@@ -172,7 +197,7 @@ defineExpose({ startRename })
 }
 .st-chip.active {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: rgba(var(--accent-rgb), 0.35);
 }
 .st-name {
@@ -193,7 +218,7 @@ defineExpose({ startRename })
   display: none;
 }
 .st-chip.active .st-badge {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 /* The delete affordance stays mounted and animates open on chip hover — it
    springs out from nothing rather than snapping in. `max-width` + a negative
@@ -202,8 +227,11 @@ defineExpose({ startRename })
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  background: transparent;
   color: var(--t3);
   border-radius: 4px;
   max-width: 0;
@@ -211,6 +239,7 @@ defineExpose({ startRename })
   opacity: 0;
   transform: scale(0.5);
   overflow: hidden;
+  cursor: pointer;
   pointer-events: none;
   transition:
     max-width 0.24s cubic-bezier(0.22, 1, 0.36, 1),
@@ -219,15 +248,16 @@ defineExpose({ startRename })
     transform 0.24s cubic-bezier(0.34, 1.56, 0.64, 1),
     color 0.12s ease;
 }
-.st-chip:hover .st-x {
-  max-width: 18px;
+.st-chip:hover .st-x,
+.st-chip:focus-within .st-x {
+  max-width: 24px;
   margin-left: 0;
   opacity: 1;
   transform: scale(1);
   pointer-events: auto;
 }
 .st-x:hover {
-  color: var(--danger);
+  color: var(--danger-text);
   transform: scale(1.18);
 }
 .st-rename {
@@ -240,8 +270,13 @@ defineExpose({ startRename })
   font-size: 12.5px;
   font-weight: 600;
   padding: 1px 6px;
+  min-height: 24px;
   outline: none;
   box-shadow: none;
+}
+.st-rename:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 1px;
 }
 .st-add {
   width: var(--ctl-sm);
@@ -260,7 +295,7 @@ defineExpose({ startRename })
 }
 .st-add:hover {
   background: var(--hover);
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
   border-style: solid;
 }

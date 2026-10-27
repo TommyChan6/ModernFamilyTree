@@ -190,7 +190,7 @@ function dismiss() {
   font-size: 12.5px;
   cursor: pointer;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   transition: transform 0.2s var(--ease-spring);
 }
 .ad-cta:hover {
@@ -200,6 +200,7 @@ function dismiss() {
   border: none;
   background: none;
   padding: 0;
+  min-height: 24px;
   font-size: 12.5px;
   color: var(--t2);
   cursor: pointer;
@@ -207,7 +208,7 @@ function dismiss() {
   text-underline-offset: 2px;
 }
 .ad-remove:hover {
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .ad-x {
   position: absolute;

@@ -4,6 +4,7 @@
       v-if="slotDef?.optional"
       class="part-tile"
       :class="{ active: currentPartId === null }"
+      :aria-pressed="currentPartId === null"
       :style="{ '--i': 0 }"
       :title="t('character.none')"
       @click="$emit('pick', null)"
@@ -18,13 +19,14 @@
       :key="part.id"
       class="part-tile"
       :class="{ active: part.id === currentPartId }"
+      :aria-pressed="part.id === currentPartId"
       :style="{ '--i': i + 1 }"
       :title="nameOf(part.id)"
       @click="$emit('pick', part.id)"
       @pointerenter="$emit('hover', part.id, true)"
       @pointerleave="$emit('hover', undefined)"
     >
-      <canvas :ref="(el) => setTile(el, part.id)" class="part-thumb"></canvas>
+      <canvas :ref="(el) => setTile(el, part.id)" class="part-thumb" aria-hidden="true"></canvas>
       <span class="part-name">{{ nameOf(part.id) }}</span>
     </button>
   </div>

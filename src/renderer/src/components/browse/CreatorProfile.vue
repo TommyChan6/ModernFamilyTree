@@ -1,6 +1,7 @@
 <template>
   <div class="cp-backdrop ink-veil" @click.self="emit('close')">
     <aside
+      ref="drawerEl"
       class="cp-drawer"
       role="dialog"
       aria-modal="true"
@@ -10,6 +11,7 @@
       <header class="cp-banner">
         <div class="cp-banner-sky"></div>
         <button
+          type="button"
           class="cp-close"
           :title="t('browse.detail.close')"
           :aria-label="t('browse.detail.close')"
@@ -26,8 +28,10 @@
             <p class="cp-handle">@{{ profile.username }}</p>
           </div>
           <button
+            type="button"
             class="cp-follow"
             :class="{ on: following, burst }"
+            :aria-pressed="following"
             @click="toggleFollow"
             @animationend="burst = false"
           >
@@ -35,7 +39,13 @@
             <span class="cp-follow-face">{{
               following ? t('browse.profile.following') : t('browse.profile.follow')
             }}</span>
-            <i v-for="n in 8" :key="n" class="cp-spark" :style="{ '--a': n * 45 + 'deg' }"></i>
+            <i
+              v-for="n in 8"
+              :key="n"
+              class="cp-spark"
+              aria-hidden="true"
+              :style="{ '--a': n * 45 + 'deg' }"
+            ></i>
           </button>
         </div>
         <div v-if="profile.badges.length" class="cp-badges">
@@ -90,6 +100,7 @@
 
 <script setup>
 import { computed, ref } from 'vue'
+import { useModalA11y } from '../../lib/a11y'
 import { useI18n } from '../../i18n'
 import BrowseCard from './BrowseCard.vue'
 import UiIcon from '../ui/UiIcon.js'
@@ -101,6 +112,10 @@ const props = defineProps({
 })
 const emit = defineEmits(['close', 'open'])
 const { t, locale } = useI18n()
+
+// Dialog behaviour (focus in, Tab trap, focus back). Escape is handled by BrowsePage.
+const drawerEl = ref(null)
+useModalA11y(drawerEl)
 
 const BADGE_ICON = {
   staff: 'badge-check',
@@ -234,7 +249,7 @@ function compactNum(n) {
   font-size: 13px;
   cursor: pointer;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
   box-shadow: var(--glow);
   flex-shrink: 0;
   transition: transform 0.2s var(--ease-spring);
@@ -299,7 +314,7 @@ function compactNum(n) {
 }
 .cp-badge.staff {
   background: var(--adim);
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .cp-bio {
   margin: 12px 0 0;

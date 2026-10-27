@@ -16,10 +16,12 @@
         }
       ]"
       :data-slot="bay.slot"
+      role="group"
+      :aria-labelledby="'sd-bay-l-' + bay.slot"
     >
       <div class="sd-bay-head">
         <UiIcon class="sd-bay-glyph" :name="bay.icon" :size="14" />
-        <span class="sd-bay-label">{{ bay.label }}</span>
+        <span :id="'sd-bay-l-' + bay.slot" class="sd-bay-label">{{ bay.label }}</span>
         <span class="sd-bay-hint" :title="bay.hint">{{ bay.hint }}</span>
         <NameDice
           v-if="bay.slot === 'name' && bay.defs.length && nameCtx"
@@ -37,12 +39,14 @@
           class="sd-grad-pick"
           :value="store.graphSettings.maleColor"
           :title="t('personForm.dock.leftColor')"
+          :aria-label="t('personForm.dock.leftColor')"
           @input="store.updateGraphSetting('maleColor', $event.target.value)"
         />
         <div class="sd-grad-bar" :style="{ background: genderGradient }">
           <span
             v-if="genderT != null"
             class="sd-grad-marker"
+            aria-hidden="true"
             :style="{ left: genderT * 100 + '%', background: genderColor }"
           ></span>
         </div>
@@ -51,6 +55,7 @@
           class="sd-grad-pick"
           :value="store.graphSettings.femaleColor"
           :title="t('personForm.dock.rightColor')"
+          :aria-label="t('personForm.dock.rightColor')"
           @input="store.updateGraphSetting('femaleColor', $event.target.value)"
         />
       </div>
@@ -89,6 +94,7 @@
               class="sd-hl-color"
               :value="def.config.slotColor || '#6c8ef5'"
               :title="t('personForm.dock.ringColor')"
+              :aria-label="t('personForm.dock.ringColor')"
               @input="setSlotColor(def, $event.target.value)"
             />
             <button
@@ -256,7 +262,7 @@ defineExpose({ bayAt })
 }
 .sd-bay-glyph {
   flex-shrink: 0;
-  color: var(--accent);
+  color: var(--accent-text);
 }
 .sd-bay-label {
   font-size: 11px;
@@ -332,8 +338,8 @@ defineExpose({ bayAt })
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   border: none;
   background: transparent;
   color: var(--t3);
@@ -356,8 +362,8 @@ defineExpose({ bayAt })
   color: var(--amber) !important;
 }
 .sd-hl-color {
-  width: 22px;
-  height: 22px;
+  width: 24px;
+  height: 24px;
   padding: 1px;
   border: 1px solid var(--border);
   border-radius: 5px;
@@ -375,7 +381,7 @@ defineExpose({ bayAt })
   border-radius: 8px;
 }
 .sd-bay.ok .sd-empty-hint {
-  color: var(--accent);
+  color: var(--accent-text);
   border-color: var(--accent);
 }
 
@@ -386,8 +392,8 @@ defineExpose({ bayAt })
   gap: 7px;
 }
 .sd-grad-pick {
-  width: 20px;
-  height: 20px;
+  width: 24px;
+  height: 24px;
   padding: 1px;
   border: 1px solid var(--border);
   border-radius: 50%;
