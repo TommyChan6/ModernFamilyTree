@@ -42,6 +42,7 @@ import type {
 import {
   CREATABLE_FIELD_TYPES,
   adoptLegacyPersonData,
+  cleanTypeLabel,
   defsForProject,
   ensureProjectFields,
   isSingleSlot,
@@ -1734,6 +1735,8 @@ export const channelHandlers: Record<string, Handler> = {
       created_at: now,
       updated_at: now
     }
+    const category = cleanTypeLabel(data?.category)
+    if (category) def.category = category
     if (data?.auras !== undefined) {
       const auras = sanitizeTraitAuras(data.auras, def, () => env.uuid())
       if (auras.length) def.auras = auras
@@ -1759,6 +1762,11 @@ export const channelHandlers: Record<string, Handler> = {
     if (data.has_timeframe !== undefined) def.has_timeframe = !!data.has_timeframe
     if (data.icon !== undefined) def.icon = String(data.icon)
     if (data.unit !== undefined) def.unit = String(data.unit)
+    if (data.category !== undefined) {
+      const category = cleanTypeLabel(data.category)
+      if (category) def.category = category
+      else delete def.category
+    }
     // Effects follow the def: a new rule list, or the old one re-checked when
     // the options change (rules pointing at a removed option drop it).
     if (data.auras !== undefined || (data.config !== undefined && def.auras)) {
@@ -2073,7 +2081,7 @@ export const channelHandlers: Record<string, Handler> = {
       id,
       project_id: db.activeProjectId as string,
       label: data?.label || 'New Tag',
-      type: data?.type || '',
+      type: cleanTypeLabel(data?.type),
       source: data?.source === 'derived' ? 'derived' : 'manual',
       color: data?.color || '#6c8ef5',
       icon: data?.icon || '',
@@ -2090,7 +2098,7 @@ export const channelHandlers: Record<string, Handler> = {
     const existing = db.tags[data.id]
     if (!existing) throw new Error('Tag not found')
     if (data.label !== undefined) existing.label = data.label
-    if (data.type !== undefined) existing.type = data.type
+    if (data.type !== undefined) existing.type = cleanTypeLabel(data.type)
     if (data.color !== undefined) existing.color = data.color
     if (data.icon !== undefined) existing.icon = data.icon
     if (data.aura !== undefined) {
@@ -2263,6 +2271,42 @@ export const channelHandlers: Record<string, Handler> = {
     }
     db.scene_tags[id] = row
     return row
+  },
+
+  // Place many tags in one scene as ONE atomic write / undo step (a new scene
+  // seeded from a tag type). Idempotent per pair like scene_tags:add; every
+  // item is validated before anything is written. items: [{ tag_id, x, y }].
+  'scene_tags:addMany'(db, data, env) {
+    const scene_id = data?.scene_id
+    if (!db.scenes[scene_id]) throw new Error('Scene not found')
+    const items: Array<{ tag_id: string; x?: number; y?: number; visible?: boolean }> =
+      Array.isArray(data?.items) ? data.items : []
+    for (const it of items) if (!db.tags[it?.tag_id]) throw new Error('Tag not found')
+    const rows: SceneTag[] = []
+    for (const it of items) {
+      const existing = Object.values(db.scene_tags).find(
+        (row) => row.scene_id === scene_id && row.tag_id === it.tag_id
+      )
+      if (existing) {
+        rows.push(existing)
+        continue
+      }
+      const id = env.uuid()
+      const now = env.nowStr()
+      const row: SceneTag = {
+        id,
+        scene_id,
+        tag_id: it.tag_id,
+        x: it.x ?? 0,
+        y: it.y ?? 0,
+        visible: it.visible !== false,
+        created_at: now,
+        updated_at: now
+      }
+      db.scene_tags[id] = row
+      rows.push(row)
+    }
+    return rows
   },
 
   'scene_tags:move'(db, data, env) {
@@ -2688,6 +2732,7 @@ export const WRITE_CHANNELS = new Set([
   'scenes:save',
   'scenes:delete',
   'scene_tags:add',
+  'scene_tags:addMany',
   'scene_tags:move',
   'scene_tags:setVisible',
   'scene_tags:remove',

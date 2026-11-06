@@ -143,9 +143,14 @@
                     <UiIcon name="x" :size="14" />
                   </button>
                   <div class="bd-person-head">
-                    <span class="bd-person-dot" :class="selected[2]" aria-hidden="true">{{
-                      [...selected[1]][0]
-                    }}</span>
+                    <span
+                      class="bd-person-dot"
+                      :class="[selected[2], { pic: portrait(selected[0]) }]"
+                      aria-hidden="true"
+                    >
+                      <img v-if="portrait(selected[0])" :src="portrait(selected[0])" alt="" />
+                      <template v-else>{{ [...selected[1]][0] }}</template>
+                    </span>
                     <div>
                       <h4>
                         {{ selected[1] }}
@@ -158,6 +163,9 @@
                   </div>
                   <p v-if="lifespan(selected)" class="bd-person-years">{{ lifespan(selected) }}</p>
                   <p v-if="selected[6]" class="bd-person-bio">{{ selected[6] }}</p>
+                  <p v-if="portrait(selected[0])" class="bd-person-note">
+                    {{ t('browse.detail.portraitNote') }}
+                  </p>
                   <h5>{{ t('browse.detail.bonds') }}</h5>
                   <ul v-if="bondsOf(selected[0]).length" class="bd-bonds">
                     <li v-for="(b, i) in bondsOf(selected[0])" :key="i">
@@ -198,7 +206,10 @@
                   :aria-pressed="p[0] === selectedId"
                   @click="selectedId = p[0] === selectedId ? null : p[0]"
                 >
-                  <span class="bd-cast-dot" aria-hidden="true">{{ [...p[1]][0] }}</span>
+                  <span class="bd-cast-dot" :class="{ pic: portrait(p[0]) }" aria-hidden="true">
+                    <img v-if="portrait(p[0])" :src="portrait(p[0])" alt="" />
+                    <template v-else>{{ [...p[1]][0] }}</template>
+                  </span>
                   <span class="bd-cast-name">{{ p[1] }}</span>
                   <span v-if="genderText(p[2])" class="sr-only">, {{ genderText(p[2]) }}</span>
                   <span v-if="p[5]" class="bd-cast-role">{{ p[5] }}</span>
@@ -404,6 +415,7 @@ import BrowseCard from './BrowseCard.vue'
 import SearchField from '../ui/SearchField.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { PROFILES, PROJECTS } from './browseData'
+import { portraitOf } from './browsePortraits'
 import {
   ACCESS_ICONS,
   CAPABILITIES,
@@ -472,6 +484,7 @@ const cast = computed(() => {
   return q ? list.filter((p) => fold(`${p[1]} ${p[5] || ''}`).includes(q)) : list
 })
 
+const portrait = (personId) => portraitOf(props.project.id, personId)
 const nameOf = computed(() => new Map(props.project.people.map((p) => [p[0], p[1]])))
 function bondsOf(id) {
   const out = []
@@ -1025,6 +1038,37 @@ function join() {
 .bd-person-dot.m {
   box-shadow: inset 0 0 0 2px rgba(108, 142, 245, 0.7);
 }
+.bd-person-dot.pic,
+.bd-cast-dot.pic {
+  position: relative;
+  overflow: hidden;
+}
+.bd-person-dot.pic {
+  width: 56px;
+  height: 56px;
+}
+.bd-person-dot img,
+.bd-cast-dot img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 50% 15%;
+  background: #f4efe4;
+}
+/* The gender ring is painted over the portrait so it stays visible. */
+.bd-person-dot.pic::after,
+.bd-cast-dot.pic::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  box-shadow: inherit;
+}
+.bd-person-note {
+  margin: 8px 0 0;
+  font-size: 11px;
+  color: var(--t3);
+}
 .bd-person-dot.f {
   box-shadow: inset 0 0 0 2px rgba(240, 98, 146, 0.7);
 }
@@ -1139,8 +1183,8 @@ function join() {
   background: var(--adim);
 }
 .bd-cast-dot {
-  width: 22px;
-  height: 22px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   display: grid;
   place-items: center;

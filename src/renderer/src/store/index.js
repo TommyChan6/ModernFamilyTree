@@ -1726,6 +1726,21 @@ export const useMainStore = defineStore('main', () => {
     return res
   }
 
+  /** Place several tags in a scene as ONE write / undo step (a new scene
+   *  seeded from tag types). items: [{ tag_id, x, y }]. */
+  async function addSceneTags(sceneId, items) {
+    if (!items.length) return { success: true, data: [] }
+    const res = await api.invoke('scene_tags:addMany', {
+      scene_id: sceneId,
+      items: JSON.parse(JSON.stringify(items))
+    })
+    if (res.success) {
+      const have = new Set(sceneTags.value.map((row) => row.id))
+      for (const row of res.data) if (!have.has(row.id)) sceneTags.value.push(row)
+    }
+    return res
+  }
+
   async function moveSceneTag(id, x, y) {
     const res = await api.invoke('scene_tags:move', { id, x, y })
     if (res.success) {
@@ -1803,6 +1818,21 @@ export const useMainStore = defineStore('main', () => {
   function setGroupVisible(tagId, visible) {
     const placement = placementOf(tagId)
     return placement ? setSceneTagVisible(placement.id, visible) : null
+  }
+
+  /** Put an existing tag on the active groups scene (the tag manager's "add to
+   *  scene"). Idempotent: a tag already placed keeps its spot. */
+  async function placeGroup(tagId, x = 0, y = 0) {
+    const existing = placementOf(tagId)
+    if (existing) return { success: true, data: existing }
+    const sceneId = await ensureScene('groups', 'Scene 1')
+    return addSceneTag(sceneId, tagId, { x, y })
+  }
+
+  /** Take a tag off the active scene without deleting it or its members. */
+  async function unplaceGroup(tagId) {
+    const placement = placementOf(tagId)
+    return placement ? removeSceneTag(placement.id) : { success: true }
   }
 
   function addPersonToGroup(personId, tagId) {
@@ -2469,6 +2499,9 @@ export const useMainStore = defineStore('main', () => {
     deleteGroup,
     moveGroup,
     setGroupVisible,
+    placeGroup,
+    unplaceGroup,
+    addSceneTags,
     addPersonToGroup,
     removePersonFromGroup,
     ensureScene,

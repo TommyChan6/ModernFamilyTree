@@ -33,6 +33,9 @@
         >
           <UiIcon name="sparkles" :size="14" />{{ t('groups.arrange') }}
         </button>
+        <button class="btn btn-sm" :title="t('groups.manage.open')" @click="manageOpen = true">
+          <UiIcon name="tags" :size="14" />{{ t('groups.manage.button') }}
+        </button>
         <button class="btn btn-primary btn-sm" @click="handleCreateFaction">
           <UiIcon name="plus" :size="14" />{{ t('groups.newGroup') }}
         </button>
@@ -464,6 +467,13 @@
     >
       <template #badge="{ scene }">{{ peopleInScenario(scene.id) }}</template>
     </SceneTabs>
+
+    <TagTraitManager v-if="manageOpen" :get-center="viewCenter" @close="manageOpen = false" />
+    <NewSceneDialog
+      v-if="newSceneOpen"
+      @close="newSceneOpen = false"
+      @create="createScene(false, $event)"
+    />
   </div>
 </template>
 
@@ -492,6 +502,9 @@ import { withAlpha } from './webgl/overlayUtils.js'
 import SceneTabs from './SceneTabs.vue'
 import MiniMap from './MiniMap.vue'
 import CanvasToggles from './CanvasToggles.vue'
+import TagTraitManager from './factions/TagTraitManager.vue'
+import NewSceneDialog from './factions/NewSceneDialog.vue'
+import { tagsForTypes } from './factions/sceneSeed'
 import UiIcon from './ui/UiIcon.js'
 import IconPicker from './ui/IconPicker.vue'
 import AppField from './ui/AppField.vue'
@@ -499,7 +512,7 @@ import CanvasAlt from './ui/CanvasAlt.vue'
 import { announce, useModalA11y } from '../lib/a11y'
 import { singleKeyAllowed } from '../lib/shortcuts'
 import { dirOfKey, panDelta } from './graph/graphKeyNav'
-import { confirmDialog } from '../lib/dialogs.js'
+import { confirmDialog, toast } from '../lib/dialogs.js'
 import { translate as tr, useI18n } from '../i18n'
 import { nounLabel, defaultNameLabel } from '../lib/dataLabels'
 
@@ -1660,6 +1673,22 @@ watch(
 )
 
 // ── Faction create / edit / arrange ─────────────────────────────────────────
+// Tag & trait manager: tags it puts on the stage land at the view centre.
+const manageOpen = ref(false)
+const viewCenter = () => ({
+  x: (stageW.value / 2 - tx.value) / k.value,
+  y: (stageH.value / 2 - ty.value) / k.value
+})
+watch(
+  () => props.active,
+  (on) => {
+    if (!on) {
+      manageOpen.value = false
+      newSceneOpen.value = false
+    }
+  }
+)
+
 async function handleCreateFaction() {
   const cx = (stageW.value / 2 - tx.value) / k.value
   const cy = (stageH.value / 2 - ty.value) / k.value
@@ -1866,16 +1895,43 @@ function switchScenario(id) {
   store.setActiveScene('groups', id)
 }
 
+// With no tags there is nothing to seed from, so "+" stays a one-click empty scene.
+const newSceneOpen = ref(false)
+
 async function addScenario(duplicate) {
+  if (!duplicate && store.tags.some((tg) => tg.source !== 'derived')) {
+    newSceneOpen.value = true
+    return
+  }
+  await createScene(duplicate, [])
+}
+
+/** types: tag types to fill the new scene from ('' = untyped); [] = empty scene.
+ *  The placements land as one write BEFORE the scene is activated, so the view
+ *  switches straight to a populated, framed scene. */
+async function createScene(duplicate, types) {
+  newSceneOpen.value = false
   const name = tr('groups.defaultSceneName', { n: store.groupsScenes.length + 1 })
   const res = duplicate
     ? await store.duplicateScene(store.activeSceneId, name)
     : await store.createScene('groups', name)
-  if (res?.success) {
-    const scene = duplicate ? res.data.scene : res.data
-    store.setActiveScene('groups', scene.id)
-    sceneTabsRef.value?.startRename(scene)
+  if (!res?.success) return
+  const scene = duplicate ? res.data.scene : res.data
+  const picked = tagsForTypes(store.tags, new Set(types))
+  if (picked.length) {
+    const ring = arrangeInRing(
+      picked.map((tg) => ({ id: tg.id, member_ids: store.membersOf.get(tg.id) || [] })),
+      0,
+      0
+    )
+    const placed = await store.addSceneTags(
+      scene.id,
+      ring.map((p) => ({ tag_id: p.id, x: Math.round(p.x), y: Math.round(p.y) }))
+    )
+    if (!placed.success) toast(tr('groups.newScene.placeFailed'), { tone: 'error' })
   }
+  store.setActiveScene('groups', scene.id)
+  sceneTabsRef.value?.startRename(scene)
 }
 
 async function handleDeleteScenario(s) {

@@ -157,26 +157,48 @@
           </div>
         </div>
 
-        <div v-if="store.caps.tags && tagOptions.length" class="pv-facet">
+        <!-- Groups, sectioned by tag type once any tag has one; a type's name selects
+             all of its tags at once. -->
+        <div v-if="store.caps.tags && tagOptions.length" class="pv-facet pv-facet-tags">
           <span id="pv-fl-groups" class="pv-facet-label">{{ t('rail.groups') }}</span>
-          <div class="pv-chips" role="group" aria-labelledby="pv-fl-groups">
-            <button
-              v-for="tg in tagOptions"
-              :key="tg.id"
-              type="button"
-              :aria-pressed="tagSel.has(tg.id)"
-              class="pv-chip"
-              :class="{ on: tagSel.has(tg.id) }"
-              :style="{ '--chip-c': tg.color }"
-              @click="toggleSet(tagSel, tg.id)"
-            >
-              <span class="pv-chip-dot" :style="{ background: tg.color }"></span>
-              <UiIcon v-if="tg.icon" class="pv-chip-icon" :name="tg.icon" :size="14" />
-              {{ defaultNameLabel(tg.label) }}
-              <span class="pv-chip-n">{{ tg.count }}</span>
-            </button>
+          <div class="pv-tag-groups" role="group" aria-labelledby="pv-fl-groups">
+            <div v-for="g in tagGroups" :key="g.type" class="pv-tag-group">
+              <button
+                v-if="g.type"
+                type="button"
+                class="pv-type"
+                :class="{ on: g.allOn }"
+                :aria-pressed="g.allOn"
+                :title="t('directory.filters.typeToggle', { type: g.type })"
+                @click="toggleType(g)"
+              >
+                {{ g.type }}
+              </button>
+              <span v-else-if="tagGroups.length > 1" class="pv-type pv-type-none">{{
+                t('directory.filters.noType')
+              }}</span>
+              <div class="pv-chips">
+                <button
+                  v-for="tg in g.tags"
+                  :key="tg.id"
+                  type="button"
+                  :aria-pressed="tagSel.has(tg.id)"
+                  class="pv-chip"
+                  :class="{ on: tagSel.has(tg.id) }"
+                  :style="{ '--chip-c': tg.color }"
+                  @click="toggleSet(tagSel, tg.id)"
+                >
+                  <span class="pv-chip-dot" :style="{ background: tg.color }"></span>
+                  <UiIcon v-if="tg.icon" class="pv-chip-icon" :name="tg.icon" :size="14" />
+                  {{ defaultNameLabel(tg.label) }}
+                  <span class="pv-chip-n">{{ tg.count }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
+
+        <TraitFilters v-model="traitFilters" />
 
         <Transition name="pv-clear">
           <button v-if="activeFilterCount" type="button" class="pv-clear" @click="clearFilters">
@@ -310,6 +332,8 @@ import { genderLabel, defaultNameLabel } from '../lib/dataLabels'
 import PersonCard from './people/PersonCard.vue'
 import CardStylePicker from './people/CardStylePicker.vue'
 import ViewModeSwitch from './people/ViewModeSwitch.vue'
+import TraitFilters from './people/TraitFilters.vue'
+import { activeCount as traitFilterCount, applyTraitFilters } from './people/traitFilters'
 import CardStage from './people/CardStage.vue'
 import HiveView from './people/HiveView.vue'
 import ReelView from './people/ReelView.vue'
@@ -367,6 +391,7 @@ const lifeFilter = ref('all') // 'all' | 'living' | 'deceased'
 const connFilter = ref('all') // 'all' | 'connected' | 'isolated'
 const genderSel = ref(new Set())
 const tagSel = ref(new Set())
+const traitFilters = ref([]) // TraitFilter[] — see people/traitFilters.ts
 
 const isDeceased = (p) => !!(p.death && (p.death.year != null || p.death.precision))
 
@@ -411,11 +436,45 @@ const tagOptions = computed(() => {
     .map((t) => {
       const members = store.membersOf.get(t.id) || []
       const count = members.reduce((n, id) => n + (personIds.has(id) ? 1 : 0), 0)
-      return { id: t.id, label: t.label, color: t.color || 'var(--accent)', icon: t.icon, count }
+      return {
+        id: t.id,
+        label: t.label,
+        type: (t.type || '').trim(),
+        color: t.color || 'var(--accent)',
+        icon: t.icon,
+        count
+      }
     })
     .filter((t) => t.count > 0)
     .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label))
 })
+
+// The same chips sectioned by tag type: typed sections A–Z, untyped last. With
+// no types in use there is one header-less section — the facet looks as before.
+const tagGroups = computed(() => {
+  const by = new Map()
+  for (const tg of tagOptions.value) {
+    if (!by.has(tg.type)) by.set(tg.type, [])
+    by.get(tg.type).push(tg)
+  }
+  return [...by.entries()]
+    .sort(([a], [b]) =>
+      a === b
+        ? 0
+        : a === ''
+          ? 1
+          : b === ''
+            ? -1
+            : a.localeCompare(b, undefined, { sensitivity: 'base' })
+    )
+    .map(([type, tags]) => ({ type, tags, allOn: tags.every((tg) => tagSel.value.has(tg.id)) }))
+})
+
+function toggleType(g) {
+  const next = new Set(tagSel.value)
+  for (const tg of g.tags) g.allOn ? next.delete(tg.id) : next.add(tg.id)
+  tagSel.value = next
+}
 
 const lifeCounts = computed(() => {
   let living = 0
@@ -435,7 +494,8 @@ const activeFilterCount = computed(
     (lifeFilter.value !== 'all' ? 1 : 0) +
     (connFilter.value !== 'all' ? 1 : 0) +
     genderSel.value.size +
-    tagSel.value.size
+    tagSel.value.size +
+    traitFilterCount(traitFilters.value)
 )
 
 function clearFilters() {
@@ -443,6 +503,7 @@ function clearFilters() {
   connFilter.value = 'all'
   genderSel.value = new Set()
   tagSel.value = new Set()
+  traitFilters.value = []
 }
 const sortIndex = computed(() =>
   Math.max(
@@ -499,6 +560,7 @@ const displayed = computed(() => {
       return tags ? tags.some((t) => tagSel.value.has(t.id)) : false
     })
   }
+  list = applyTraitFilters(list, traitFilters.value, store.fieldValuesOf)
   const arr = [...list]
   const ry = refYear.value
   if (sortBy.value === 'name') {
@@ -569,7 +631,7 @@ function replayEntrance() {
     animWindow.value = false
   }, 1300)
 }
-watch([query, sortBy, lifeFilter, connFilter, genderSel, tagSel], () => {
+watch([query, sortBy, lifeFilter, connFilter, genderSel, tagSel, traitFilters], () => {
   listVersion.value++
   replayEntrance()
   // A new result set reads from the top; jump there before the stagger plays.
@@ -832,6 +894,9 @@ onBeforeUnmount(() => {
 }
 .pv-filters.open .pv-filters-inner {
   padding: 14px 22px;
+  /* trait filters can stack up; scroll the panel instead of eating the roster */
+  max-height: 42vh;
+  overflow-y: auto;
 }
 /* closed panel: its chips must not stay tabbable */
 .pv-filters:not(.open) .pv-filters-inner {
@@ -857,6 +922,54 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+.pv-facet-tags {
+  align-items: flex-start;
+}
+.pv-facet-tags .pv-facet-label {
+  padding-top: 7px;
+}
+.pv-tag-groups {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.pv-tag-group {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+/* a type's name: a quiet small-caps tab in front of its chips */
+.pv-type {
+  flex: none;
+  height: 28px;
+  padding: 0 4px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--t3);
+  font-family: var(--font);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition:
+    color 0.15s,
+    border-color 0.15s;
+}
+button.pv-type:hover {
+  color: var(--t1);
+}
+button.pv-type.on {
+  color: var(--accent-text);
+  border-bottom-color: var(--accent);
+}
+.pv-type-none {
+  display: inline-flex;
+  align-items: center;
+  cursor: default;
+  font-weight: 700;
 }
 
 .pv-chip {

@@ -180,7 +180,7 @@ describe('search', () => {
 describe('filters & sorting', () => {
   it('filters by genre, access set, size and language', () => {
     const dyn = PROJECTS.filter((p) => matchesFilters(p, { ...EMPTY_FILTERS, genre: 'dynasty' }))
-    expect(dyn.map((p) => p.id).sort()).toEqual(['caowei', 'ming', 'qing', 'tang'])
+    expect(dyn.map((p) => p.id).sort()).toEqual(['caowei', 'ming', 'qing', 'sui', 'tang'])
     const groves = PROJECTS.filter((p) =>
       matchesFilters(p, { ...EMPTY_FILTERS, access: ['grove'] })
     )

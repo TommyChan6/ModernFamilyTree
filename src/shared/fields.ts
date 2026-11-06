@@ -52,6 +52,15 @@ export function isSingleSlot(slot: SlotName): boolean {
 
 // ── Value coercion ────────────────────────────────────────────────────────────
 
+export const MAX_TYPE_LABEL = 40
+
+/** A tag's or trait's user-defined type label: trimmed, whitespace collapsed,
+ *  capped. '' = untyped. Shared so tags and traits can't drift apart. */
+export function cleanTypeLabel(raw: unknown): string {
+  if (raw == null) return ''
+  return String(raw).replace(/\s+/g, ' ').trim().slice(0, MAX_TYPE_LABEL)
+}
+
 function numOrNull(v: unknown): number | null {
   if (v == null || v === '') return null
   const n = Number(v)

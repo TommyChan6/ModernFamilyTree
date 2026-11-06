@@ -1086,6 +1086,55 @@ export const PROJECTS: BrowseProject[] = [
     ]
   },
   {
+    id: 'sui',
+    title: '大隋杨氏 · 二圣与二世',
+    authorId: 'changan_scribe',
+    genre: 'dynasty',
+    lang: 'zh-Hans',
+    access: 'glasshouse',
+    hue: 38,
+    crest: 'landmark',
+    era: '541 → 619',
+    tags: ['隋朝', '隋代', 'sui', '杨坚', '杨广', '独孤皇后', '大运河', 'china', '大隋'],
+    blurb: '隋文帝与独孤皇后“二圣”，废太子杨勇、夺嫡的杨广，二世而亡——连李渊也是炀帝的姨表兄。',
+    likes: 2860,
+    forks: 0,
+    views: 49200,
+    updatedAgo: 2.2,
+    createdAgo: 300,
+    people: [
+      ['yangjian', '杨坚', 'm', 541, 604, '隋文帝・开皇'],
+      ['dugu', '文献皇后独孤氏', 'f', 544, 602, '“二圣”之一'],
+      ['lihua', '杨丽华', 'f', 561, 609, '北周宣帝皇后'],
+      ['yangyong', '杨勇', 'm', null, 604, '废太子'],
+      ['yangguang', '杨广', 'm', 569, 618, '隋炀帝・大业'],
+      ['xiao', '萧皇后', 'f', null, null, '炀帝之后'],
+      ['yangjun', '杨俊', 'm', 571, 600, '秦王'],
+      ['yangxiu', '杨秀', 'm', 573, 618, '蜀王'],
+      ['yangliang', '杨谅', 'm', null, 605, '汉王'],
+      ['yangzhao', '杨昭', 'm', 584, 606, '元德太子'],
+      ['yangyou', '杨侑', 'm', 605, 619, '隋恭帝'],
+      ['yangtong', '杨侗', 'm', 604, 619, '越王・皇泰主']
+    ],
+    rels: [
+      'yangjian = dugu',
+      'yangjian,dugu > lihua,yangyong,yangguang,yangjun,yangxiu,yangliang',
+      'yangguang ! yangyong : 夺嫡',
+      'yangliang ! yangguang : 并州起兵',
+      'yangguang = xiao',
+      'yangguang,xiao > yangzhao',
+      'yangzhao > yangyou,yangtong'
+    ],
+    groups: {
+      皇帝: ['yangjian', 'yangguang', 'yangyou', 'yangtong'],
+      亲王: ['yangjun', 'yangxiu', 'yangliang']
+    },
+    comments: [
+      ['forbidden_city_notes', '隋、唐两张图正好首尾相接，对照着看很过瘾。', 4],
+      ['tudor_rose', 'Love how fast the generations collapse in the Birth layout.', 9]
+    ]
+  },
+  {
     id: 'ming',
     title: '大明朱氏 · 洪武至崇祯',
     authorId: 'forbidden_city_notes',
@@ -1431,7 +1480,7 @@ export const COLLECTIONS: BrowseCollection[] = [
     icon: 'flame',
     hue: 12,
     title: { en: 'Dragon thrones', 'zh-Hans': '龙椅之争', 'zh-Hant': '龍椅之爭' },
-    projectIds: ['qing', 'tang', 'ming', 'caowei', 'targaryen']
+    projectIds: ['qing', 'sui', 'tang', 'ming', 'caowei', 'targaryen']
   },
   {
     id: 'anime-clans',

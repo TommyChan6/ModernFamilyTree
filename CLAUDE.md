@@ -195,6 +195,21 @@ labels come from `store.noun` (per-project setting; the data layer stays
 "person"). **Payloads crossing `api.invoke` must be plain JSON** — Vue
 reactive proxies make Electron IPC throw "An object could not be cloned".
 Tests: `tests/fields.test.js`.
+**Types & the Groups-view manager** (`components/factions/`): a "type" is a free-text
+organising label — `Tag.type` for tags, `FieldDef.category` for traits (UI says "Type";
+`FieldDef.type` stays the input kind). Both are cleaned by `cleanTypeLabel` (fields.ts) in
+the `tags:*` / `fields:*` handlers; absent/'' = untyped. `TagTraitManager.vue` (Groups
+toolbar → Manage; pure list math in `manageModel.ts`) edits names/colours/types, scene
+placement (`store.placeGroup`/`unplaceGroup`), lock/order/effects/delete, with a type chip
+strip. The Groups "+" scene button opens `NewSceneDialog.vue` when any manual tag exists:
+pick tag types (`sceneSeed.ts`) and the scene is created pre-populated — placements go in
+as ONE atomic, undoable `scene_tags:addMany` (`store.addSceneTags`, also in `supabase.ts`),
+laid out with `arrangeInRing`, BEFORE the scene is activated so the view refits. The
+Directory's filter panel gains **trait filters** (`people/TraitFilters.vue`, pure matching
+in `people/traitFilters.ts`: select = any-of, yes/no, number range, text contains; filters
+AND; dates stay with the Life facet) and a Groups facet sectioned by tag type (a type's
+name toggles all its tags). Tests: `tests/types.test.js`, `tests/groupsManage.test.js`.
+
 **Name generator** (pure `lib/nameGen.ts` + corpora `lib/nameCorpora.ts`; UI
 `personForm/NameDice.vue`, the dice in SlotDock's Name bay): an order-3 character
 Markov chain (never backs off below order 2; syllable mode for pinyin/romaji), seeded

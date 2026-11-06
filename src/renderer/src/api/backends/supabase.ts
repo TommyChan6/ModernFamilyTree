@@ -1025,6 +1025,41 @@ const handlers: Record<string, (data: Payload) => Promise<unknown>> = {
     return row
   },
 
+  // scene_tags:addMany → append several placements in ONE row update (the
+  // scene's array is the unit of storage, so this is atomic by construction).
+  async 'scene_tags:addMany'(data) {
+    const { scene_id } = data
+    const items: any[] = Array.isArray(data?.items) ? data.items : []
+    const client = await sb()
+    const s = ok(
+      await client.from('scenarios').select('id, scene_tags').eq('id', scene_id).single()
+    ) as any
+    const rows = [...((s.scene_tags || []) as any[])]
+    const out: any[] = []
+    const ts = now()
+    for (const it of items) {
+      const existing = rows.find((st) => st.tag_id === it.tag_id)
+      if (existing) {
+        out.push(existing)
+        continue
+      }
+      const row = {
+        id: uuid(),
+        scene_id,
+        tag_id: it.tag_id,
+        x: it.x ?? 0,
+        y: it.y ?? 0,
+        visible: it.visible !== false,
+        created_at: ts,
+        updated_at: ts
+      }
+      rows.push(row)
+      out.push(row)
+    }
+    ok(await client.from('scenarios').update({ scene_tags: rows }).eq('id', scene_id))
+    return out
+  },
+
   // scene_tags:move → rewrite the placement's x/y inside its scene's array.
   async 'scene_tags:move'(data) {
     return updatePlacement(data.id, (row) => {

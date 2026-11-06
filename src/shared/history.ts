@@ -68,6 +68,7 @@ export const UNDOABLE_CHANNELS = new Set([
   'entity_tags:add',
   'entity_tags:remove',
   'scene_tags:add',
+  'scene_tags:addMany',
   'scene_tags:remove',
   'images:add',
   'images:setRole',

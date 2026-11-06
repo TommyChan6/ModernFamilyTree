@@ -201,6 +201,10 @@ export interface FieldDef {
   icon: string
   /** Unit suffix for numeric traits ("cm", "kg"). */
   unit: string
+  /** User-defined type for organising traits ("Appearance", "Background").
+   *  Free text, shown as "Type" in the UI (`type` here is the input kind).
+   *  Absent / '' = untyped. */
+  category?: string
   /** System origin for seeded/migrated defs ('' = user-created). Lets the
    *  legacy persons:create/update payload keep working as an adapter. */
   sys: string
