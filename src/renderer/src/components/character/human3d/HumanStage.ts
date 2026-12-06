@@ -21,12 +21,13 @@ import { loadHumanAsset, type HumanAsset } from './humanAsset'
 import { HumanBody, DM } from './HumanBody'
 import { createSkinMaterial, type SkinMaterial } from './skinMaterial'
 import { EyePair } from './humanEyes'
-import { shapeTargetWeights } from './catalog'
+import { irisScale, shapeTargetWeights } from './catalog'
 import { expressionWeights, poseOps, poseQuaternions, POSE_BY_ID } from './poses'
 import {
   LIGHT_BY_ID,
   LIGHT_PRESETS,
   GradeShader,
+  SanitizeShader,
   buildEnvScene,
   createBackdrop,
   createFloor,
@@ -36,9 +37,12 @@ import {
   type LightPreset
 } from './studio'
 import { HairSystem } from './hairSystem'
-import { Wardrobe } from './wardrobe'
+import { Wardrobe, underwearShown } from './wardrobe'
 import { REGIONS, type Region } from './regions'
 import { resolveHandles, vertexNormal, type HandlePoint } from './sculptHandles'
+import { fitLidCurves, irisAngleFor, resolveSkinBase } from './skinMaps'
+import { createMouthMaterial } from './mouthMaterial'
+import { advanceTurn, cameraAzimuth, createTurn, type Turn } from './springFrame'
 
 /** A grab handle on screen (CSS px relative to the canvas). */
 export interface HandleScreen {
@@ -73,6 +77,7 @@ export class HumanStage {
   readonly controls: OrbitControls
   private composer: EffectComposer
   private gtao: GTAOPass
+  private sanitize: ShaderPass
   private bloom: UnrealBloomPass
   private grade: ShaderPass
   private host: HTMLElement
@@ -88,17 +93,11 @@ export class HumanStage {
   eyes = new EyePair()
   hair: HairSystem | null = null
   wardrobe: Wardrobe | null = null
-  private teethMat = new THREE.MeshPhysicalMaterial({
-    color: 0xece4d6,
-    roughness: 0.22,
-    clearcoat: 0.6,
-    clearcoatRoughness: 0.1
-  })
-  private tongueMat = new THREE.MeshPhysicalMaterial({
-    color: 0xb4545a,
-    roughness: 0.42,
-    clearcoat: 0.4
-  })
+  // teeth + tongue sit inside the mouth: both darken toward the back
+  private teeth = createMouthMaterial('teeth')
+  private tongue = createMouthMaterial('tongue')
+  private teethMat = this.teeth.material
+  private tongueMat = this.tongue.material
 
   // Lights
   private key = new THREE.DirectionalLight(0xffffff, 3)
@@ -134,17 +133,31 @@ export class HumanStage {
   private blinkT = -1
   private saccade = new THREE.Vector2()
   private saccadeAt = 0.8
+  /** Upper-lid drop (blink-morph weight) that follows a downward gaze. */
+  private lidFollow = 0
   private gaze = new THREE.Vector3(0, 1.6, 3)
   private pointer = new THREE.Vector2(0, 0)
   private pointerActive = false
   lookAtCamera = true
   turntable = false
   hovered: Region | null = null
+  /** The viewer's content mode: true (default) keeps the underwear on. */
+  private censored = true
 
   // Camera tween
   private camFrom = { pos: new THREE.Vector3(), target: new THREE.Vector3() }
   private camTo = { pos: new THREE.Vector3(), target: new THREE.Vector3() }
   private camT = 1
+
+  /**
+   * The TURN contract (springFrame.ts): the orbit camera's yaw, advanced once
+   * a frame in loop() after controls.update() and before the spring solvers
+   * (hair bones, cloth) — they simulate in its `spin` frame, so turning the
+   * figure flings hair and skirts. `turnJump` marks a programmatic camera set.
+   */
+  readonly turn: Turn = createTurn()
+  private turnJump = true
+  private turnAxisVersion = -1
 
   onReady: (() => void) | null = null
   onError: ((e: unknown) => void) | null = null
@@ -161,8 +174,13 @@ export class HumanStage {
       Math.min(window.devicePixelRatio || 1, this.quality === 'fast' ? 1 : 2)
     )
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
-    // AgX: a filmic roll-off that keeps skin from going orange in the highlights
-    this.renderer.toneMapping = THREE.AgXToneMapping
+    // Khronos PBR Neutral: linear and hue-true up to the highlights, which
+    // roll off toward white — skin keeps its real colour and dark cloth its
+    // folds. (ACES crushed a 0.02 black to 0.006 — dark fabric went flat
+    // black — and skewed bright skin pasty/orange; AgX greyed skin.) The
+    // filmic contrast, shadow desaturation and tints live in the grade
+    // (studio.ts GradeShader), per light preset.
+    this.renderer.toneMapping = THREE.NeutralToneMapping
     this.renderer.toneMappingExposure = 1
     this.renderer.shadowMap.enabled = true
     // PCF with a wide kernel: soft penumbrae, so strand shadows read as hair
@@ -231,9 +249,20 @@ export class HumanStage {
       rings: 2,
       samples: 16
     })
-    this.gtao.blendIntensity = 0.85
+    this.gtao.blendIntensity = 0.75
+    // warm occlusion: light that reaches a crease has bounced off skin (and
+    // warm cloth) on the way, so it comes back reddish — a neutral grey AO
+    // left grey smudges beside the nose and in the lip corners of light skin
+    this.gtao.blendMaterial.fragmentShader = this.gtao.blendMaterial.fragmentShader.replace(
+      'gl_FragColor = vec4(mix(vec3(1.), texel.rgb, intensity), texel.a);',
+      'gl_FragColor = vec4(pow(mix(vec3(1.), texel.rgb, intensity), vec3(0.72, 0.96, 1.06)), texel.a);'
+    )
+    this.gtao.blendMaterial.needsUpdate = true
     this.gtao.enabled = this.quality !== 'fast'
     this.composer.addPass(this.gtao)
+    this.sanitize = new ShaderPass(SanitizeShader)
+    this.sanitize.enabled = this.gtao.enabled
+    this.composer.addPass(this.sanitize)
     // bloom on the HDR buffer: only speculars, catchlights and rims glow
     this.bloom = new UnrealBloomPass(new THREE.Vector2(size.x || 1, size.y || 1), 0.2, 0.6, 0.9)
     this.bloom.enabled = this.quality !== 'fast'
@@ -262,6 +291,10 @@ export class HumanStage {
     this.renderer.domElement.addEventListener('pointermove', this.onPointerMove)
     this.renderer.domElement.addEventListener('pointerleave', this.onPointerLeave)
     document.addEventListener('visibilitychange', this.onVisibility)
+    window.addEventListener('pointerdown', this.onPointerDown, true)
+    window.addEventListener('pointerup', this.onPointerUp, true)
+    window.addEventListener('pointercancel', this.onPointerUp, true)
+    window.addEventListener('blur', this.onPointerUp)
 
     loadHumanAsset()
       .then((asset) => {
@@ -292,6 +325,7 @@ export class HumanStage {
     body.root.position.y = this.podium.top
     const head = body.boneByName.get('head')
     if (head) head.add(this.eyes.left, this.eyes.right)
+    this.setupEyeFrames(asset, body)
     this.hair = new HairSystem(body)
     this.wardrobe = new Wardrobe(body)
     this.handlePoints = resolveHandles(asset).map((p) => ({
@@ -308,6 +342,17 @@ export class HumanStage {
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
     const pr = this.renderer.getPixelRatio()
+    // MSAA: hair cards are alpha-to-coverage, so the sample count IS the
+    // number of coverage steps along card edges and feathered tips (8× = soft
+    // hair edges, 4× = visible steps). 8× only while the buffer is small
+    // enough (a HiDPI full-screen 8× half-float target runs to ~400 MB)
+    const samples =
+      this.quality === 'fast' ? 0 : this.quality === 'high' && w * h * pr * pr <= 2.4e6 ? 8 : 4
+    for (const t of [this.composer.renderTarget1, this.composer.renderTarget2]) {
+      if (t.samples === samples) continue
+      t.samples = samples
+      t.dispose()
+    }
     this.composer.setSize(w, h)
     this.composer.setPixelRatio(pr)
     this.gtao.setSize(w * pr, h * pr)
@@ -319,6 +364,7 @@ export class HumanStage {
   setQuality(q: Quality) {
     this.quality = q
     this.gtao.enabled = q !== 'fast'
+    this.sanitize.enabled = q !== 'fast'
     this.bloom.enabled = q !== 'fast'
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, q === 'fast' ? 1 : 2))
     this.hair?.setDensityScale(q === 'high' ? 1 : q === 'balanced' ? 0.65 : 0.4)
@@ -331,6 +377,8 @@ export class HumanStage {
     this.state = state
     const body = this.body
     if (!body) return
+    // (a forced sync loads a look: a camera set with it is a cut, not a turn)
+    if (force) this.turnJump = true
     const changed = (k: string, v: unknown) => {
       const s = keyOf(v)
       if (!force && this.keys[k] === s) return false
@@ -340,12 +388,12 @@ export class HumanStage {
     if (changed('shape', [state.body, state.shape])) {
       this.shapeDirty = true
       this.shapeFast = !force
-      clearTimeout(this.fullShapeTimer)
-      this.fullShapeTimer = window.setTimeout(() => {
-        this.shapeDirty = true
-        this.shapeFast = false
-        this.wake()
-      }, 220)
+      this.settleWaiting = false
+      // a settle in flight was for the previous shape
+      this.settleJob = null
+      // (a forced sync builds the full shape right below — no second settle)
+      if (force) clearTimeout(this.fullShapeTimer)
+      else this.scheduleSettle(220)
     }
     if (changed('expression', state.expression)) {
       this.exprFrom = new Map(this.exprCur)
@@ -358,13 +406,14 @@ export class HumanStage {
     if (force && this.shapeDirty) {
       this.shapeDirty = false
       this.shapeFast = false
-      this.rebuildShape()
+      this.settledShape = null
+      this.rebuildShape(false)
     }
     if (
       changed('skin', [
         state.skin,
         state.makeup,
-        state.brows.color,
+        state.brows,
         state.beard,
         state.hair.color,
         state.hair.style,
@@ -388,9 +437,23 @@ export class HumanStage {
       const right = { ...left, iris: e.irisRight || e.iris, seed: seed + 17 }
       this.eyes.setLook(left, right, e.pupil)
     }
-    if (changed('pose', state.pose) && this.restDirs.size) this.startPose(state.pose, force)
+    if (changed('pose', state.pose) && this.restDirs.size) {
+      this.startPose(state.pose, force)
+      // (a snapped pose: the hair bones snap with it instead of swinging in)
+      if (force) this.hair?.resetBones()
+    }
     if (changed('light', state.light))
       this.applyPreset(LIGHT_BY_ID.get(state.light) || LIGHT_PRESETS[0], force)
+    // (HAIR agent: clothes first — long hair drapes over the garments built
+    // for this state, and regrows when the top changes)
+    // (the pose too: hanfu wide sleeves are draped for the pose they hang in)
+    if (this.wardrobe && changed('outfit', [state.outfit, state.body.gender, state.pose])) {
+      this.wardrobe.setState(state)
+      // mid-settle: start it over on the new outfit (the hair drapes over it)
+      if (this.settleJob) this.settleJob = this.settleSteps()
+    }
+    // (every sync: an age edit can cross 18, and new layers arrive above)
+    this.syncModesty()
     if (
       this.hair &&
       changed('hair', [
@@ -400,14 +463,46 @@ export class HumanStage {
         state.eyes.lashLength,
         state.eyes.lashDensity,
         state.makeup.mascara,
-        state.body.age
+        state.body.age,
+        state.outfit.top
       ])
     ) {
       this.hair.setState(state)
     }
-    if (this.wardrobe && changed('outfit', [state.outfit, state.body.gender]))
-      this.wardrobe.setState(state)
     this.wake()
+  }
+
+  /**
+   * The full rebuild (garment drape + hair regrowth, ~0.5–1 s of main thread)
+   * runs once the shape has rested `ms` — and never while a pointer button is
+   * held (a slider / grab-handle drag that pauses), only after its release.
+   */
+  private pointerHeld = false
+  private settleWaiting = false
+  /** keys.shape of the last FULL settle (garments + scalp grown for it). */
+  private settledShape: string | null = null
+  private scheduleSettle(ms: number) {
+    clearTimeout(this.fullShapeTimer)
+    this.fullShapeTimer = window.setTimeout(() => {
+      if (this.pointerHeld) {
+        this.settleWaiting = true
+        return
+      }
+      this.shapeDirty = true
+      this.shapeFast = false
+      this.wake()
+    }, ms)
+  }
+  private onPointerDown = () => {
+    this.pointerHeld = true
+  }
+  private onPointerUp = () => {
+    this.pointerHeld = false
+    if (!this.settleWaiting) return
+    this.settleWaiting = false
+    // a beat after release, so going straight on to the next slider doesn't
+    // pay for a settle in between
+    this.scheduleSettle(250)
   }
 
   private updateSkin(state: Human3DState) {
@@ -417,7 +512,10 @@ export class HumanStage {
     this.skin.setParams({
       ...state.skin,
       ...state.makeup,
+      years: state.body.age,
       male: state.body.gender,
+      // the skin base's photos ('auto' follows the heritage blend)
+      base: resolveSkinBase(state.skin.base, state.body).id,
       oldness: Math.max(0, Math.min(1, (state.body.age - 38) / 37)),
       // the photos' shaved scalp suits buzz cuts and bald men; under hair or
       // on a bald woman it would read as stubble
@@ -437,7 +535,15 @@ export class HumanStage {
           : 0.5 + state.beard.density * 0.5,
       scalpColor: state.hair.color,
       browColor: state.brows.color,
-      browPaint: state.brows.style === 'none' ? 0 : 0.12 + state.brows.density * 0.25
+      // (a woman's groomed brow is mostly powder under the hairs — the strands
+      // alone read as pencil scratches)
+      browPaint:
+        state.brows.style === 'none'
+          ? 0
+          : 0.28 + state.brows.density * 0.35 + 0.15 * (1 - Math.min(1, state.body.gender * 2)),
+      browStyle: state.brows.style,
+      browThickness: state.brows.thickness,
+      browArch: state.brows.arch
     })
     // Painted stubble zones from the beard style
     const st = state.beard
@@ -462,7 +568,37 @@ export class HumanStage {
     this.body?.setShadowHair(z, scalp)
   }
 
-  private rebuildShape() {
+  /** A settle in flight: garment layers, then the hair (see rebuildShape). */
+  private settleJob: Generator<void, void, void> | null = null
+
+  private *settleSteps(): Generator<void, void, void> {
+    if (this.wardrobe) yield* this.wardrobe.refitSteps()
+    yield
+    this.hair?.refit({ lazy: true })
+  }
+
+  /** Run the settle job (and the hair's scalp job) for up to `budgetMs`. */
+  private stepSettle(budgetMs: number) {
+    const end = performance.now() + budgetMs
+    let moved = false
+    while (this.settleJob && performance.now() < end) {
+      moved = true
+      if (this.settleJob.next().done) this.settleJob = null
+    }
+    const left = end - performance.now()
+    if (!this.settleJob && left > 1 && this.hair?.step(left)) moved = true
+    if (moved) this.wake()
+  }
+
+  /** Finish any settle work now (stills). */
+  private flushSettle() {
+    while (this.settleJob && !this.settleJob.next().done);
+    this.settleJob = null
+    this.hair?.flush()
+  }
+
+  /** `lazy`: a settle after a user edit — garments + scalp over a few frames. */
+  private rebuildShape(lazy = true) {
     const body = this.body
     const state = this.state
     if (!body || !state) return
@@ -471,10 +607,32 @@ export class HumanStage {
     if (!this.shapeFast) {
       this.computeRestDirs()
       this.placeEyes()
-      this.hair?.refit()
-      this.wardrobe?.refit()
+      // (PERF) only the expression moved since the last full settle: the body
+      // under the clothes and the scalp is as it was — those ride the skin,
+      // only the face hair regrows (a full settle is ~0.5–1 s)
+      if (this.settledShape !== null && this.settledShape === this.keys.shape) {
+        this.wardrobe?.follow()
+        this.hair?.follow()
+        this.hair?.refitFace()
+      } else {
+        // (HAIR agent: clothes before hair — the hair drapes over them)
+        this.settleJob = null
+        if (lazy) {
+          // after a user edit: re-drape a garment layer per frame, then regrow
+          // the scalp in slices — no single long freeze on releasing a slider
+          // (the tracked garments + hair stand in meantime; same final result)
+          this.wardrobe?.follow()
+          this.hair?.follow()
+          this.settleJob = this.settleSteps()
+        } else {
+          this.wardrobe?.refit()
+          this.hair?.refit()
+        }
+        this.settledShape = this.keys.shape ?? null
+      }
       if (this.state) this.startPose(this.state.pose, true)
     } else {
+      this.settleJob = null
       this.placeEyes()
       this.hair?.follow()
       this.wardrobe?.follow()
@@ -504,6 +662,98 @@ export class HumanStage {
       // the helper sphere hugs the lids; the visible eyeball sits a hair inside
       mesh.scale.setScalar(e.radius * 0.985)
     }
+    // a real-size iris on whatever ball the shape gives (radius dm → mm);
+    // the game styles draw it larger (catalog irisScale)
+    const ball = ((body.eyes.l.radius + body.eyes.r.radius) / 2) * 0.985 * 100
+    const k = this.state ? irisScale(this.state.body) : 1
+    this.eyes.setIrisAngle(irisAngleFor(ball / k))
+    this.fitLids()
+    this.fitMouth()
+  }
+
+  /** Reference-space eye frames + the skin vertices around each eye. */
+  private lidVerts: { l: Uint32Array; r: Uint32Array } | null = null
+
+  private setupEyeFrames(asset: HumanAsset, body: HumanBody) {
+    const frame = (key: string) => {
+      const g = asset.groups[key]
+      if (!g) return null
+      const ids = [...new Set(g.quads)]
+      const c = new THREE.Vector3()
+      const p = new THREE.Vector3()
+      for (const i of ids) c.add(p.fromArray(asset.base, i * 3))
+      c.multiplyScalar(1 / ids.length)
+      let r = 0
+      for (const i of ids) r += p.fromArray(asset.base, i * 3).distanceTo(c)
+      return new THREE.Vector4(c.x, c.y, c.z, r / ids.length)
+    }
+    const l = frame('l-eye')
+    const r = frame('r-eye')
+    const part = body.parts.get('body')
+    const refAttr = part?.geometry.attributes.aRef as THREE.BufferAttribute | undefined
+    if (!l || !r || !refAttr) return
+    const ref = refAttr.array as Float32Array
+    const near = (e: THREE.Vector4) => {
+      const out: number[] = []
+      for (let i = 0; i < refAttr.count; i++) {
+        const dx = ref[i * 3] - e.x
+        const dy = ref[i * 3 + 1] - e.y
+        const dz = ref[i * 3 + 2] - e.z
+        if (dx * dx + dy * dy + dz * dz < (1.7 * e.w) ** 2) out.push(i)
+      }
+      return Uint32Array.from(out)
+    }
+    this.lidVerts = { l: near(l), r: near(r) }
+    // the base mesh's aperture (left eye frame) drives the skin's wet margins
+    const idx = this.lidVerts.l
+    const pts = new Float32Array(idx.length * 3)
+    idx.forEach((i, k) => {
+      pts[k * 3] = (ref[i * 3] - l.x) / l.w
+      pts[k * 3 + 1] = (ref[i * 3 + 1] - l.y) / l.w
+      pts[k * 3 + 2] = (ref[i * 3 + 2] - l.z) / l.w
+    })
+    const lids = fitLidCurves(pts, idx.length)
+    this.skin.setEyeFrame(l, r, lids.upper, lids.lower)
+  }
+
+  /** Fit each eye's lid aperture to the current shape (eye shader occlusion). */
+  private fitLids() {
+    const body = this.body
+    const part = body?.parts.get('body')
+    if (!body || !part || !this.lidVerts) return
+    const pos = part.geometry.attributes.position.array as Float32Array
+    for (const side of ['l', 'r'] as const) {
+      const e = body.eyes[side]
+      const idx = this.lidVerts[side]
+      const pts = new Float32Array(idx.length * 3)
+      for (let k = 0; k < idx.length; k++) {
+        const i = idx[k]
+        pts[k * 3] = (pos[i * 3] - e.center.x) / e.radius
+        pts[k * 3 + 1] = (pos[i * 3 + 1] - e.center.y) / e.radius
+        pts[k * 3 + 2] = (pos[i * 3 + 2] - e.center.z) / e.radius
+      }
+      this.eyes.setLids(side, fitLidCurves(pts, idx.length))
+    }
+  }
+
+  /** The teeth's front/back depth, so the mouth darkens toward the throat. */
+  private fitMouth() {
+    const part = this.body?.parts.get('upper-teeth')
+    if (!part) return
+    let zMin = Infinity
+    let zMax = -Infinity
+    let yMin = Infinity
+    let yMax = -Infinity
+    const p = part.finePos
+    for (let i = 0; i < p.length; i += 3) {
+      zMin = Math.min(zMin, p[i + 2])
+      zMax = Math.max(zMax, p[i + 2])
+      yMin = Math.min(yMin, p[i + 1])
+      yMax = Math.max(yMax, p[i + 1])
+    }
+    const low = this.body?.parts.get('lower-teeth')?.finePos
+    if (low) for (let i = 1; i < low.length; i += 3) yMin = Math.min(yMin, low[i])
+    for (const m of [this.teeth, this.tongue]) m.setFrame(zMin, zMax, yMin, yMax)
   }
 
   private startPose(id: string, instant: boolean) {
@@ -570,6 +820,11 @@ export class HumanStage {
         .add(new THREE.Vector3(0, 1.1, 0))
     }
     setL(this.key, f.key, to.key)
+    // the key's target follows the camera (frameShadow): keep its direction exact
+    this.keyDir.copy(lightDir(f.key.az, f.key.el, tmpV))
+    this.keyDir.lerp(lightDir(to.key.az, to.key.el, tmpV2), t).normalize()
+    this.key.position.copy(this.key.target.position).addScaledVector(this.keyDir, 6)
+    this.eyes.setKeyDir(this.keyDir)
     setL(this.fill, f.fill, to.fill)
     setL(this.rimA, f.rimA, to.rimA)
     setL(this.rimB, f.rimB, to.rimB)
@@ -589,16 +844,41 @@ export class HumanStage {
     mixC(f.glow, to.glow, this.podium.ringMat.color)
     mixC(f.podium, to.podium, this.podium.bodyMat.color)
     this.bloom.strength = mixN(f.bloom, to.bloom)
+    this.bloom.threshold = mixN(f.bloomThreshold ?? 0.9, to.bloomThreshold ?? 0.9)
     mixC(f.motes[0], to.motes[0], this.motes.uniforms.uColor.value)
     this.motes.uniforms.uOpacity.value = mixN(f.motes[1], to.motes[1])
     this.motes.points.visible = this.motes.uniforms.uOpacity.value > 0.001
     const g = this.grade.uniforms
     g.uContrast.value = mixN(f.grade.contrast, to.grade.contrast)
     g.uSat.value = mixN(f.grade.sat, to.grade.sat)
+    g.uShadowSat.value = mixN(f.grade.shadowSat ?? 0, to.grade.shadowSat ?? 0)
+    g.uFringe.value = mixN(f.grade.fringe ?? 0.0025, to.grade.fringe ?? 0.0025)
     g.uVignette.value = mixN(f.grade.vignette, to.grade.vignette)
     mixC(f.grade.lift, to.grade.lift, g.uLift.value)
     mixC(f.grade.gain, to.grade.gain, g.uGain.value)
-    this.hair?.setLights(this.key, this.rimA, this.hemi, this.fill)
+    this.hair?.setLights(this.key, this.rimA, this.hemi, this.fill, this.rimB)
+    this.hair?.setEnvironment(this.scene.environment, this.scene.environmentIntensity)
+  }
+
+  // ── Content mode ──────────────────────────────────────────────────────────
+  /**
+   * The viewer's censored (default) / uncensored mode. Uncensored hides the
+   * underwear on ADULT characters only (wardrobe.ts underwearShown); it is a
+   * per-viewer display setting, never part of the saved look.
+   */
+  setCensored(on: boolean) {
+    this.censored = !!on
+    this.syncModesty()
+  }
+
+  private syncModesty() {
+    const w = this.wardrobe
+    if (!w) return
+    const show = underwearShown(this.censored, this.state?.body.age ?? 0)
+    if (w.underwearVisible !== show) {
+      w.setUnderwearVisible(show)
+      this.wake()
+    }
   }
 
   // ── Camera ────────────────────────────────────────────────────────────────
@@ -631,6 +911,8 @@ export class HumanStage {
       this.camera.position.copy(pos)
       this.controls.target.copy(target)
       this.camT = 1
+      // (a cut, not a turn: the spring solvers re-anchor)
+      this.turnJump = true
     } else {
       this.camFrom.pos.copy(this.camera.position)
       this.camFrom.target.copy(this.controls.target)
@@ -790,13 +1072,95 @@ export class HumanStage {
     this.raf = requestAnimationFrame(this.loop)
     if (document.hidden) return
     const dt = Math.min(0.05, this.clock.getDelta())
+    // (a focus glide in flight: its turn is felt, but calmly)
+    const glide = this.camT < 1
     this.tick(dt)
+    // a settle's garments + scalp regrow, a slice per frame (≈ 60 fps holds)
+    this.stepSettle(8)
     this.controls.update()
+    this.updateTurn(dt, glide)
+    // hair bones: spring chains swing after the posed head / chest (and fling
+    // in the turn frame when the user spins the figure)
+    this.hair?.simulate(dt, this.turn)
+    // cloth bones: skirts swing after the posed legs (and fling likewise)
+    this.wardrobe?.simulate(dt, this.turn)
     this.hair?.update(this.camera, this.renderer.domElement.height)
     this.motes.uniforms.uTime.value = this.clock.elapsedTime
     this.grade.uniforms.uTime.value = this.clock.elapsedTime
     this.syncAoCamera()
+    this.frameShadow()
     this.composer.render(dt)
+  }
+
+  /** The TURN contract: advance `turn` to the camera's azimuth this frame. */
+  private updateTurn(dt: number, glide: boolean) {
+    const body = this.body
+    // the spin axis: the body's centre line (between the rest root and neck)
+    if (body && body.version !== this.turnAxisVersion) {
+      this.turnAxisVersion = body.version
+      const a = body.boneHead('root', tmpV)
+      const ax = a.x
+      const az = a.z
+      const b = body.boneHead('neck02', tmpV)
+      this.turn.axis[0] = (ax + b.x) / 2
+      this.turn.axis[1] = (az + b.z) / 2
+    }
+    const p = this.camera.position
+    const t = this.controls.target
+    advanceTurn(this.turn, cameraAzimuth(p.x, p.z, t.x, t.z), dt, {
+      jump: this.turnJump,
+      calm: glide
+    })
+    this.turnJump = false
+  }
+
+  /** Direction toward the key light (world). */
+  private keyDir = new THREE.Vector3(0, 0.5, 1).normalize()
+  private shadowR = 0
+
+  /**
+   * Fit the key light's shadow frustum to what the camera sees: the whole
+   * figure in a full view, just the head in a close-up — so a face shot gets
+   * crisp, soft-edged contact shadows (hair → forehead, nose → cheek,
+   * chin → neck) from the same 2048² map. The light keeps its direction.
+   */
+  private frameShadow(t: THREE.Vector3 = this.controls.target) {
+    const dist = this.camera.position.distanceTo(t)
+    const half =
+      dist *
+      Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) *
+      Math.max(1, this.camera.aspect)
+    // quantised so zooming doesn't make the shadow texels swim
+    const r = Math.round(THREE.MathUtils.clamp(half * 1.4, 0.3, 1.25) * 20) / 20
+    const key = this.key
+    key.target.position.copy(t)
+    key.position.copy(t).addScaledVector(this.keyDir, 6)
+    if (r === this.shadowR) return
+    this.shadowR = r
+    const sc = key.shadow.camera
+    sc.left = -r
+    sc.right = r
+    sc.top = r * 1.1
+    sc.bottom = -r * 1.1
+    sc.near = 6 - Math.max(2, r * 2.5)
+    sc.far = 6 + Math.max(2.5, r * 3)
+    sc.updateProjectionMatrix()
+    const texel = (2 * r) / key.shadow.mapSize.x
+    // ≈ 6–7 mm penumbra (a big softbox) whatever the framing: at 3–4 mm the
+    // nose cast a hard grey wedge over the cheek in 3/4 views
+    key.shadow.radius = THREE.MathUtils.clamp(0.0058 / texel, 2.5, 14)
+    // a hair-thin offset in a close-up (nose, lid and hairline contact
+    // shadows), ≈ 6 mm in the full view — below ≈ 3 mm the floor's contact
+    // shadow drops out, above ≈ 1 cm hair stops shading the forehead
+    key.shadow.normalBias = THREE.MathUtils.lerp(
+      texel * 2.2,
+      0.006,
+      THREE.MathUtils.smoothstep(r, 0.7, 1.2)
+    )
+    key.shadow.bias = -0.00015
+    // ambient occlusion at the same scale: eye sockets, nostrils and lip
+    // corners in a close-up, folds and limbs in a full view (no halos)
+    this.gtao.updateGtaoMaterial({ radius: THREE.MathUtils.clamp(r * 0.11, 0.035, 0.12) })
   }
 
   private tick(dt: number) {
@@ -889,7 +1253,14 @@ export class HumanStage {
       this.gaze.lerp(goal, Math.min(1, dt * 3))
       if (this.lookAtCamera) {
         head.updateWorldMatrix(true, false)
-        const hp = head.getWorldPosition(tmpV2)
+        // aim the head from between the eyes, not from the head joint ~1 dm
+        // below them: from there a camera at eye level reads as "above", the
+        // head tipped back and the eyes rolled down in their sockets (iris
+        // low, a band of sclera over it — a startled stare)
+        const hp = this.eyes.left
+          .getWorldPosition(tmpV2)
+          .add(this.eyes.right.getWorldPosition(new THREE.Vector3()))
+          .multiplyScalar(0.5)
         const dir = this.gaze.clone().sub(hp).normalize()
         const yaw = THREE.MathUtils.clamp(Math.atan2(dir.x, dir.z), -0.6, 0.6)
         const pitch = THREE.MathUtils.clamp(-Math.asin(dir.y), -0.35, 0.35)
@@ -904,6 +1275,7 @@ export class HumanStage {
       const aim = this.gaze.clone()
       aim.x += this.saccade.x
       aim.y += this.saccade.y
+      let down = 0
       for (const eye of [this.eyes.left, this.eyes.right]) {
         eye.rotation.set(0, 0, 0)
         eye.updateWorldMatrix(true, false)
@@ -916,7 +1288,12 @@ export class HumanStage {
           0.3
         )
         eye.rotation.set(this.lookAtCamera ? pitch : 0, this.lookAtCamera ? yaw : 0, 0, 'YXZ')
+        if (this.lookAtCamera) down = Math.max(down, pitch)
       }
+      this.eyes.syncRotation()
+      // the upper lid follows a downward gaze (as real lids do: ≈ 2.5 mm for
+      // 10°), so looking down never bares sclera above the iris
+      this.lidFollow = THREE.MathUtils.clamp((down - 0.02) * 1.2, 0, 0.3)
     }
     // blinks (GPU morph) — lashes follow via the hair system
     if (t > this.blinkAt && this.blinkT < 0) this.blinkT = 0
@@ -936,8 +1313,9 @@ export class HumanStage {
     // an expression that already closes an eye shouldn't double-close it
     const closedL = this.exprCur.get('expr/eye-left-closure') || 0
     const closedR = this.exprCur.get('expr/eye-right-closure') || 0
-    const bl = blink * (1 - closedL)
-    const brr = blink * (1 - closedR)
+    const lid = this.lidFollow
+    const bl = (blink + lid * (1 - blink)) * (1 - closedL)
+    const brr = (blink + lid * (1 - blink)) * (1 - closedR)
     body.setBlink(bl, brr)
     this.hair?.setBlink(bl, brr)
   }
@@ -966,7 +1344,9 @@ export class HumanStage {
   // ── Output ────────────────────────────────────────────────────────────────
   /**
    * Render a still (PNG/WebP data URL). `framing` 'portrait' crops head and
-   * shoulders, 'full' the whole figure; `transparent` drops the backdrop.
+   * shoulders, 'full' the whole figure; `transparent` drops the backdrop;
+   * `censor` keeps the underwear on whatever the viewer's mode (images that
+   * get stored or shared — thumbnails, portraits — always pass it).
    */
   snapshot(
     opts: {
@@ -974,28 +1354,49 @@ export class HumanStage {
       framing?: 'portrait' | 'full' | 'current'
       transparent?: boolean
       type?: string
+      censor?: boolean
     } = {}
   ) {
+    const covered = this.wardrobe?.underwearVisible ?? true
+    if (opts.censor && !covered) this.wardrobe?.setUnderwearVisible(true)
+    try {
+      return this.renderStill(opts)
+    } finally {
+      if (opts.censor && !covered) this.wardrobe?.setUnderwearVisible(false)
+    }
+  }
+
+  private renderStill(opts: {
+    size?: number
+    framing?: 'portrait' | 'full' | 'current'
+    transparent?: boolean
+    type?: string
+  }) {
     const size = opts.size || 512
     const framing = opts.framing || 'portrait'
+    // a still shows the finished garments + hair, not the tracked stand-ins
+    this.flushSettle()
     const savedPos = this.camera.position.clone()
     const savedTarget = this.controls.target.clone()
     const savedAspect = this.camera.aspect
+    const shotTarget = savedTarget.clone()
     if (framing !== 'current') {
       if (framing === 'portrait') {
         const r = REGIONS.find((x) => x.id === 'portrait') as Region
-        const target = this.regionWorld(r, new THREE.Vector3())
+        const target = this.regionWorld(r, shotTarget)
         this.camera.position.copy(target).add(new THREE.Vector3(0.08, 0.05, r.dist))
         this.camera.lookAt(target)
       } else {
         const h = this.body?.heightMeters() || 1.7
-        const target = new THREE.Vector3(0, this.podium.top + h * 0.52, 0)
+        const target = shotTarget.set(0, this.podium.top + h * 0.52, 0)
         this.camera.position.copy(target).add(new THREE.Vector3(0, 0.1, h * 2.5))
         this.camera.lookAt(target)
       }
     }
     this.camera.aspect = 1
     this.camera.updateProjectionMatrix()
+    // shadows framed for the still, not for whatever the live view shows
+    this.frameShadow(shotTarget)
     // Float target: the composer's buffers inherit its type, and float pixels
     // are readable everywhere WebGL2 runs (half-float readback isn't)
     const rt = new THREE.WebGLRenderTarget(size, size, { type: THREE.FloatType, samples: 4 })
@@ -1013,14 +1414,19 @@ export class HumanStage {
     let bloom: UnrealBloomPass | null = null
     let grade: ShaderPass | null = null
     if (!opts.transparent && this.bloom.enabled) {
-      bloom = new UnrealBloomPass(new THREE.Vector2(size, size), this.bloom.strength, 0.6, 0.9)
+      bloom = new UnrealBloomPass(
+        new THREE.Vector2(size, size),
+        this.bloom.strength,
+        0.6,
+        this.bloom.threshold
+      )
       comp.addPass(bloom)
     }
     comp.addPass(new OutputPass())
     if (!opts.transparent) {
       // the same grade as the live view, minus the animated grain + fringing
       grade = new ShaderPass(GradeShader)
-      for (const k of ['uContrast', 'uSat', 'uVignette', 'uLift', 'uGain'] as const) {
+      for (const k of ['uContrast', 'uSat', 'uShadowSat', 'uVignette', 'uLift', 'uGain'] as const) {
         const v = this.grade.uniforms[k].value
         grade.uniforms[k].value = v instanceof THREE.Color ? v.clone() : v
       }
@@ -1061,10 +1467,15 @@ export class HumanStage {
 
   dispose() {
     this.disposed = true
+    this.settleJob = null
     cancelAnimationFrame(this.raf)
     clearTimeout(this.fullShapeTimer)
     this.ro.disconnect()
     document.removeEventListener('visibilitychange', this.onVisibility)
+    window.removeEventListener('pointerdown', this.onPointerDown, true)
+    window.removeEventListener('pointerup', this.onPointerUp, true)
+    window.removeEventListener('pointercancel', this.onPointerUp, true)
+    window.removeEventListener('blur', this.onPointerUp)
     this.renderer.domElement.removeEventListener('pointermove', this.onPointerMove)
     this.renderer.domElement.removeEventListener('pointerleave', this.onPointerLeave)
     this.controls.dispose()
@@ -1078,6 +1489,7 @@ export class HumanStage {
     for (const t of this.envCache.values()) t.dispose()
     this.pmrem.dispose()
     this.bloom.dispose()
+    this.sanitize.dispose()
     this.grade.dispose()
     this.composer.dispose()
     this.scene.traverse((o) => {
@@ -1093,7 +1505,7 @@ export class HumanStage {
 /** Which beard zones a style paints as shaved shadow (strands come on top). */
 const BEARD_STUBBLE: Record<string, Partial<Record<string, number>>> = {
   none: {},
-  stubble: { beard: 0.75, mustache: 0.8, goatee: 0.8, sideburn: 0.6, neck: 0.35 },
+  stubble: { beard: 0.9, mustache: 0.95, goatee: 0.95, sideburn: 0.8, neck: 0.45 },
   'short-beard': { beard: 1, mustache: 1, goatee: 1, sideburn: 1, neck: 0.6 },
   'full-beard': { beard: 1, mustache: 1, goatee: 1, sideburn: 1, neck: 0.8 },
   goatee: { mustache: 0.9, goatee: 1 },

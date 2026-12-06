@@ -13,7 +13,9 @@ import { applyTargets, targetDelta } from './humanMorph'
 import {
   applyStencil,
   catmullClark,
+  normalSupport,
   quadNormals,
+  quadNormalsSparse,
   renderTopology,
   type RenderTopology,
   type Subdivided
@@ -218,17 +220,28 @@ export class HumanBody {
     applyTargets(this.asset.base, this.asset.targets, weights, this.cage)
     this.fast = !!opts.fast
     for (const part of this.parts.values()) {
-      if (this.fast && part.key === 'skirt' && !this.meshes.get('skirt')?.visible) continue
+      if (
+        this.fast &&
+        part.key === 'skirt' &&
+        !this.trackSkirt &&
+        !this.meshes.get('skirt')?.visible
+      )
+        continue
       this.updatePart(part)
     }
     this.updateEyes()
-    if (!this.fast) this.refitSkeleton()
+    // (also live: ~0.4 ms, and without it a drag skins the new shape on the
+    // old joints — limbs swing wide, the eyes drift off the face. Hair and
+    // garments ride the new surface via their follow(), so they agree.)
+    this.refitSkeleton()
     this.version++
   }
 
   /** Bumps on every reshape (hair/clothing compare it to know when to follow). */
   version = 0
   private fast = false
+  /** A skirt garment rides the (hidden) skirt helper: keep it live in drags. */
+  trackSkirt = false
 
   /** Standing height in metres (soles → crown). */
   heightMeters() {
@@ -306,42 +319,100 @@ export class HumanBody {
     }
     part.geometry.attributes.position.needsUpdate = true
     part.geometry.attributes.normal.needsUpdate = true
-    part.geometry.computeBoundingSphere()
+    // (PERF: the meshes are skinned + never frustum-culled, so nothing reads
+    // the geometry's sphere per frame — drop it, three recomputes on demand)
+    part.geometry.boundingSphere = null
     if (part.key === 'body') {
       let minY = Infinity
       for (let i = 1; i < part.finePos.length; i += 3) minY = Math.min(minY, part.finePos[i])
-      if (!this.fast) {
-        this.ground = minY
-        this.updateGpuMorphs(part)
-      }
+      this.ground = minY
+      if (!this.fast) this.updateGpuMorphs(part)
     }
   }
 
-  /** Fine-level deltas (positions + normals) for the GPU blink morphs. */
+  /**
+   * Shape-independent blink-morph data, built once: each morph's fine-level
+   * position delta (the stencil is linear and the targets fixed, so it never
+   * changes), the patch of the surface whose normals it can touch, and the
+   * render vertices in that patch.
+   */
+  private gpuMorphCache: {
+    fineDelta: Float32Array[]
+    support: { quads: Uint32Array; verts: Uint32Array }[]
+    render: Uint32Array[]
+    pos: Float32Array
+    nrm: Float32Array
+  } | null = null
+
+  /**
+   * Fine-level deltas (positions + normals) for the GPU blink morphs. (PERF:
+   * the lid morphs move a few hundred vertices — only that patch's normals
+   * are recomputed, into reused buffers; the position deltas are uploaded once.)
+   */
   private updateGpuMorphs(part: SurfacePart) {
     const morphPos = part.geometry.morphAttributes.position
     const morphNrm = part.geometry.morphAttributes.normal
     if (!morphPos) return
-    const shifted = new Float32Array(this.cage.length)
-    const finePos = new Float32Array(part.finePos.length)
-    const fineNrm = new Float32Array(part.fineNrm.length)
-    const fineDelta = new Float32Array(part.finePos.length)
-    this.gpuMorphDeltas.forEach((delta, k) => {
-      applyStencil(part.sub.stencil, delta, fineDelta)
-      for (let i = 0; i < shifted.length; i++) shifted[i] = this.cage[i] + delta[i]
-      applyStencil(part.sub.stencil, shifted, finePos)
-      quadNormals(part.sub.quads, finePos, fineNrm)
-      const p = morphPos[k].array as Float32Array
-      const nn = morphNrm[k].array as Float32Array
-      const map = part.topo.toFine
-      for (let i = 0; i < map.length; i++) {
-        const f = map[i] * 3
-        for (let c = 0; c < 3; c++) {
-          p[i * 3 + c] = fineDelta[f + c]
-          nn[i * 3 + c] = fineNrm[f + c] - part.fineNrm[f + c]
-        }
+    const map = part.topo.toFine
+    let cache = this.gpuMorphCache
+    if (!cache) {
+      const nf = part.finePos.length
+      const fineDelta = this.gpuMorphDeltas.map((d) =>
+        applyStencil(part.sub.stencil, d, new Float32Array(nf))
+      )
+      const support = fineDelta.map((fd) => {
+        const moved = new Uint8Array(nf / 3)
+        for (let v = 0; v < moved.length; v++)
+          moved[v] = fd[v * 3] || fd[v * 3 + 1] || fd[v * 3 + 2] ? 1 : 0
+        return normalSupport(part.sub.quads, moved)
+      })
+      const render = support.map((s) => {
+        const inPatch = new Uint8Array(nf / 3)
+        for (const v of s.verts) inPatch[v] = 1
+        const out: number[] = []
+        for (let i = 0; i < map.length; i++) if (inPatch[map[i]]) out.push(i)
+        return Uint32Array.from(out)
+      })
+      cache = this.gpuMorphCache = {
+        fineDelta,
+        support,
+        render,
+        pos: new Float32Array(nf),
+        nrm: new Float32Array(nf)
       }
-      morphPos[k].needsUpdate = true
+      fineDelta.forEach((fd, k) => {
+        const p = morphPos[k].array as Float32Array
+        for (let i = 0; i < map.length; i++) {
+          const f = map[i] * 3
+          p[i * 3] = fd[f]
+          p[i * 3 + 1] = fd[f + 1]
+          p[i * 3 + 2] = fd[f + 2]
+        }
+        morphPos[k].needsUpdate = true
+      })
+    }
+    const { pos, nrm } = cache
+    cache.fineDelta.forEach((fd, k) => {
+      const sup = cache.support[k]
+      // the closed-lid surface: today's shape + the (linear) lid delta
+      pos.set(part.finePos)
+      for (const v of sup.verts) {
+        pos[v * 3] += fd[v * 3]
+        pos[v * 3 + 1] += fd[v * 3 + 1]
+        pos[v * 3 + 2] += fd[v * 3 + 2]
+      }
+      quadNormalsSparse(part.sub.quads, pos, nrm, sup)
+      // outside the patch the normal delta is exactly 0 (the arrays start
+      // zeroed and are never written there)
+      const nn = morphNrm[k].array as Float32Array
+      const ids = cache.render[k]
+      for (let j = 0; j < ids.length; j++) {
+        const i = ids[j]
+        const f = map[i] * 3
+        nn[i * 3] = nrm[f] - part.fineNrm[f]
+        nn[i * 3 + 1] = nrm[f + 1] - part.fineNrm[f + 1]
+        nn[i * 3 + 2] = nrm[f + 2] - part.fineNrm[f + 2]
+      }
       morphNrm[k].needsUpdate = true
     })
   }

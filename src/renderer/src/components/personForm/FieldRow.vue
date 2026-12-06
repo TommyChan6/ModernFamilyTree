@@ -29,6 +29,9 @@
         >
           <UiIcon name="eye" :size="13" />
         </span>
+        <!-- special effects: lit (in the effect's colour) when this person's
+             value wears one; click to edit them right here -->
+        <TraitFxChip :def="def" :value="draft.value" :open="fxOpen" @toggle="fxOpen = !fxOpen" />
       </div>
 
       <FieldInput
@@ -36,6 +39,10 @@
         :model-value="draft.value"
         @update:model-value="emit('update', { value: $event })"
       />
+
+      <Transition name="fr-cfg">
+        <TraitEffectsPanel v-if="fxOpen" :def="def" :value="draft.value" @close="fxOpen = false" />
+      </Transition>
 
       <!-- timeframe (Advanced) -->
       <div v-if="def.has_timeframe && advanced" class="fr-timeframe">
@@ -285,6 +292,8 @@ import IconPicker from '../ui/IconPicker.vue'
 import { confirmDialog } from '../../lib/dialogs.js'
 import { translate as tr, useI18n } from '../../i18n'
 import { fieldLabel, nounLabel } from '../../lib/dataLabels'
+import TraitEffectsPanel from '../auras/TraitEffectsPanel.vue'
+import TraitFxChip from './TraitFxChip.vue'
 
 const props = defineProps({
   def: { type: Object, required: true },
@@ -332,6 +341,8 @@ const TRAIT_ICONS = [
 
 const store = useMainStore()
 const menuOpen = ref(false)
+// Special effects panel (inline, under the input).
+const fxOpen = ref(false)
 const menuBtn = ref(null)
 const editing = ref(false)
 const meta = computed(() => typeMeta(props.def.type))
@@ -430,7 +441,7 @@ async function toggleTimeframe() {
 
 function openEffects() {
   menuOpen.value = false
-  store.openAuras({ kind: 'trait', id: props.def.id })
+  fxOpen.value = true
 }
 
 async function moveToSlot(slot) {
@@ -565,7 +576,6 @@ async function deleteDef() {
 .fr-eye {
   color: var(--accent-text);
 }
-
 /* timeframe */
 .fr-timeframe {
   display: flex;

@@ -29,6 +29,10 @@
 
 import { linkCurvePoints } from './linkHelpers.js'
 
+/** Tessellation used by BOTH the WebGL ribbon and the hover/click picker — a
+ *  coarser picker polyline cuts the routed corners and misses the drawn line. */
+export const LINK_SEGMENTS = 18
+
 /** Deterministic per-edge hash (same recipe as linkHelpers) — stable bends. */
 function edgeHash(d) {
   let hash = 0
@@ -447,12 +451,13 @@ function bezierRoute(d, segments) {
 
 /** Route a link according to gs.linkRoute. Drop-in replacement for
  *  linkCurvePoints(d, gs.lineCurvature, segments). */
-export function routePoints(d, gs, segments = 14) {
+export function routePoints(d, gs, segments = 14, out = null) {
+  // `out`: optional scratch the plain-curve routes fill instead of allocating.
   switch (gs.linkRoute) {
     case 'straight':
-      return linkCurvePoints(d, 0, segments)
+      return linkCurvePoints(d, 0, segments, out)
     case 'arc':
-      return linkCurvePoints(d, 0.24, segments)
+      return linkCurvePoints(d, 0.24, segments, out)
     case 'elbow':
       return elbowRoute(d, segments)
     case 'trident':
@@ -466,6 +471,6 @@ export function routePoints(d, gs, segments = 14) {
     case 'brush':
       return brushRoute(d, segments, gs.lineCurvature)
     default:
-      return linkCurvePoints(d, gs.lineCurvature, segments)
+      return linkCurvePoints(d, gs.lineCurvature, segments, out)
   }
 }

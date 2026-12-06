@@ -4,7 +4,7 @@
        at the top shows the band / marker exactly as the Timeline will. -->
   <Teleport to="body">
     <Transition name="ce">
-      <div v-if="ed" class="ce-overlay" @pointerdown.self="close" @keydown.esc="close">
+      <div v-if="ed" class="ce-overlay" @pointerdown.self="requestClose">
         <div
           ref="dialogEl"
           class="ce"
@@ -45,7 +45,7 @@
               class="ce-x"
               :title="t('chronicle.editor.close')"
               :aria-label="t('chronicle.editor.closeAria')"
-              @click="close"
+              @click="requestClose"
             >
               <UiIcon name="x" :size="16" />
             </button>
@@ -329,6 +329,14 @@ const picking = ref(false)
 const saving = ref(false)
 const firstEl = ref(null)
 
+// What the form held when it opened, so a stray Esc / backdrop click can't
+// silently throw away a half-written event (it asks first).
+let initial = ''
+function formState() {
+  return JSON.stringify([draft, openStart.value, openEnd.value, lasts.value])
+}
+const confirming = ref(false)
+
 // A fresh copy of whatever the editor was opened on.
 watch(
   ed,
@@ -365,6 +373,7 @@ watch(
       lasts.value = !!d.end
     }
     picking.value = false
+    initial = formState()
     nextTick(() => firstEl.value?.focus())
   },
   { immediate: true }
@@ -405,15 +414,32 @@ function removePerson(id) {
 function close() {
   store.closeChronicleEditor()
 }
+/** Esc / backdrop / ✕: close, but ask before dropping unsaved edits. */
+async function requestClose() {
+  if (confirming.value) return
+  if (formState() === initial) return close()
+  confirming.value = true
+  const ok = await confirmDialog({
+    title: t('chronicle.editor.discardTitle'),
+    message: t('chronicle.editor.discardBody'),
+    confirmLabel: t('chronicle.editor.discard'),
+    cancelLabel: t('chronicle.editor.keepEditing'),
+    tone: 'danger',
+    icon: 'undo-2'
+  })
+  confirming.value = false
+  if (ok) close()
+}
 
 // Esc belongs to the dialog while it's up (capture phase, so the views'
-// own Esc handlers — clear selection, exit modes — don't also fire).
+// own Esc handlers — clear selection, exit modes — don't also fire). While
+// the discard confirmation is up, Esc is that dialog's.
 function onKey(e) {
-  if (!ed.value || e.key !== 'Escape') return
+  if (!ed.value || e.key !== 'Escape' || confirming.value) return
   e.stopImmediatePropagation()
   e.preventDefault()
   if (picking.value) picking.value = false
-  else close()
+  else requestClose()
 }
 window.addEventListener('keydown', onKey, true)
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
@@ -511,28 +537,30 @@ async function remove() {
 .ce-prev-band {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--c) 30%, transparent),
-      color-mix(in srgb, var(--c) 10%, transparent)
-    ),
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 40px,
-      color-mix(in srgb, var(--c) 8%, transparent) 40px 41px
-    );
+  overflow: hidden;
+  background: linear-gradient(
+    180deg,
+    color-mix(in srgb, var(--c) 30%, transparent),
+    color-mix(in srgb, var(--c) 10%, transparent)
+  );
   border-bottom: 1px dashed color-mix(in srgb, var(--c) 60%, transparent);
+}
+/* the drifting year ticks slide on a transform (compositor only) */
+.ce-prev-band::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 -82px;
+  background: repeating-linear-gradient(
+    90deg,
+    transparent 0 40px,
+    color-mix(in srgb, var(--c) 8%, transparent) 40px 41px
+  );
+  background-size: 82px 100%;
   animation: ce-band 6s linear infinite;
-  background-size:
-    100% 100%,
-    82px 100%;
 }
 @keyframes ce-band {
   to {
-    background-position:
-      0 0,
-      82px 0;
+    transform: translateX(82px);
   }
 }
 .ce-prev-era-label {
@@ -577,9 +605,19 @@ async function remove() {
   border: 1px solid var(--c);
   box-shadow: 0 0 18px color-mix(in srgb, var(--c) 45%, transparent);
   font-size: 13px;
-  animation:
-    ce-pop 0.5s var(--ease-spring) 0.1s backwards,
-    ce-glow 2.4s ease-in-out infinite;
+  animation: ce-pop 0.5s var(--ease-spring) 0.1s backwards;
+}
+/* the breathing glow: an opacity pulse on a pre-drawn shadow (compositor
+   only — animating box-shadow repainted the blurred dialog every frame) */
+.ce-prev-pill::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  box-shadow: 0 0 30px color-mix(in srgb, var(--c) 70%, transparent);
+  opacity: 0;
+  pointer-events: none;
+  animation: ce-glow 2.4s ease-in-out infinite;
 }
 .ce-prev-pill.imp-3 {
   font-size: 14px;
@@ -617,7 +655,7 @@ async function remove() {
 }
 @keyframes ce-glow {
   50% {
-    box-shadow: 0 0 30px color-mix(in srgb, var(--c) 70%, transparent);
+    opacity: 1;
   }
 }
 

@@ -143,7 +143,7 @@
     <!-- ── Lines ── -->
     <template v-else-if="chapter === 'lines'">
       <section class="st-section" data-skey="linkRoute">
-        <h4 class="st-sec-title">{{ t('graphStyle.labels.lineStyle') }}</h4>
+        <h4 class="st-sec-title">{{ t('graphStyle.labels.lineType') }}</h4>
         <div class="gst-routes">
           <button
             v-for="(r, i) in ROUTES"
@@ -173,6 +173,7 @@
           </button>
         </div>
       </section>
+      <LineLookEditor />
       <section class="st-section">
         <StSlider
           skey="linkOpacity"
@@ -413,6 +414,7 @@ import StSlider from './StSlider.vue'
 import StSwitch from './StSwitch.vue'
 import StColor from './StColor.vue'
 import StSeg from './StSeg.vue'
+import LineLookEditor from './LineLookEditor.vue'
 
 defineProps({ chapter: { type: String, required: true } })
 // goto(layer, chapter) — jump elsewhere in the studio; touch-app — this edit

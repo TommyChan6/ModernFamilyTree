@@ -7,16 +7,24 @@
     <button type="button" class="sr-only-focusable" @click="focusMain">
       {{ t('a11y.home.skip') }}
     </button>
-    <header class="nav" :class="{ scrolled }" :style="{ '--progress': scrollProgress }">
+    <header ref="navRef" class="nav" :class="{ scrolled }">
       <button class="nav-logo" type="button" @click="scrollTo('top')">
-        <span class="nav-logo-mark"><UiIcon name="tree-deciduous" :size="18" /></span>
-        <span class="nav-logo-name">Family Tree</span>
+        <span class="nav-logo-mark"><KithMark :size="26" /></span>
+        <span class="nav-logo-name"
+          >{{ APP_NAME }} <span class="nav-logo-zh">{{ appNameZh(locale) }}</span></span
+        >
       </button>
       <nav class="nav-links" :aria-label="t('a11y.home.sections')">
-        <button type="button" @click="scrollTo('features')">{{ t('home.nav.features') }}</button>
-        <button type="button" @click="scrollTo('views')">{{ t('home.nav.views') }}</button>
-        <button type="button" @click="scrollTo('explore')">{{ t('home.nav.explore') }}</button>
-        <button type="button" @click="scrollTo('about')">{{ t('home.nav.about') }}</button>
+        <button
+          v-for="id in NAV_SECTIONS"
+          :key="id"
+          type="button"
+          :class="{ on: activeSection === id }"
+          :aria-current="activeSection === id ? 'location' : undefined"
+          @click="scrollTo(id)"
+        >
+          {{ t('home.nav.' + id) }}
+        </button>
       </nav>
       <div class="nav-actions">
         <button
@@ -53,9 +61,14 @@
         <!-- Signed in (visiting from the editor): editor shortcut + the same
              account chip as the editor topbar. Signed out: the auth CTAs. -->
         <template v-if="isAuthed">
-          <button class="nav-signin" type="button" @click="emit('close')">
+          <button
+            class="nav-signin"
+            type="button"
+            :aria-label="t('home.nav.openEditor')"
+            @click="emit('close')"
+          >
             <UiIcon name="square-pen" :size="14" />
-            {{ t('home.nav.openEditor') }}
+            <span class="nav-editor-label">{{ t('home.nav.openEditor') }}</span>
           </button>
           <AccountMenu />
         </template>
@@ -84,7 +97,7 @@
         <div class="hero-vignette" aria-hidden="true"></div>
         <div class="hero-grain" aria-hidden="true"></div>
 
-        <div class="hero-content" :style="heroParallax">
+        <div ref="heroContentRef" class="hero-content">
           <p class="hero-eyebrow">
             <UiIcon name="sparkle" :size="12" />
             {{ t('home.hero.eyebrow') }}
@@ -238,7 +251,7 @@
             <div class="about-orbit orbit-1"><span class="orbit-dot"></span></div>
             <div class="about-orbit orbit-2"><span class="orbit-dot pink"></span></div>
             <div class="about-orbit orbit-3"><span class="orbit-dot green"></span></div>
-            <div class="about-core"><UiIcon name="tree-deciduous" :size="40" :stroke="1.75" /></div>
+            <div class="about-core"><KithMark :size="54" /></div>
             <UiIcon class="emblem-twinkle tw-1" name="sparkle" :size="13" />
             <UiIcon class="emblem-twinkle tw-2" name="sparkle" :size="13" />
             <UiIcon class="emblem-twinkle tw-3" name="sparkle" :size="10" />
@@ -285,10 +298,12 @@
     <footer class="footer">
       <div class="footer-top">
         <div class="footer-brand">
-          <span class="nav-logo-mark"><UiIcon name="tree-deciduous" :size="18" /></span>
+          <span class="nav-logo-mark"><KithMark :size="26" /></span>
           <div>
-            <div class="footer-name">Family Tree</div>
-            <div class="footer-tag">{{ t('home.footer.tag') }}</div>
+            <div class="footer-name">
+              {{ APP_NAME }} <span class="nav-logo-zh">{{ appNameZh(locale) }}</span>
+            </div>
+            <div class="footer-tag">{{ t('brand.tagline') }}</div>
           </div>
         </div>
         <div class="footer-cols">
@@ -335,7 +350,8 @@ import LegalModal from '../LegalModal.vue'
 import AccountMenu from '../AccountMenu.vue'
 import InkBackdrop from '../ui/InkBackdrop.vue'
 import UiIcon from '../ui/UiIcon.js'
-import { APP_NAME, COPYRIGHT_HOLDER, contactMailto } from '../../lib/appInfo'
+import KithMark from '../ui/KithMark.vue'
+import { APP_NAME, COPYRIGHT_HOLDER, appNameZh, contactMailto } from '../../lib/appInfo'
 import { SUPPORTED_LOCALES, useI18n } from '../../i18n'
 
 const emit = defineEmits(['signin', 'register', 'close'])
@@ -448,22 +464,33 @@ function openLegal(tab) {
 }
 
 // ── Scroll: nav state, progress bar, hero parallax, section navigation ──────
+// Only `scrolled` is reactive (it flips once). The per-frame values — the
+// progress ribbon and the hero parallax — are written straight to the DOM:
+// as refs they re-rendered this whole (large) template on every scroll frame.
 const scrolled = ref(false)
-const heroShift = ref(0)
-const scrollProgress = ref(0)
+const navRef = ref(null)
+const heroContentRef = ref(null)
 const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 let scrollRaf = 0
+let lastShift = -1
 function onScroll() {
-  cancelAnimationFrame(scrollRaf)
+  if (scrollRaf) return
   scrollRaf = requestAnimationFrame(() => {
+    scrollRaf = 0
     const el = pageRef.value
-    const top = el?.scrollTop ?? 0
+    if (!el) return
+    const top = el.scrollTop
     scrolled.value = top > 24
-    heroShift.value = reducedMotion ? 0 : Math.min(top, 900)
-    scrollProgress.value = el
-      ? Math.min(1, top / Math.max(1, el.scrollHeight - el.clientHeight))
-      : 0
+    const progress = Math.min(1, top / Math.max(1, el.scrollHeight - el.clientHeight))
+    navRef.value?.style.setProperty('--progress', progress.toFixed(4))
+    // Past the hero the parallax is pinned at its end state — skip the write.
+    const shift = reducedMotion ? 0 : Math.min(top, 900)
+    if (shift !== lastShift && heroContentRef.value) {
+      lastShift = shift
+      heroContentRef.value.style.transform = shift ? `translateY(${shift * 0.28}px)` : ''
+      heroContentRef.value.style.opacity = shift ? String(Math.max(0, 1 - shift / 560)) : ''
+    }
   })
 }
 
@@ -481,11 +508,6 @@ const skyClicked = ref(false)
 function onHeroClick(e) {
   if (e.target === heroCanvas.value || e.target === heroRef.value) skyClicked.value = true
 }
-
-const heroParallax = computed(() => ({
-  transform: `translateY(${heroShift.value * 0.28}px)`,
-  opacity: String(Math.max(0, 1 - heroShift.value / 560))
-}))
 
 function scrollTo(id) {
   if (id === 'top') {
@@ -506,6 +528,12 @@ function featureGlow(e) {
 // ── Scroll reveals + count-ups + magnetic buttons ────────────────────────────
 let revealObserver = null
 let statsObserver = null
+let idleObserver = null
+let spyObserver = null
+
+// Scroll-spy: the nav marks the section crossing the middle of the viewport.
+const NAV_SECTIONS = ['features', 'views', 'explore', 'about']
+const activeSection = ref('')
 let statsPlayed = false
 const magneticCleanups = []
 
@@ -578,6 +606,33 @@ onMounted(() => {
   )
   if (statsRef.value) statsObserver.observe(statsRef.value)
 
+  // Off-screen zones pause their ambient CSS loops (orbits, marquee, drifting
+  // nebulae, shooting stars…). Thirty-odd infinite animations otherwise keep
+  // the style + layerize phases busy every frame, even scrolled far away.
+  idleObserver = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) e.target.toggleAttribute('data-idle', !e.isIntersecting)
+    },
+    { root: pageRef.value, rootMargin: '120px 0px' }
+  )
+  pageRef.value
+    ?.querySelectorAll('.hero, main > section, .footer')
+    .forEach((el) => idleObserver.observe(el))
+
+  spyObserver = new IntersectionObserver(
+    (entries) => {
+      for (const e of entries) {
+        if (e.isIntersecting) activeSection.value = e.target.id
+        else if (activeSection.value === e.target.id) activeSection.value = ''
+      }
+    },
+    { root: pageRef.value, rootMargin: '-45% 0px -50% 0px' }
+  )
+  for (const id of NAV_SECTIONS) {
+    const el = document.getElementById(id)
+    if (el) spyObserver.observe(el)
+  }
+
   setupMagnetic()
 })
 
@@ -586,6 +641,8 @@ onUnmounted(() => {
   hero = null
   revealObserver?.disconnect()
   statsObserver?.disconnect()
+  idleObserver?.disconnect()
+  spyObserver?.disconnect()
   magneticCleanups.forEach((fn) => fn())
   cancelAnimationFrame(scrollRaf)
 })
@@ -705,7 +762,7 @@ onUnmounted(() => {
   justify-content: center;
   width: 34px;
   height: 34px;
-  color: var(--accent-text);
+  color: var(--t1);
   border-radius: 11px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.32));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -724,6 +781,12 @@ onUnmounted(() => {
   font-weight: 800;
   letter-spacing: 0.2px;
   color: var(--t1);
+}
+.nav-logo-zh {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--t2);
+  margin-left: 2px;
 }
 
 .nav-links {
@@ -750,6 +813,12 @@ onUnmounted(() => {
 .nav-links button:hover {
   color: var(--t1);
   background: var(--hover);
+}
+
+/* scroll-spy: the section you're reading */
+.nav-links button.on {
+  color: var(--accent-text);
+  background: rgba(var(--accent-rgb), 0.1);
 }
 
 .nav-actions {
@@ -810,6 +879,36 @@ onUnmounted(() => {
 
 @media (max-width: 720px) {
   .nav-links {
+    display: none;
+  }
+}
+
+/* Phones: one tidy row — labels never wrap, the lockup drops its 千丝, and
+   under ~420px the two theme seals step aside (they live in Settings too). */
+@media (max-width: 520px) {
+  .nav {
+    gap: 10px;
+  }
+  .nav .nav-logo-zh {
+    display: none;
+  }
+  .nav-actions {
+    gap: 4px;
+  }
+  .nav-signin,
+  .nav-start {
+    padding: 0 11px;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 420px) {
+  .home-ink-btn,
+  .home-med-btn {
+    display: none;
+  }
+  /* signed in: the editor button keeps its icon, the chip its avatar */
+  .nav-editor-label,
+  .nav :deep(.account-name) {
     display: none;
   }
 }
@@ -1699,7 +1798,7 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent-text);
+  color: var(--t1);
   border-radius: 26px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.3));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -2232,7 +2331,7 @@ onUnmounted(() => {
   border: none;
   box-shadow: none;
 }
-:root[data-theme='ink'] .nav-logo-mark .ui-icon {
+:root[data-theme='ink'] .nav-logo-mark .kith-mark {
   display: none;
 }
 :root[data-theme='ink'] .nav-logo-name {
@@ -2433,5 +2532,18 @@ onUnmounted(() => {
 :root[data-theme='medieval'] .hero-aurora,
 :root[data-theme='medieval'] .hero-grain {
   display: none;
+}
+</style>
+
+<style>
+/* Off-screen zones (data-idle, set by an IntersectionObserver) freeze their
+   ambient loops. Unscoped so it reaches the child showcase/gallery too. */
+.home [data-idle],
+.home [data-idle]::before,
+.home [data-idle]::after,
+.home [data-idle] *,
+.home [data-idle] *::before,
+.home [data-idle] *::after {
+  animation-play-state: paused !important;
 }
 </style>

@@ -8,21 +8,71 @@
 // relationship type's '♥') still resolve through LEGACY_GLYPHS.
 import { LUCIDE } from './lucideIcons.js'
 
-// App-identity icons (the view rail). Flat, self-closing SVG markup.
+// App-identity icons (the view rail, the app's own features), drawn in the
+// Kith 千丝 thread language: lines are threads, and every icon carries one
+// "knot" — the person. Knots are filled dots: `ui-knot` is THE knot (the
+// accent in the icon styles that colour it, see styles/iconStyles.css),
+// `ui-dot` the other people; `ui-faint` marks secondary strokes.
+const DOT = (cx, cy, r) =>
+  `<circle class="ui-dot" cx="${cx}" cy="${cy}" r="${r}" fill="currentColor" stroke="none"/>`
+const KNOT = (cx, cy, r) =>
+  `<circle class="ui-knot" cx="${cx}" cy="${cy}" r="${r}" fill="currentColor" stroke="none"/>`
+const FAINT = (d, extra = '') => `<path class="ui-faint" opacity=".55" d="${d}"${extra}/>`
+
 const CUSTOM = {
   graph:
-    '<circle cx="6" cy="6" r="2.4"/><circle cx="18" cy="7" r="2.4"/><circle cx="12" cy="18" r="2.4"/><path d="M8.2 7.1 15.7 7M7.3 8.1l3.5 7.7M16.8 9.2l-3.6 6.8"/>',
+    '<path d="M6.4 8C9 10 10 11.4 11.4 12.6M17.6 8C15 10 14 11.4 12.6 12.6M11.2 14.2C9.6 15.6 8.2 16.4 6.8 17.2M12.8 14.2C14.4 15.6 15.8 16.4 17.2 17.2"/>' +
+    DOT(5.6, 6.6, 2) +
+    DOT(18.4, 6.6, 2) +
+    DOT(5.6, 18.4, 2) +
+    DOT(18.4, 18.4, 2) +
+    KNOT(12, 13.2, 2.5),
   directory:
-    '<circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c.6-3.3 3.1-5.2 6-5.2s5.4 1.9 6 5.2"/><path d="M16 5.2a3 3 0 0 1 0 5.6M18 14.6c1.7.6 2.8 2.2 3 4.9"/>',
+    '<rect x="4" y="4.5" width="12.5" height="15" rx="2.2"/><path d="M19.5 7V17M7 16C7.8 13.9 12.7 13.9 13.5 16"/>' +
+    KNOT(10.25, 9.6, 2.3),
   relationships:
-    '<path d="M10 14a4.2 4.2 0 0 0 6 0l3-3a4.2 4.2 0 0 0-6-6l-1 1"/><path d="M14 10a4.2 4.2 0 0 0-6 0l-3 3a4.2 4.2 0 0 0 6 6l1-1"/>',
+    '<path d="M7.2 12C10 6 14 18 16.8 12M7.2 12C10 18 14 6 16.8 12"/>' +
+    DOT(5, 12, 2.3) +
+    KNOT(19, 12, 2.3),
   timeline:
-    '<path d="M3 12h18"/><circle cx="7" cy="12" r="2"/><circle cx="15" cy="12" r="2"/><path d="M7 5v5M15 14v5M11 4H7M19 20h-4"/>',
-  groups: '<path d="M12 2.8 20 7.4v9.2l-8 4.6-8-4.6V7.4z"/><circle cx="12" cy="12" r="2.6"/>',
+    '<path d="M4 7H14M7 12H19M4 17H11.5"/>' +
+    FAINT('M9.5 3.5V20.5', ' stroke-dasharray="1.4 2"') +
+    DOT(15.2, 7, 1.8) +
+    KNOT(20, 12, 1.9) +
+    DOT(12.6, 17, 1.8),
+  groups:
+    '<circle cx="9" cy="12" r="5.6"/><circle cx="15" cy="12" r="5.6"/>' +
+    KNOT(12, 12, 1.7) +
+    DOT(6.6, 12, 1.3) +
+    DOT(17.4, 12, 1.3),
+  map:
+    '<path d="M3.5 6.5L9 4.5L15 6.5L20.5 4.5V17.5L15 19.5L9 17.5L3.5 19.5Z"/>' +
+    FAINT(
+      'M6.5 15.5C8.5 11.5 11.5 14.5 13.5 11C14.8 8.8 16 9 17.2 8.4',
+      ' stroke-dasharray="1.6 1.8"'
+    ) +
+    KNOT(17.4, 8.2, 1.9),
   character:
-    '<circle cx="12" cy="8.5" r="4.2"/><path d="M4.5 20.5c1-3.8 4-5.8 7.5-5.8s6.5 2 7.5 5.8"/><path d="M10.4 8.3h.01M13.6 8.3h.01"/>',
+    '<circle cx="12" cy="8.2" r="3.7"/><path d="M5 20C5.5 15.6 8.4 13.6 12 13.6C15.6 13.6 18.5 15.6 19 20"/>' +
+    KNOT(12, 17, 1.5),
+  kinship:
+    '<path d="M8 3C8 8.5 16 8.5 16 12C16 15.5 8 15.5 8 21M16 3C16 8.5 8 8.5 8 12C8 15.5 16 15.5 16 21"/>' +
+    FAINT('M9 12H15') +
+    KNOT(12, 7.1, 1.5) +
+    DOT(12, 16.9, 1.5),
+  chronicle:
+    '<path d="M4 5H20M4 19H20"/><rect x="6" y="5" width="12" height="14" rx=".8"/>' +
+    FAINT('M9 9H15M9 12H15M9 15H12.5') +
+    KNOT(15.4, 15.2, 1.5),
+  browse:
+    '<circle cx="12" cy="12" r="8"/><path d="M4.2 12H19.8M12 4C8.6 8 8.6 16 12 20C15.4 16 15.4 8 12 4"/>' +
+    KNOT(12, 12, 1.8),
+  // the Style Studio: a spool of thread
   style:
-    '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.8-.9 1.8-1.8 0-.5-.2-.9-.5-1.3-.3-.3-.5-.8-.5-1.2 0-1 .8-1.8 1.8-1.8H17a4 4 0 0 0 4-4C21 6.6 17 3 12 3z"/><circle cx="7.5" cy="11" r="1.1"/><circle cx="10.5" cy="7" r="1.1"/><circle cx="15" cy="7.5" r="1.1"/>'
+    '<path d="M7 4H16M7 20H16M8.5 4V20M14.5 4V20"/>' +
+    FAINT('M8.5 8L14.5 9.8M8.5 11.2L14.5 13M8.5 14.4L14.5 16.2') +
+    '<path d="M14.5 12C17.5 12 19 14.5 19.5 17"/>' +
+    KNOT(19.6, 18.4, 1.6)
 }
 
 // Short app aliases for common intents.
@@ -32,10 +82,7 @@ const ALIASES = {
   delete: 'trash-2',
   edit: 'pencil',
   more: 'ellipsis',
-  kinship: 'dna',
   labs: 'flask-conical',
-  browse: 'compass',
-  chronicle: 'scroll-text',
   premium: 'sparkles',
   spouse: 'heart-handshake'
 }
@@ -462,5 +509,6 @@ export function iconNode(value) {
   return CUSTOM_NODES[name] || LUCIDE[name] || null
 }
 
-export const ICON_NAMES = [...Object.keys(CUSTOM), ...Object.keys(LUCIDE)]
+// (CUSTOM shadows a few Lucide names, e.g. map — list each name once)
+export const ICON_NAMES = [...new Set([...Object.keys(CUSTOM), ...Object.keys(LUCIDE)])]
 export { ALIASES as ICON_ALIASES }

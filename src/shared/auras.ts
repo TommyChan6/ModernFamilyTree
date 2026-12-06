@@ -6,10 +6,25 @@
 // rule wears the effect in the Graph and the Timeline. This module is pure:
 // sanitizing (every write + every read of untrusted data), matching, and the
 // per-person resolution the views draw from. No store, no DOM, no i18n.
+//
+// One effect is made of independent SLOTS — an ornament around the node, a
+// crest floating above it, shapes on its sides, a line under the name, a line
+// effect on lifelines/bonds and a tint — and each person's slots are resolved
+// separately (the highest-priority source that sets a slot wins it), so a
+// tag's crown, a trait's wings and another trait's underline all combine.
+//
+// Numbers, sliders, ranges and dates are not just "has it / hasn't": a rule
+// may SCALE (strength follows the value) and RAMP (colour follows the value,
+// `color` at the low end → `color2` at the high end). The ends come from the
+// rule's own range, else the trait's min/max, else the values actually in the
+// project — so "Magic: any value, ramp blue → red" just works.
 
 import type {
   Aura,
+  AuraCrest,
   AuraOrnament,
+  AuraSides,
+  AuraUnderline,
   AuraWhen,
   DateValue,
   EntityTag,
@@ -35,6 +50,45 @@ export const AURA_ORNAMENTS: readonly AuraOrnament[] = [
   'orbit',
   'burst',
   'pulse'
+]
+
+/** Crest ids (a shape floating above the node), in picker order. */
+export const AURA_CRESTS: readonly AuraCrest[] = [
+  'none',
+  'cross',
+  'arrow',
+  'star',
+  'heart',
+  'diamond',
+  'crescent',
+  'flame',
+  'sword',
+  'eye'
+]
+
+/** Side-piece ids (shapes sticking out of the node's sides), in picker order. */
+export const AURA_SIDES: readonly AuraSides[] = [
+  'none',
+  'wings',
+  'batwings',
+  'horns',
+  'laurel',
+  'blades',
+  'spikes',
+  'ribbons'
+]
+
+/** Name-underline ids, in picker order. */
+export const AURA_UNDERLINES: readonly AuraUnderline[] = [
+  'none',
+  'glow',
+  'gradient',
+  'wave',
+  'double',
+  'sparkle',
+  'brush',
+  'flourish',
+  'rainbow'
 ]
 
 /** Line-effect ids (must match LINE_FX in graph/webgl/lineFx.js — tested). */
@@ -67,19 +121,51 @@ function numOrNull(v: unknown): number | null {
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
+function pick<T extends string>(list: readonly T[], v: unknown): T {
+  return list.includes(v as T) ? (v as T) : list[0]
+}
 
-/** A clean Aura, or null when it would draw nothing (that's "no aura"). */
+/** A clean Aura, or null when it would draw nothing (that's "no aura").
+ *  The optional pieces (crest / sides / underline / color2) are only present
+ *  when set, so an old-style effect round-trips unchanged. */
 export function sanitizeAura(raw: unknown): Aura | null {
   if (!raw || typeof raw !== 'object') return null
   const o = obj(raw)
-  const ornament = AURA_ORNAMENTS.includes(o.ornament as AuraOrnament)
-    ? (o.ornament as AuraOrnament)
-    : 'none'
+  const ornament = pick(AURA_ORNAMENTS, o.ornament)
   const line = AURA_LINES.includes(String(o.line)) ? String(o.line) : 'none'
   const tint = !!o.tint
-  if (ornament === 'none' && line === 'none' && !tint) return null
+  const crest = pick(AURA_CRESTS, o.crest)
+  const sides = pick(AURA_SIDES, o.sides)
+  const underline = pick(AURA_UNDERLINES, o.underline)
+  if (
+    ornament === 'none' &&
+    line === 'none' &&
+    !tint &&
+    crest === 'none' &&
+    sides === 'none' &&
+    underline === 'none'
+  )
+    return null
   const color = HEX.test(String(o.color)) ? String(o.color).toLowerCase() : FALLBACK_COLOR
-  return { ornament, color, line, tint }
+  const out: Aura = { ornament, color, line, tint }
+  if (crest !== 'none') out.crest = crest
+  if (sides !== 'none') out.sides = sides
+  if (underline !== 'none') out.underline = underline
+  if (HEX.test(String(o.color2))) out.color2 = String(o.color2).toLowerCase()
+  return out
+}
+
+/** True when a (sanitized or raw) aura draws nothing. */
+export function auraIsEmpty(a: Partial<Aura> | null | undefined): boolean {
+  return (
+    !a ||
+    ((a.ornament || 'none') === 'none' &&
+      (a.line || 'none') === 'none' &&
+      !a.tint &&
+      (a.crest || 'none') === 'none' &&
+      (a.sides || 'none') === 'none' &&
+      (a.underline || 'none') === 'none')
+  )
 }
 
 /** The condition ops a trait type supports (first = default). */
@@ -99,10 +185,19 @@ export function whenOpsFor(def: Pick<FieldDef, 'type'>): AuraWhen['op'][] {
   }
 }
 
-/** Numeric traits whose value can drive the ornament's strength. */
+/** Traits with an ORDER (numbers, ranges, dates): their value can drive a
+ *  rule's strength (`scale`) and colour (`ramp`). */
 export function canScale(def: Pick<FieldDef, 'type'>): boolean {
-  return def.type === 'number' || def.type === 'slider' || def.type === 'number_range'
+  return (
+    def.type === 'number' ||
+    def.type === 'slider' ||
+    def.type === 'number_range' ||
+    def.type === 'date' ||
+    def.type === 'date_range'
+  )
 }
+/** Same set as canScale — named for the colour ramp. */
+export const canRamp = canScale
 
 export function sanitizeWhen(raw: unknown, def: Pick<FieldDef, 'type' | 'config'>): AuraWhen {
   const o = obj(raw)
@@ -147,12 +242,14 @@ export function sanitizeTraitAuras(
     let id = typeof o.id === 'string' && o.id ? o.id.slice(0, 64) : ''
     if (!id || seen.has(id)) id = makeId(out.length)
     seen.add(id)
-    out.push({
+    const rule: TraitAura = {
       id,
       ...aura,
       when: sanitizeWhen(o.when, def),
       scale: canScale(def) && !!o.scale
-    })
+    }
+    if (canRamp(def) && o.ramp) rule.ramp = true
+    out.push(rule)
   }
   return out
 }
@@ -165,7 +262,7 @@ function yearOf(v: unknown): number | null {
 }
 
 /** The comparable number of a value (numbers, ranges' midpoint, a date's year). */
-function numericOf(def: Pick<FieldDef, 'type'>, value: unknown): number | null {
+export function numericOf(def: Pick<FieldDef, 'type'>, value: unknown): number | null {
   switch (def.type) {
     case 'number':
     case 'slider':
@@ -206,12 +303,38 @@ function hasValue(def: Pick<FieldDef, 'type'>, value: unknown): boolean {
   }
 }
 
+/** The values a trait actually spans in the data (the last-resort ends of a
+ *  scale / ramp). */
+export interface ValueSpan {
+  lo: number
+  hi: number
+}
+
+/** Where a value sits along a rule's span, 0 (low end) … 1 (high end), or
+ *  null when it has no position (unbounded, not ordered, or no value). The
+ *  span: the rule's own range → the trait's min/max → `observed`. */
+export function valuePosition(
+  rule: Pick<TraitAura, 'when'>,
+  def: Pick<FieldDef, 'type' | 'config'>,
+  value: unknown,
+  observed?: ValueSpan | null
+): number | null {
+  const n = numericOf(def, value)
+  if (n == null) return null
+  const w = rule.when
+  const lo = w.min ?? def.config?.min ?? observed?.lo ?? null
+  const hi = w.max ?? def.config?.max ?? observed?.hi ?? null
+  if (lo == null || hi == null || hi <= lo) return null
+  return Math.min(1, Math.max(0, (n - lo) / (hi - lo)))
+}
+
 /** How strongly a rule applies to one value: 0 = not at all, else (0, 1].
  *  Only scaled numeric rules return less than 1. */
 export function matchStrength(
   rule: Pick<TraitAura, 'when' | 'scale'>,
   def: Pick<FieldDef, 'type' | 'config'>,
-  value: unknown
+  value: unknown,
+  observed?: ValueSpan | null
 ): number {
   if (!hasValue(def, value)) return 0
   const w = rule.when
@@ -227,12 +350,76 @@ export function matchStrength(
     if (w.max != null && n > w.max) return 0
   }
   if (!rule.scale || n == null) return 1
-  // Strength follows the value across the rule's range (or the trait's own).
-  const lo = w.min ?? def.config?.min ?? null
-  const hi = w.max ?? def.config?.max ?? null
-  if (lo == null || hi == null || hi <= lo) return 1
-  const t = Math.min(1, Math.max(0, (n - lo) / (hi - lo)))
+  // Strength follows the value across the rule's range (or the trait's own,
+  // or what the data spans).
+  const t = valuePosition(rule, def, value, observed)
+  if (t == null) return 1
   return 0.3 + 0.7 * t
+}
+
+// ── Colour ───────────────────────────────────────────────────────────────────
+// Ramps mix in OKLab, so blue → red passes through a clean violet instead of
+// a muddy grey, and the brightness steps evenly.
+
+function hexToRgb(hex: string): [number, number, number] {
+  const n = parseInt(HEX.test(hex) ? hex.slice(1) : FALLBACK_COLOR.slice(1), 16)
+  return [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]
+}
+const toLin = (c: number) => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))
+const toSrgb = (c: number) =>
+  c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(c, 0), 1 / 2.4) - 0.055
+
+function toOklab(hex: string): [number, number, number] {
+  const [r, g, b] = hexToRgb(hex).map(toLin)
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+  return [
+    0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+    1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+    0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+  ]
+}
+function fromOklab([L, A, B]: [number, number, number]): string {
+  const l = (L + 0.3963377774 * A + 0.2158037573 * B) ** 3
+  const m = (L - 0.1055613458 * A - 0.0638541728 * B) ** 3
+  const s = (L - 0.0894841775 * A - 1.291485548 * B) ** 3
+  const rgb = [
+    4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s,
+    -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s,
+    -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s
+  ]
+  return (
+    '#' +
+    rgb
+      .map((c) =>
+        Math.round(Math.min(1, Math.max(0, toSrgb(c))) * 255)
+          .toString(16)
+          .padStart(2, '0')
+      )
+      .join('')
+  )
+}
+
+/** Mix two '#rrggbb' colours in OKLab: t = 0 → a, 1 → b. */
+export function mixColor(a: string, b: string, t: number): string {
+  const k = Math.min(1, Math.max(0, t))
+  if (k <= 0) return a.toLowerCase()
+  if (k >= 1) return b.toLowerCase()
+  const p = toOklab(a)
+  const q = toOklab(b)
+  return fromOklab([p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, p[2] + (q[2] - p[2]) * k])
+}
+
+/** The second colour of an aura: its own `color2`, else a lighter, slightly
+ *  hue-turned partner of `color` (so a gradient always has two ends). */
+export function secondColor(a: Pick<Aura, 'color' | 'color2'>): string {
+  if (a.color2 && HEX.test(a.color2)) return a.color2.toLowerCase()
+  const [L, A, B] = toOklab(a.color)
+  const turn = 0.6 // radians of hue turn
+  const c = Math.cos(turn)
+  const s = Math.sin(turn)
+  return fromOklab([Math.min(0.95, L + 0.16), (A * c - B * s) * 1.05, (A * s + B * c) * 1.05])
 }
 
 // ── Resolution ───────────────────────────────────────────────────────────────
@@ -256,6 +443,18 @@ export interface ResolvedAura {
   line: string
   /** Tint colour, or null. */
   tint: string | null
+  /** The crest above the node. */
+  crest: AuraCrest
+  /** The pieces on the node's sides. */
+  sides: AuraSides
+  /** Colour of the crest (or, without one, of the sides). */
+  pieceColor: string
+  /** Size of the crest / sides (0, 1] (scaled rules shrink them). */
+  pieceK: number
+  /** The line under the name, and its two colours. */
+  underline: AuraUnderline
+  underlineColor: string
+  underlineColor2: string
   /** Every source that matched, in priority order. */
   sources: AuraSource[]
 }
@@ -284,6 +483,9 @@ interface Hit {
   tier: number
   rank: number
   aura: Aura
+  /** The colours this bearer wears (ramped rules: per value). */
+  color: string
+  color2: string
   strength: number
   source: AuraSource
 }
@@ -325,6 +527,8 @@ export function resolveAuras(input: AuraInput): AuraResolution {
         tier: 1,
         rank: tagRank.get(row.tag_id) as number,
         aura: a,
+        color: a.color,
+        color2: secondColor(a),
         strength: 1,
         source: { kind: 'tag', id: row.tag_id }
       })
@@ -333,22 +537,52 @@ export function resolveAuras(input: AuraInput): AuraResolution {
 
   // Traits → people whose value matches a rule.
   const defs = [...input.defs].sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
-  const ruled = new Map<string, { def: FieldDef; rules: TraitAura[]; rank: number }>()
+  const ruled = new Map<
+    string,
+    { def: FieldDef; rules: TraitAura[]; rank: number; span: ValueSpan | null }
+  >()
   defs.forEach((def, i) => {
     const rules = sanitizeTraitAuras(def.auras, def)
-    if (rules.length) ruled.set(def.id, { def, rules, rank: i })
+    if (rules.length) ruled.set(def.id, { def, rules, rank: i, span: null })
   })
   if (ruled.size) {
+    // What each ordered trait spans in the data (only needed when a rule
+    // scales or ramps without bounds of its own).
+    for (const v of input.values) {
+      const r = ruled.get(v.field_id)
+      if (!r || !canScale(r.def) || !r.rules.some((x) => x.scale || x.ramp)) continue
+      if (only && !only.has(v.person_id)) continue
+      const n = numericOf(r.def, v.value)
+      if (n == null) continue
+      if (!r.span) r.span = { lo: n, hi: n }
+      else {
+        if (n < r.span.lo) r.span.lo = n
+        if (n > r.span.hi) r.span.hi = n
+      }
+    }
     for (const v of input.values) {
       const r = ruled.get(v.field_id)
       if (!r) continue
       r.rules.forEach((rule, j) => {
-        const strength = matchStrength(rule, r.def, v.value)
+        const strength = matchStrength(rule, r.def, v.value, r.span)
         if (!strength) return
+        const c2 = secondColor(rule)
+        let color = rule.color
+        let color2 = c2
+        if (rule.ramp) {
+          const tpos = valuePosition(rule, r.def, v.value, r.span)
+          if (tpos != null) {
+            color = mixColor(rule.color, c2, tpos)
+            // The underline's far end: a brighter partner of the ramped colour.
+            color2 = mixColor(color, '#ffffff', 0.4)
+          }
+        }
         add(v.person_id, {
           tier: rule.when.op === 'any' ? 2 : 0,
           rank: r.rank * (MAX_TRAIT_AURAS + 1) + j,
           aura: rule,
+          color,
+          color2,
           strength,
           source: { kind: 'trait', id: r.def.id, ruleId: rule.id }
         })
@@ -362,16 +596,34 @@ export function resolveAuras(input: AuraInput): AuraResolution {
     const orn = list.find((h) => h.aura.ornament !== 'none')
     const line = list.find((h) => h.aura.line !== 'none')
     const tint = list.find((h) => h.aura.tint)
+    const crest = list.find((h) => (h.aura.crest || 'none') !== 'none')
+    const sides = list.find((h) => (h.aura.sides || 'none') !== 'none')
+    const under = list.find((h) => (h.aura.underline || 'none') !== 'none')
+    const piece = crest || sides
+    const anyColor = (orn || piece || tint || under || list[0]).color
     byPerson.set(pid, {
       ornament: orn ? orn.aura.ornament : 'none',
-      color: orn ? orn.aura.color : (tint?.aura.color ?? FALLBACK_COLOR),
+      color: orn ? orn.color : (tint?.color ?? anyColor),
       intensity: orn ? orn.strength : 1,
       line: line ? line.aura.line : 'none',
-      tint: tint ? tint.aura.color : null,
+      tint: tint ? tint.color : null,
+      crest: crest ? (crest.aura.crest as AuraCrest) : 'none',
+      sides: sides ? (sides.aura.sides as AuraSides) : 'none',
+      pieceColor: piece ? piece.color : anyColor,
+      pieceK: piece ? piece.strength : 1,
+      underline: under ? (under.aura.underline as AuraUnderline) : 'none',
+      underlineColor: under ? under.color : anyColor,
+      underlineColor2: under ? under.color2 : anyColor,
       sources: list.map((h) => h.source)
     })
   }
   return { byPerson, counts }
+}
+
+/** Does a resolved aura put anything on the node itself (ornament, crest or
+ *  sides — what the node shader draws)? */
+export function auraOnNode(a: ResolvedAura | null | undefined): boolean {
+  return !!a && (a.ornament !== 'none' || a.crest !== 'none' || a.sides !== 'none')
 }
 
 /** The line effect a bond between two people wears: only when both carry the

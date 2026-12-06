@@ -303,4 +303,12 @@ describe('projects:update access', () => {
     expect(invoke(db, 'projects:update', { id, access: 'graft' }).access).toBe('graft')
     expect(() => invoke(db, 'projects:update', { id, access: 'admin' })).toThrow(/Invalid access/)
   })
+
+  it('stores the owner’s Open tree switch (booleans only)', () => {
+    const db = createInitialDB(env)
+    const id = db.activeProjectId
+    expect(invoke(db, 'projects:update', { id, explore: false }).explore).toBe(false)
+    expect(invoke(db, 'projects:update', { id, explore: true }).explore).toBe(true)
+    expect(() => invoke(db, 'projects:update', { id, explore: 'yes' })).toThrow(/Invalid explore/)
+  })
 })

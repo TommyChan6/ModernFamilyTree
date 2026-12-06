@@ -289,7 +289,10 @@
               fresh: freshRows.has(row.p.id),
               pinned: pinned.has(row.p.id)
             }"
-            :style="{ transform: `translateY(${row.i * ROW_H}px)`, '--i': row.i - winStart }"
+            :style="{
+              transform: `translateY(${row.i * ROW_H}px)`,
+              '--i': entering ? row.i - winStart : undefined
+            }"
           >
             <div class="sh-gutter" role="rowheader" :aria-colindex="1" :data-r="row.i" data-g="1">
               <span class="sh-rownum">{{ row.i + 1 }}</span>

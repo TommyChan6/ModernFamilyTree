@@ -93,7 +93,7 @@
           :key="e.id"
           role="listitem"
           class="chp-era cp-stagger"
-          :style="{ '--i': i, '--c': e.color }"
+          :style="{ '--i': Math.min(i, 12), '--c': e.color }"
           @click="$emit('jump', e.jumpYear)"
         >
           <UiIcon class="chp-era-ic" :name="hasIcon(e.icon) ? e.icon : 'diamond'" :size="16" />
@@ -141,7 +141,7 @@
           :key="ev.id"
           role="listitem"
           class="chp-ev cp-stagger"
-          :style="{ '--i': i, '--c': ev.color }"
+          :style="{ '--i': Math.min(i, 12), '--c': ev.color }"
           @click="$emit('jump', ev.year)"
           @pointerenter="$emit('hover', ev.id)"
           @pointerleave="$emit('hover', null)"
@@ -227,7 +227,9 @@ const eventRows = computed(() => {
       (ev) =>
         !needle ||
         ev.title.toLowerCase().includes(needle) ||
-        ev.place?.toLowerCase().includes(needle)
+        ev.place?.toLowerCase().includes(needle) ||
+        ev.description?.toLowerCase().includes(needle) ||
+        ev.person_ids.some((id) => kin.personName(id).toLowerCase().includes(needle))
     )
     .map((ev) => {
       const k = eventKind(ev.kind)

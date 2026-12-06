@@ -5,6 +5,7 @@ import { supabaseBackend } from './backends/supabase'
 import { wrapRequest } from '../../../shared/auth'
 import { UNDOABLE_CHANNELS } from '../../../shared/history'
 import { getSessionToken } from './session'
+import { isReadOnlyError, routesToVisit, visitActive, visitInvoke, visitOwnsImage } from './visit'
 
 // The data-access seam. Everything above this line (store, components) is
 // backend-agnostic; everything below is swappable:
@@ -41,10 +42,29 @@ export function onPlanLimit(cb: PlanLimitListener): () => void {
 }
 const PLAN_LIMIT_RE = /plan limit reached/i
 
+// Read-only listeners: a write refused because the viewer is visiting someone
+// else's tree (api/visit.ts) is announced here, so the store can say so once
+// instead of every caller handling it.
+type ReadOnlyListener = (channel: string) => void
+const readOnlyListeners = new Set<ReadOnlyListener>()
+export function onReadOnlyRefusal(cb: ReadOnlyListener): () => void {
+  readOnlyListeners.add(cb)
+  return () => readOnlyListeners.delete(cb)
+}
+
 // Every request carries the session token, the way a browser attaches its
 // session cookie — the shells resolve it back to a user before dispatching.
 export const api: ApiBackend = {
   invoke: async (channel, data) => {
+    // A visit (someone else's shared tree, read-only) answers every
+    // project-scoped channel from its own in-memory copy — see api/visit.ts.
+    if (visitActive() && routesToVisit(channel)) {
+      const res = await visitInvoke(channel, data)
+      if (!res.success && isReadOnlyError(res.error)) {
+        for (const cb of readOnlyListeners) cb(channel)
+      }
+      return res
+    }
     const res = await backend.invoke(channel, wrapRequest(getSessionToken(), data))
     if (res?.success && UNDOABLE_CHANNELS.has(channel)) {
       for (const cb of mutationListeners) cb(channel)
@@ -54,5 +74,5 @@ export const api: ApiBackend = {
     }
     return res
   },
-  getImageUrl: (ref) => backend.getImageUrl(ref)
+  getImageUrl: (ref) => (visitOwnsImage(ref) ? ref || null : backend.getImageUrl(ref))
 }

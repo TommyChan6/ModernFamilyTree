@@ -51,6 +51,7 @@ import {
 } from './timelineTilt'
 import { TiltCanvas, billboard } from './tiltCanvas'
 import { RiverLayer } from './RiverLayer.js'
+import { drawUnderline } from '../auras/underlineDraw.js'
 import {
   riverSetData,
   buildRiverScreen,
@@ -115,6 +116,8 @@ export class TimelineRenderer {
     this._seen = new Set()
     this._pAnim = new Map() // person id -> { op, w, s, top, tw, ts, start, auraKey, auraBorn }
     this._auraOn = false // any visible pin wears an aura ornament (keeps the loop alive)
+    this._ulOn = false // any visible name wears an aura underline
+    this._ulTs = 0
     this._igniteUntil = 0 // uTime seconds the last aura ignition finishes
     this._settleAuras = false // exportFrame: draw every aura settled (no shockwave)
     this._mAnim = new Map() // marriage id -> { op, w, top, tw }
@@ -139,6 +142,9 @@ export class TimelineRenderer {
     this._lineY1 = new Float32Array(0)
     this._lineHalf = new Float32Array(0)
     this._lineOrder = new Int32Array(0) // person indices sorted by screen x
+    this._pOff = new Uint8Array(0) // per person / marriage / family: culled
+    this._mOff = new Uint8Array(0) //   (written at zero opacity, then skipped)
+    this._fOff = new Uint8Array(0)
     this._badgeRects = [] // screen rects of the badges drawn last frame
     this._curve = makeScratch(SEG)
 
@@ -530,7 +536,10 @@ export class TimelineRenderer {
     h = !!h
     if (h === this._hidden) return
     this._hidden = h
-    if (!h) this.requestRedraw()
+    if (!h) {
+      this._geomDirty = true
+      this.requestRedraw()
+    }
   }
 
   setInk(on) {
@@ -673,6 +682,11 @@ export class TimelineRenderer {
       this._lineOrder = new Int32Array(n)
     }
     if (this._fg.length !== F * 8) this._fg = new Float32Array(F * 8)
+    // (fresh slots: nothing is known to be culled yet)
+    this._pOff = new Uint8Array(n)
+    this._lineOrderOk = false
+    this._mOff = new Uint8Array(layout.marriages.length)
+    this._fOff = new Uint8Array(F)
     if (this._bc.length !== B * 8) {
       this._bc = new Float32Array(B * 8)
       this._bPts = new Float32Array(B * PTS)
@@ -809,6 +823,11 @@ export class TimelineRenderer {
   markAllDirty() {
     this._geomDirty = true
     this._stylesDirty = true
+    // (a look / layer-count change: rewrite the culled slots too)
+    this._pOff.fill(0)
+    this._mOff.fill(0)
+    this._fOff.fill(0)
+    this._inkZero?.fill(0) // (TimelineInk's zeroed thread slots)
   }
 
   requestRedraw() {
@@ -906,6 +925,7 @@ export class TimelineRenderer {
     this._pVis.length = L.people.length
     const ignite = []
     let auraOn = false
+    let ulOn = false
     for (let i = 0; i < L.people.length; i++) {
       const p = L.people[i]
       const v = this.hooks.personVisual(p)
@@ -914,8 +934,10 @@ export class TimelineRenderer {
       // Aura: the pin's ornament colour, and the lifeline look its line effect
       // swaps in for the global one (null = the global look).
       v.auraRGB = v.aura ? rgb(v.aura.color) : null
+      v.auraPieceRGB = v.aura ? rgb(v.aura.pieceColor || v.aura.color) : null
       v.lineLook = v.auraLine ? lifelineStyleInfo(v.auraLine) : null
       if (v.aura?.id && v.opacity > 0) auraOn = true
+      if (v.underline && v.opacity > 0) ulOn = true
       this._pVis[i] = v
       let a = this._pAnim.get(p.id)
       if (!a) {
@@ -927,13 +949,14 @@ export class TimelineRenderer {
       a.ts = v.avatarScale
       // Ignition: an ornament that changes after this person's first sync
       // (never on first load or for people just arriving) flares in.
-      const key = v.aura?.id ? `${v.aura.ornament ?? v.aura.id}|${v.aura.color}` : 'none'
+      const key = v.aura?.id ? v.aura.key || `${v.aura.id}|${v.aura.color}` : 'none'
       if (a.auraKey !== undefined && a.auraKey !== key && key !== 'none' && !this._reduced)
         ignite.push(p)
       else if (key === 'none') a.auraBorn = -1e4
       a.auraKey = key
     }
     this._auraOn = auraOn
+    this._ulOn = ulOn // any visible name wears an aura underline (animated labels)
     // Cascade the ignitions down the timeline: earliest birth first.
     if (ignite.length) {
       ignite.sort((x, y) => x.birthYear - y.birthYear)
@@ -1033,7 +1056,9 @@ export class TimelineRenderer {
       auraId: au.id,
       auraK: au.k ?? 1,
       auraBorn: this._settleAuras || a?.auraBorn == null ? -1e4 : a.auraBorn,
-      auraRGB: v.auraRGB
+      auraRGB: v.auraRGB,
+      auraPieceRGB: v.auraPieceRGB,
+      auraPieceK: au.pieceK ?? 1
     }
   }
 
@@ -1184,12 +1209,19 @@ export class TimelineRenderer {
       lineHalf = this._lineHalf
     const sprouts = [] // person index, width, opacity
     const dots = [] // x, y, radius, rgb, opacity (written once counted)
+    // Viewport culling (flat only — a tilted board draws everything): a life
+    // wholly off screen is written ONCE at zero opacity and then skipped until
+    // it comes back, so panning / hover tweens at 2000 people only touch the
+    // lives you can see. (Bridges still see every life; rivers cull by the
+    // polyline's box.)
+    const cull = !this._tilted
+    const fbP = this.flatBounds()
+    const pOff = this._pOff
     for (let i = 0; i < L.people.length; i++) {
       const p = L.people[i]
       const v = this._pVis[i]
       const a = this._pAnim.get(p.id)
       const ent = this._entrance(a)
-      const op = a.op * ent.e
       const x = this.sx(this._lane(p.id, p.laneX))
       const endYear = tYear == null ? p.endYear : Math.min(p.endYear, Math.max(tYear, p.birthYear))
       const y0 = this.sy(p.birthYear) + this._avDy[i] + ent.yOff
@@ -1197,6 +1229,24 @@ export class TimelineRenderer {
       // An aura's line effect replaces the global look on this one lifeline.
       const lk = v.lineLook || look
       if (v.lineLook && a.top > 0) lookAnim = true
+      const bx0 = rv ? rv.bbox[i * 4] : x,
+        bx1 = rv ? rv.bbox[i * 4 + 2] : x
+      const off =
+        cull &&
+        Number.isNaN(sp[i * 8]) &&
+        (bx1 < fbP.x0 - 80 || bx0 > fbP.x1 + 80 || y1 < fbP.y0 - 60 || y0 > fbP.y1 + 60)
+      if (off && pOff[i]) {
+        if (p.dead) capI++
+        else aliveI++
+        if (rv) segI += Math.max(0, rv.cnt[i] - 2)
+        lineX[i] = x
+        lineY0[i] = y0
+        lineY1[i] = y1
+        lineHalf[i] = 0
+        continue
+      }
+      pOff[i] = off ? 1 : 0
+      const op = off ? 0 : a.op * ent.e
       const lw = a.w * wScale * (lk.n >= 10 ? 1.5 : lk.n === 1 ? 1.25 : 1)
       const seed = (i * 0.618034) % 1
       const halo = v.halo ?? (v.selected ? 1 : 0)
@@ -1255,6 +1305,9 @@ export class TimelineRenderer {
     }
 
     // Marriages: hanging-rope quadratic + a dot on each lifeline.
+    // (ropes and stems cull like the lives: zeroed once, then skipped)
+    const cullLinks = !raised && !this._tilted
+    const mOff = this._mOff
     for (let j = 0; j < L.marriages.length; j++) {
       const m = L.marriages[j]
       const v = this._mVis[j]
@@ -1265,6 +1318,15 @@ export class TimelineRenderer {
       const y = this.sy(m.year)
       // (rivers: a straight tie where the two lives meet)
       const sag = conn === 'straight' || rv ? 0 : Math.min(34, 12 + (x2 - x1) * 0.05)
+      if (
+        cullLinks &&
+        (x2 < fbP.x0 - 40 || x1 > fbP.x1 + 40 || y + sag * 2 < fbP.y0 - 40 || y > fbP.y1 + 40)
+      ) {
+        if (!mOff[j]) this.ribbons.writeStyle(j, v.colorRGB, 0)
+        mOff[j] = 1
+        continue
+      }
+      mOff[j] = 0
       sampleQuadratic(scratch, SEG, x1, y, (x1 + x2) / 2, y + sag * 2, x2, y)
       this._liftRope(scratch, x1, x2)
       this.ribbons.writeCurve(j, scratch, a.w)
@@ -1276,12 +1338,32 @@ export class TimelineRenderer {
     // dashed co-parent bar) down to its last child's branch.
     const mCount = L.marriages.length
     const fg = this._fg
+    const fOff = this._fOff
     for (let f = 0; f < L.families.length; f++) {
       const v = this._fVis[f]
       const a = this._fAnim.get(L.families[f].id)
       const o = f * 8
       const on = fg[o + 7] && conn !== 'hidden'
       const sx = fg[o]
+      if (cullLinks && on) {
+        const bx0 = Number.isNaN(fg[o + 4]) ? sx : Math.min(sx, fg[o + 5], fg[o + 6])
+        const bx1 = Number.isNaN(fg[o + 4]) ? sx : Math.max(sx, fg[o + 5], fg[o + 6])
+        const top = Math.min(fg[o + 1], Number.isNaN(fg[o + 4]) ? Infinity : fg[o + 4])
+        if (
+          bx1 < fbP.x0 - 40 ||
+          bx0 > fbP.x1 + 40 ||
+          fg[o + 2] < fbP.y0 - 40 ||
+          top > fbP.y1 + 40
+        ) {
+          if (!fOff[f]) {
+            this.ribbons.writeStyle(mCount + f * 2, v.colorRGB, 0)
+            this.ribbons.writeStyle(mCount + f * 2 + 1, v.colorRGB, 0)
+          }
+          fOff[f] = 1
+          continue
+        }
+      }
+      fOff[f] = 0
       if (on) {
         sampleQuadratic(scratch, SEG, sx, fg[o + 1], sx, fg[o + 1], sx, fg[o + 2])
         this._liftStem(scratch, f)
@@ -1302,9 +1384,26 @@ export class TimelineRenderer {
     // a lifeline alive at that year (a bridge), so a line visibly carries on
     // past the lives it isn't theirs and only ends at its own child's pin.
     const n = L.people.length
+    // Lives sorted by screen x. Lanes barely reorder between frames, so keep
+    // last frame's order and insertion-sort it (≈ O(n) when nearly sorted)
+    // instead of a fresh comparator sort of every life per frame.
     const order = this._lineOrder
-    for (let i = 0; i < n; i++) order[i] = i
-    order.sort((x, y) => lineX[x] - lineX[y])
+    if (!this._lineOrderOk) {
+      for (let i = 0; i < n; i++) order[i] = i
+      order.sort((x, y) => lineX[x] - lineX[y])
+      this._lineOrderOk = true
+    } else {
+      for (let i = 1; i < n; i++) {
+        const q = order[i],
+          qx = lineX[q]
+        let j = i - 1
+        while (j >= 0 && lineX[order[j]] > qx) {
+          order[j + 1] = order[j]
+          j--
+        }
+        order[j + 1] = q
+      }
+    }
     const firstAtOrAfter = (x) => {
       let lo = 0,
         hi = n
@@ -1578,10 +1677,17 @@ export class TimelineRenderer {
           ctx.strokeStyle = c.bg
           ctx.lineWidth = 3
           ctx.font = `700 12.5px ${font}`
-          ctx.fillStyle = v.selected ? c.accent : c.t1
+          ctx.fillStyle = v.selected ? c.accentText : c.t1
           const name = trunc(lifeName(p), nameLen)
           // Beside the avatar: offset by its drawn radius (Style → Portraits).
           const lx = x + 15 * (st.avatarSize ?? 1) * (a.s ?? 1) + 6
+          if (v.underline) {
+            // An aura's name underline, under the halo so the letters cut it.
+            const nw = ctx.measureText(name).width
+            const ut = this._reduced ? 0 : this._timeSec
+            drawUnderline(ctx, v.underline, lx, lx + nw, y0 - 1, 12.5, ut, alpha)
+            ctx.globalAlpha = alpha
+          }
           ctx.strokeText(name, lx, y0 - 1)
           ctx.fillText(name, lx, y0 - 1)
           if (ls >= 0.55 && !compact) {
@@ -1630,7 +1736,7 @@ export class TimelineRenderer {
         ctx.fill()
         ctx.stroke()
         ctx.globalAlpha = 1
-        ctx.fillStyle = c.accent
+        ctx.fillStyle = c.accentText
         ctx.font = `700 10.5px ${font}`
         ctx.textAlign = 'center'
         ctx.fillText(String(refYear), 6 + (GUTTER - 14) / 2, nowY + 1)
@@ -1643,10 +1749,10 @@ export class TimelineRenderer {
       const cy = this.sy(tYear)
       if (cy >= fb.y0 - 30 && cy <= fb.y1 + 30) {
         chip(cy, () => {
-          ctx.fillStyle = c.accent
+          ctx.fillStyle = c.accentStrong
           roundRect(ctx, 6, cy - 10, GUTTER - 14, 20, 7)
           ctx.fill()
-          ctx.fillStyle = '#fff'
+          ctx.fillStyle = c.onAccent
           ctx.font = `800 10.5px ${font}`
           ctx.textAlign = 'center'
           ctx.fillText(String(Math.floor(tYear)), 6 + (GUTTER - 14) / 2, cy + 1)
@@ -1745,6 +1851,14 @@ export class TimelineRenderer {
   _frame(ts) {
     this._scheduled = false
     if (this.disposed) return
+    // Hidden (mounted, off-screen): skip the frame and keep the dirty flags —
+    // a selection on the graph or a data edit used to re-sync, tween and
+    // render the whole timeline into an invisible canvas. setHidden(false)
+    // schedules the catch-up frame.
+    if (this._hidden) {
+      this._lastT = null
+      return
+    }
     let dt = this._lastT != null ? (ts - this._lastT) / 1000 : 1 / 60
     if (!(dt > 0)) dt = 0
     if (dt > 0.05) dt = 0.05
@@ -1760,6 +1874,13 @@ export class TimelineRenderer {
     if (this._tweening) {
       this._tweening = this._step(dt)
       this._geomDirty = true
+    }
+
+    // Aura name underlines shimmer: re-draw the label layer at ~30 fps while
+    // any visible name wears one (classic renderer; never under reduced motion).
+    if (this._ulOn && !this.ink && !this._reduced && !this._hidden && ts - (this._ulTs || 0) > 33) {
+      this._ulTs = ts
+      this._uiDirty = true
     }
 
     // Ink ambient-only frames (mist drift, thread sway) run at ~30fps.
@@ -1835,7 +1956,7 @@ export class TimelineRenderer {
         ? !this._reduced
         : this.aliveDots.count > 0 ||
           this._ambientOn ||
-          ((this._lookAnim || this._auraOn) && !this._reduced))
+          ((this._lookAnim || this._auraOn || this._ulOn) && !this._reduced))
     const igniting = !this._hidden && t < this._igniteUntil
     if (this._tweening || entranceActive || ambient || igniting) this.requestRedraw()
   }

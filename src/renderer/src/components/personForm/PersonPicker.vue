@@ -24,6 +24,7 @@
         :id="optId(i)"
         :key="p.id"
         role="option"
+        tabindex="-1"
         class="pp-row"
         :class="{ active: i === activeIdx }"
         :aria-selected="i === activeIdx"
@@ -35,7 +36,13 @@
           <img v-if="p.primary_image" :src="imgUrl(p.primary_image)" alt="" />
           <template v-else>{{ initialOf(p) }}</template>
         </span>
-        <span class="pp-name">{{ p.name || t('personForm.unnamed') }}</span>
+        <span class="pp-name">
+          <template v-if="p.name">
+            {{ nameParts(p.name)[0] }}<mark class="pp-hit">{{ nameParts(p.name)[1] }}</mark
+            >{{ nameParts(p.name)[2] }}
+          </template>
+          <template v-else>{{ t('personForm.unnamed') }}</template>
+        </span>
         <span v-if="p.birth?.year" class="pp-meta">{{
           t('personForm.bornAbbr', { year: p.birth.year })
         }}</span>
@@ -49,6 +56,7 @@
         v-if="canCreate"
         :id="optId(results.length)"
         role="option"
+        tabindex="-1"
         class="pp-row pp-create"
         :class="{ active: activeIdx === results.length }"
         :aria-selected="activeIdx === results.length"
@@ -81,6 +89,7 @@ import SearchField from '../ui/SearchField.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { nounLabel } from '../../lib/dataLabels'
+import { buildSearchIndex, topMatches } from '../people/personSearch'
 
 const props = defineProps({
   /** person ids to hide (self, already linked…) */
@@ -123,19 +132,15 @@ onMounted(() => {
 })
 
 const excluded = computed(() => new Set(props.exclude))
-const results = computed(() => {
-  const q = query.value.trim().toLowerCase()
-  const pool = store.persons.filter((p) => !excluded.value.has(p.id))
-  const hits = q ? pool.filter((p) => (p.name || '').toLowerCase().includes(q)) : pool
-  // Prefix matches first, then alphabetical — stable & predictable.
-  return hits
-    .slice()
-    .sort((a, b) => {
-      const ap = (a.name || '').toLowerCase().startsWith(q) ? 0 : 1
-      const bp = (b.name || '').toLowerCase().startsWith(q) ? 0 : 1
-      return ap - bp || (a.name || '').localeCompare(b.name || '')
-    })
-    .slice(0, 8)
+// Lower-cased names, built once per roster change (not per keystroke).
+const index = computed(() => buildSearchIndex(store.persons))
+// Prefix matches first, then alphabetical — stable & predictable. A top-8
+// selection instead of sorting every hit keeps typing instant at thousands.
+const results = computed(() => topMatches(index.value, query.value, 8, excluded.value))
+// A new query starts from its best match (a stale highlight past the new list's
+// end made Enter create a new person instead of picking the top hit).
+watch(query, () => {
+  activeIdx.value = 0
 })
 
 const canCreate = computed(
@@ -172,6 +177,14 @@ async function createAndPick() {
   } finally {
     creating.value = false
   }
+}
+
+// [before, match, after] around the first occurrence of the query (highlighted).
+function nameParts(name) {
+  const q = query.value.trim().toLowerCase()
+  const at = q ? name.toLowerCase().indexOf(q) : -1
+  if (at < 0) return [name, '', '']
+  return [name.slice(0, at), name.slice(at, at + q.length), name.slice(at + q.length)]
 }
 
 const imgUrl = (p) => api.getImageUrl(p) || ''
@@ -250,6 +263,11 @@ function hueOf(p) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pp-hit {
+  background: none;
+  color: var(--accent-text);
+  font-weight: 700;
 }
 .pp-meta {
   font-size: 12px;

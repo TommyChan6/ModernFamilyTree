@@ -90,6 +90,10 @@ export interface CensusIndex {
   cumDeaths: Int32Array
   /** Birth year of each id (for the oldest person's age). */
   birthYearOf: Int32Array
+  /** Last living year of each id (census rules) and its gender bucket
+   *  (0 male · 1 female · 2 other · 3 unknown) — the age pyramid's inputs. */
+  endYearOf: Int32Array
+  genderOf: Uint8Array
 }
 
 export interface CensusSnapshot {
@@ -215,6 +219,8 @@ export function buildCensus(
   const idx = new Map<string, number>()
   ids.forEach((id, i) => idx.set(id, i))
   const birthYearOf = Int32Array.from(rows, (r) => r.b)
+  const endYearOf = Int32Array.from(rows, (r) => r.e)
+  const genderOf = Uint8Array.from(rows, (r) => r.g)
 
   const empty = (len: number): CensusIndex => ({
     dated: n,
@@ -233,7 +239,9 @@ export function buildCensus(
     unknownGender: new Int32Array(len),
     cumBirths: new Int32Array(len),
     cumDeaths: new Int32Array(len),
-    birthYearOf
+    birthYearOf,
+    endYearOf,
+    genderOf
   })
   if (!n) return empty(0)
 
@@ -475,4 +483,65 @@ export function groupSum(values: readonly number[], size: number): number[] {
   const out = new Array<number>(Math.ceil(values.length / g)).fill(0)
   for (let i = 0; i < values.length; i++) out[Math.floor(i / g)] += values[i]
   return out
+}
+
+export interface PyramidBand {
+  /** First age of the band (0, 10, 20…); the last band is open-ended. */
+  from: number
+  /** Last age of the band, or null for the open top band ("90+"). */
+  to: number | null
+  male: number
+  female: number
+  /** other + unknown gender */
+  other: number
+}
+
+export interface AgePyramid {
+  year: number
+  bands: PyramidBand[]
+  /** Largest one-sided count over the bands (male vs female vs other) — the
+   *  bars' common scale. 0 when nobody is alive. */
+  max: number
+}
+
+/** The living in a (fractional) year, binned by age into `band`-year bands
+ *  (top band open: `top`+). Same who-is-alive rules as censusAt. O(alive) —
+ *  ids are in birth order, so only people already born are visited. */
+export function agePyramid(
+  index: CensusIndex,
+  year: number,
+  { band = 10, top = 90 }: { band?: number; top?: number } = {}
+): AgePyramid {
+  const Y = Math.floor(year)
+  const size = Math.max(1, Math.floor(band))
+  const cap = Math.max(size, Math.floor(top / size) * size)
+  const count = cap / size + 1
+  const bands: PyramidBand[] = Array.from({ length: count }, (_, i) => ({
+    from: i * size,
+    to: i === count - 1 ? null : i * size + size - 1,
+    male: 0,
+    female: 0,
+    other: 0
+  }))
+  const births = index.birthYearOf
+  // ids are sorted by birth: binary-search the last one born by Y
+  let lo = 0,
+    hi = births.length
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1
+    if (births[mid] <= Y) lo = mid + 1
+    else hi = mid
+  }
+  for (let i = 0; i < lo; i++) {
+    if (index.endYearOf[i] < Y) continue
+    const age = Y - births[i]
+    const b = bands[Math.min(count - 1, Math.floor(age / size))]
+    const g = index.genderOf[i]
+    if (g === 0) b.male++
+    else if (g === 1) b.female++
+    else b.other++
+  }
+  let max = 0
+  for (const b of bands) max = Math.max(max, b.male, b.female, b.other)
+  return { year: Y, bands, max }
 }

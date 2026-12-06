@@ -62,8 +62,13 @@ defineProps({
 .vh-icon {
   color: var(--accent-text);
   transform-origin: 50% 60%;
-  animation: vh-breathe 5.5s ease-in-out infinite;
+  /* A couple of breaths as the view opens, then still: an endless loop on a
+     filtered SVG repainted the header every frame of an idle window. */
+  animation: vh-breathe 5.5s ease-in-out 2;
   filter: drop-shadow(0 2px 6px rgba(var(--accent-rgb), 0.35));
+}
+.vh:hover .vh-icon {
+  animation-iteration-count: infinite;
 }
 @keyframes vh-breathe {
   0%,
@@ -141,13 +146,27 @@ defineProps({
   border-radius: 11px;
 }
 
-/* A slow flowing gradient hairline that reads as "alive" without distracting */
+/* A slow flowing gradient hairline that reads as "alive" without distracting.
+   The gradient rides on a wide strip that slides by TRANSFORM (two tiles of
+   220% each, moved one tile per loop) — animating background-position
+   repainted the header, and the canvas under its backdrop blur, every frame. */
 .vh-rule {
   position: absolute;
   left: 0;
   right: 0;
   bottom: -1px;
   height: 1px;
+  overflow: hidden;
+  opacity: 0.55;
+  pointer-events: none;
+}
+.vh-rule::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 440%;
+  height: 100%;
   background: linear-gradient(
     90deg,
     transparent 0%,
@@ -156,19 +175,20 @@ defineProps({
     color-mix(in srgb, var(--accent) 55%, transparent) 80%,
     transparent 100%
   );
-  background-size: 220% 100%;
-  opacity: 0.55;
+  background-size: 50% 100%;
+  transform: translateX(-50%);
+  will-change: transform;
   animation: vh-rule-flow 9s linear infinite;
 }
 @keyframes vh-rule-flow {
   to {
-    background-position: 220% 0;
+    transform: translateX(0);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .vh-icon,
-  .vh-rule {
+  .vh-rule::before {
     animation: none;
   }
 }
@@ -233,6 +253,9 @@ defineProps({
   mask: var(--ink-divider) center / 100% 100% no-repeat;
   opacity: 1;
   animation: vh-ink-write 1.1s var(--ease-out) backwards;
+}
+:root[data-theme='ink'] .vh-rule::before {
+  display: none;
 }
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme='ink'] .vh-title::after,

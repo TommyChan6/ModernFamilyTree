@@ -65,6 +65,28 @@ export class WebGLGraphRenderer {
     this._nodeTweening = false
     this._linkTweening = false
     this._linkStyleWrite = false
+    // Link ribbons are re-tessellated only when something they depend on changed:
+    // a node moved, the link set / styles / route settings changed, a tween runs,
+    // or a caller reshaped a curve (markGeometryDirty). Panning, zooming and the
+    // ambient loop (flow, glow pulse, weather) reuse the uploaded geometry.
+    this._linkGeomDirty = true
+    this._geomKey = null
+    // Partial restyles (hover): ids whose visual changed while the rest stay put,
+    // and the per-frame lists of link indices whose shape / colour tweened.
+    this._dirtyNodeIds = new Set()
+    this._dirtyLinkIds = new Set()
+    this._nodeIndex = new Map() // id -> index into this.nodes (rebuilt on full sync)
+    this._linkIndex = new Map() // id -> index into this.links
+    // Per link index: [link, tween record, visual, source node tween, target node
+    // tween] — resolved once per style sync so the per-frame visual needs no
+    // Map lookups (it runs for every link on every moving frame).
+    this._linkRefs = []
+    this._glowIds = new Set() // nodes whose glow keeps the pulse loop alive
+    this._flowIds = new Set() // links whose dash flow / line effect keeps it alive
+    this._shapeIdx = []
+    this._styleIdx = []
+    this._radMoved = false
+    this._nodeStyleScratch = {}
     this.transform = { x: 0, y: 0, k: 1 }
 
     // Tween state, keyed by id so it survives node/link reordering across data changes.
@@ -114,8 +136,8 @@ export class WebGLGraphRenderer {
         dashGap: 0,
         // brush mode: a broad wet wash that spreads well past the stroke
         width: this._look.links ? (a ? a.w : 2) * 1.9 + 12 : (a ? a.w : 2) + 7,
-        arrowColorRGB: null,
-        arrowSize: 0,
+        body: 'solid',
+        capSize: 0,
         flow: 0,
         fadeTo: 1
       }
@@ -125,7 +147,6 @@ export class WebGLGraphRenderer {
     this.world.add(this.grid.object3d)
     this.world.add(this.haloLayer.object3d)
     this.world.add(this.linkLayer.object3d)
-    this.world.add(this.linkLayer.arrowObject3d)
     this.world.add(this.nodeLayer.object3d)
 
     // Atmosphere: screen-space particle weather behind everything (quality mode).
@@ -229,6 +250,7 @@ export class WebGLGraphRenderer {
     // no real key can equal: '' is the key for "no halo links", so resetting to ''
     // left a deleted selection's halo drawn (stale instance count) forever.
     this._haloKey = null
+    this._linkGeomDirty = true
     this.markAllDirty()
     this.picker.invalidate()
     this.requestRedraw()
@@ -267,10 +289,48 @@ export class WebGLGraphRenderer {
   }
   markLinkStylesDirty() {
     this.linkStylesDirty = true
+    this._linkGeomDirty = true
+  }
+  /** Only these people's / bonds' visuals changed (a hover moved): restyle just
+   *  them next frame instead of re-running nodeVisual / linkVisual for everyone. */
+  restyleNodes(ids) {
+    for (const id of ids) if (id != null) this._dirtyNodeIds.add(id)
+  }
+  restyleLinks(ids) {
+    for (const id of ids) if (id != null) this._dirtyLinkIds.add(id)
   }
   markAllDirty() {
     this.nodeStylesDirty = true
     this.linkStylesDirty = true
+    this._linkGeomDirty = true
+  }
+  /** A node's drawn (tweened) opacity / radius, or null before its first style
+   *  sync. The overlay reads these per visible label every frame — far cheaper
+   *  than re-running the full nodeVisual(), and the names fade with their node. */
+  drawnOpacity(n) {
+    const a = this._nodeAnim.get(n.id)
+    return a ? a.op : null
+  }
+  drawnRadius(n) {
+    const a = this._nodeAnim.get(n.id)
+    return a ? a.rad : null
+  }
+  /** A staggered fade-in by rank (the kinship lens ripple): a visual whose
+   *  `revealRank` is set reaches its opacity over [t0 + rank·step, … + dur] ms
+   *  (performance.now clock), from `nodeFloor` / `linkFloor` of it. Computed per
+   *  frame here, so the caller restyles once instead of every frame. null = off. */
+  setRankReveal(r) {
+    this._reveal = r || null
+    this.requestRedraw()
+  }
+  _revealP(rank) {
+    const r = this._reveal
+    const t = (this._revealNow - r.t0 - rank * r.step) / r.dur
+    return t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)
+  }
+  /** Link shapes changed without any node moving (a bezier curve was reshaped). */
+  markGeometryDirty() {
+    this._linkGeomDirty = true
   }
 
   setCamera(t) {
@@ -387,9 +447,25 @@ export class WebGLGraphRenderer {
   }
 
   requestRedraw() {
-    if (this.disposed || this._scheduled) return
+    if (this.disposed || this._scheduled || this._hidden) return
     this._scheduled = true
     requestAnimationFrame(this._frame)
+  }
+
+  /** The graph is mounted but not on screen (another view / a full-screen page):
+   *  no frames at all — no ambient loop, no tessellation, no uploads. Whatever
+   *  changed meanwhile (data, styles, positions, theme) is caught up by the
+   *  first frame back, which re-syncs everything. */
+  setHidden(h) {
+    h = !!h
+    if (h === this._hidden) return
+    this._hidden = h
+    if (!h) {
+      this.markAllDirty()
+      this.picker.invalidate()
+      this._lastT = null // no giant dt from the time away
+      this.requestRedraw()
+    }
   }
 
   // ── Node styling / tween ────────────────────────────────────────────────────
@@ -408,6 +484,8 @@ export class WebGLGraphRenderer {
     let fresh = 0
     if (bloom) for (const n of nodes) if (rebirth || !this._nodeAnim.has(n.id)) fresh++
     let fi = 0
+    this._nodeIndex.clear()
+    this._glowIds.clear()
     // Ignite only on a real change: never on first load, never for newcomers.
     const ignite = this._styledOnce && !reducedMotion() ? [] : null
     for (let i = 0; i < nodes.length; i++) {
@@ -418,14 +496,16 @@ export class WebGLGraphRenderer {
       v.fillRGB = rgb(v.fill)
       v.borderRGB = rgb(v.border)
       v.auraRGB = v.aura ? rgb(v.aura.color) : null
-      if (v.aura) this._hasAura = true
+      v.auraPieceRGB = v.aura ? rgb(v.aura.pieceColor || v.aura.color) : null
+      // (a name underline animates too, so it keeps the clock turning)
+      if (v.aura || v.underline) this._hasAura = true
       if (v.star?.twinkle) this._hasTwinkle = true
       this._nodeCache[i] = v
       this._nodeIds[i] = n.id
       seen.add(n.id)
       let a = this._nodeAnim.get(n.id)
       const isNew = !a
-      const auraKey = v.aura ? `${v.aura.id}|${v.aura.color}` : ''
+      const auraKey = v.aura ? v.aura.key || `${v.aura.id}|${v.aura.color}` : ''
       if (!a) {
         a = { op: 0, rad: v.radius, glow: 0, born: NOT_BORN, auraKey, auraBorn: NOT_BORN }
         this._nodeAnim.set(n.id, a)
@@ -448,7 +528,11 @@ export class WebGLGraphRenderer {
       a.top = v.opacity
       a.trad = v.radius
       a.tglow = v.glow
-      if (v.glow > 0.001) this._hasNodeGlow = true
+      if (v.glow > 0.001) {
+        this._hasNodeGlow = true
+        this._glowIds.add(n.id)
+      }
+      this._nodeIndex.set(n.id, i)
     }
     for (const id of this._nodeAnim.keys()) if (!seen.has(id)) this._nodeAnim.delete(id)
     this._pendingPops.clear()
@@ -464,14 +548,87 @@ export class WebGLGraphRenderer {
     if (nodes.length) this._styledOnce = true
   }
 
+  // Restyle just the nodes in _dirtyNodeIds (see restyleNodes). Returns false when
+  // it can't (unknown id, data changed under it) — the caller falls back to a full sync.
+  _syncSomeNodes() {
+    const nodes = this.nodes || [],
+      visual = this.hooks.nodeVisual
+    for (const id of this._dirtyNodeIds) {
+      const i = this._nodeIndex.get(id)
+      if (i == null) continue // not drawn (any more)
+      const n = nodes[i],
+        a = this._nodeAnim.get(id)
+      if (!n || n.id !== id || !a) return false
+      const v = visual(n)
+      const layer = v.imageUrl ? this.atlas.request(n.id, v.imageUrl) : -1
+      v.avatar = layer >= 1 ? layer : 0
+      v.fillRGB = rgb(v.fill)
+      v.borderRGB = rgb(v.border)
+      v.auraRGB = v.aura ? rgb(v.aura.color) : null
+      v.auraPieceRGB = v.aura ? rgb(v.aura.pieceColor || v.aura.color) : null
+      a.auraKey = v.aura ? v.aura.key || `${v.aura.id}|${v.aura.color}` : ''
+      v.born = a.born
+      a.top = v.opacity
+      a.trad = v.radius
+      a.tglow = v.glow
+      this._nodeCache[i] = v
+      if (v.glow > 0.001) this._glowIds.add(id)
+      else this._glowIds.delete(id)
+    }
+    this._hasNodeGlow = this._glowIds.size > 0
+    return true
+  }
+
+  // Restyle just the links in _dirtyLinkIds; false = fall back to a full sync.
+  _syncSomeLinks() {
+    const links = this.links || [],
+      visual = this.hooks.linkVisual
+    const idx = this._styleIdx
+    for (const id of this._dirtyLinkIds) {
+      const j = this._linkIndex.get(id)
+      if (j == null) continue
+      const d = links[j],
+        a = this._linkAnim.get(id)
+      if (!d || d.id !== id || !a) return false
+      const v = visual(d)
+      v.colorRGB = rgb(v.colorHex)
+      // A hovered dashed bond drifts while lit; the loop must stop with it.
+      if (v.flow || (v.fx && !this._look.links)) this._flowIds.add(id)
+      else this._flowIds.delete(id)
+      this._hasFlow = this._flowIds.size > 0
+      this._linkCacheById.set(id, v)
+      if (this._linkRefs[j]) this._linkRefs[j][2] = v
+      a.top = v.opacity
+      a.base = v.opacity
+      a.rr = v.revealRank ?? null
+      a.tw = v.width
+      a.tar = v.capSize || 0
+      a.tcr = v.colorRGB[0]
+      a.tcg = v.colorRGB[1]
+      a.tcb = v.colorRGB[2]
+      a.th = v.halo || 0
+      idx.push(j) // dash / flow / ends may have changed too: rewrite this one now
+      this._shapeIdx.push(j)
+    }
+    return true
+  }
+
   _stepNodes(dt) {
     const nodes = this.nodes || []
+    this._radMoved = false
     if (this._nodeCache.length !== nodes.length) return false
     let moving = false
+    const reveal = this._reveal
+    const st = this._nodeStyleScratch
     for (let i = 0; i < nodes.length; i++) {
       const v = this._nodeCache[i],
         a = this._nodeAnim.get(this._nodeIds[i])
       if (!a) continue
+      if (a.rad !== a.trad) this._radMoved = true // a rim moves: styled line ends follow
+      if (reveal && v.revealRank != null) {
+        const f = reveal.nodeFloor
+        a.top = v.opacity * (f + (1 - f) * this._revealP(v.revealRank))
+      }
       a.op = approach(a.op, a.top, dt)
       a.rad = approach(a.rad, a.trad, dt)
       a.glow = approach(a.glow, a.tglow, dt)
@@ -481,25 +638,27 @@ export class WebGLGraphRenderer {
         Math.abs(a.glow - a.tglow) > TWEEN_EPS
       )
         moving = true
-      this.nodeLayer.setStyle(i, {
-        radius: a.rad,
-        fill: v.fillRGB,
-        border: v.borderRGB,
-        borderPx: v.borderPx,
-        borderA: v.borderA,
-        opacity: a.op,
-        selected: v.selected,
-        glow: a.glow,
-        avatar: v.avatar,
-        born: v.born,
-        pop: a.pop,
-        auraId: v.aura ? v.aura.id : 0,
-        auraK: v.aura ? v.aura.k : 1,
-        auraRGB: v.auraRGB,
-        auraBorn: a.auraBorn,
-        starK: v.star ? v.star.k : null,
-        starTwinkle: !!v.star?.twinkle
-      })
+      // One reused style record (setStyle copies it straight into the buffers).
+      st.radius = a.rad
+      st.fill = v.fillRGB
+      st.border = v.borderRGB
+      st.borderPx = v.borderPx
+      st.borderA = v.borderA
+      st.opacity = a.op
+      st.selected = v.selected
+      st.glow = a.glow
+      st.avatar = v.avatar
+      st.born = v.born
+      st.pop = a.pop
+      st.auraId = v.aura ? v.aura.id : 0
+      st.auraK = v.aura ? v.aura.k : 1
+      st.auraRGB = v.auraRGB
+      st.auraPieceRGB = v.auraPieceRGB
+      st.auraPieceK = v.aura ? (v.aura.pieceK ?? 1) : 1
+      st.auraBorn = a.auraBorn
+      st.starK = v.star ? v.star.k : null
+      st.starTwinkle = !!v.star?.twinkle
+      this.nodeLayer.setStyle(i, st)
     }
     this.nodeLayer.commitStyles()
     return moving
@@ -512,6 +671,7 @@ export class WebGLGraphRenderer {
     this._linkCacheById.clear()
     const seen = new Set()
     this._hasFlow = false // any flowing dash keeps the ambient loop alive
+    this._flowIds.clear()
     // Brush strokes write themselves on: new links (or all on a re-paint), after
     // the washes have started to bloom, as a staggered wave.
     const write = this._look.links && !reducedMotion()
@@ -520,12 +680,17 @@ export class WebGLGraphRenderer {
     if (write) for (const d of links) if (rebirth || !this._linkAnim.has(d.id)) fresh++
     const delay = this._look.nodes && fresh > 1 ? 0.35 : 0
     let fi = 0
-    for (const d of links) {
+    this._linkIndex.clear()
+    for (let j = 0; j < links.length; j++) {
+      const d = links[j]
+      this._linkIndex.set(d.id, j)
       const v = visual(d)
       v.colorRGB = rgb(v.colorHex)
-      v.arrowRGB = v.arrowColor ? rgb(v.arrowColor) : null
       // Flowing dashes and animated line effects keep the clock running.
-      if (v.flow || (v.fx && !this._look.links)) this._hasFlow = true
+      if (v.flow || (v.fx && !this._look.links)) {
+        this._hasFlow = true
+        this._flowIds.add(d.id)
+      }
       this._linkCacheById.set(d.id, v)
       seen.add(d.id)
       let a = this._linkAnim.get(d.id)
@@ -535,7 +700,7 @@ export class WebGLGraphRenderer {
         a = {
           op: 0,
           w: v.width,
-          ar: v.arrowSize,
+          ar: v.capSize || 0, // line-end size (lineLooks.ts capGeom), tweened
           cr: v.colorRGB[0],
           cg: v.colorRGB[1],
           cb: v.colorRGB[2],
@@ -549,20 +714,48 @@ export class WebGLGraphRenderer {
         this._inkAnimUntil = Math.max(this._inkAnimUntil, a.born + WRITE_DUR)
       } else if (!this._look.links) a.born = NOT_BORN
       a.top = v.opacity
+      a.base = v.opacity
+      a.rr = v.revealRank ?? null
       a.tw = v.width
-      a.tar = v.arrowSize
+      a.tar = v.capSize || 0
       a.tcr = v.colorRGB[0]
       a.tcg = v.colorRGB[1]
       a.tcb = v.colorRGB[2]
       a.th = v.halo || 0
       this._linkAnim.set(d.id, a)
+      this._linkRefs[j] = [
+        d,
+        a,
+        v,
+        typeof d.source === 'object' ? this._nodeAnim.get(d.source.id) : undefined,
+        typeof d.target === 'object' ? this._nodeAnim.get(d.target.id) : undefined
+      ]
     }
+    this._linkRefs.length = links.length
     for (const id of this._linkAnim.keys()) if (!seen.has(id)) this._linkAnim.delete(id)
   }
 
   _stepLinks(dt) {
     let moving = false
-    for (const a of this._linkAnim.values()) {
+    const shape = this._shapeIdx,
+      style = this._styleIdx
+    const reveal = this._reveal
+    for (const [id, a] of this._linkAnim) {
+      if (reveal && a.rr != null) {
+        const f = reveal.linkFloor
+        a.top = a.base * (f + (1 - f) * this._revealP(a.rr))
+      }
+      // Which buffers this link needs rewritten this frame: its ribbon when the
+      // width / end size moves, its colour record when colour / opacity moves.
+      const sh = a.w !== a.tw || a.ar !== a.tar
+      const sc = a.op !== a.top || a.cr !== a.tcr || a.cg !== a.tcg || a.cb !== a.tcb
+      if (sh || sc) {
+        const j = this._linkIndex.get(id)
+        if (j != null) {
+          if (sh) shape.push(j)
+          if (sc) style.push(j)
+        }
+      }
       a.op = approach(a.op, a.top, dt)
       a.w = approach(a.w, a.tw, dt)
       a.ar = approach(a.ar, a.tar, dt)
@@ -585,39 +778,64 @@ export class WebGLGraphRenderer {
   }
 
   // Tweened per-link visual consumed by LinkLayer (geometry width/arrows + styles colour/opacity).
-  _curLinkVisual(d) {
-    const a = this._linkAnim.get(d.id),
-      v = this._linkCacheById.get(d.id)
-    if (!a || !v)
-      return {
-        color: [0.5, 0.5, 0.5],
-        opacity: 0,
-        dashLen: 0,
-        dashGap: 0,
-        width: 1,
-        arrowColorRGB: null,
-        arrowSize: 0
-      }
-    return {
-      color: [a.cr, a.cg, a.cb],
-      opacity: a.op,
-      dashLen: v.dashLen,
-      dashGap: v.dashGap,
-      width: a.w,
-      arrowColorRGB: v.arrowRGB,
-      arrowSize: a.ar,
-      flow: v.flow || 0,
-      fadeTo: v.fadeTo,
-      born: a.born,
-      seed: a.seed,
-      fx: v.fx || 0,
-      fxPad: v.fxPad || 1
+  // Returns ONE reused scratch object (LinkLayer reads it immediately, link by link):
+  // this runs for every link on every moving frame, so it must not allocate.
+  _curLinkVisual(d, j) {
+    const r = j != null ? this._linkRefs[j] : null
+    const hit = r && r[0] === d
+    const a = hit ? r[1] : this._linkAnim.get(d.id),
+      v = hit ? r[2] : this._linkCacheById.get(d.id)
+    const o = this._lvScratch || (this._lvScratch = { color: [0, 0, 0] })
+    if (!a || !v) {
+      o.color[0] = o.color[1] = o.color[2] = 0.5
+      o.opacity = 0
+      o.dashLen = o.dashGap = 0
+      o.width = 1
+      o.body = undefined
+      o.bodyReverse = false
+      o.startCap = o.endCap = undefined
+      o.capSize = 0
+      o.flow = 0
+      o.fadeTo = undefined
+      o.born = undefined
+      o.seed = 0
+      o.fx = 0
+      o.fxPad = 1
+      o.sourceR = o.targetR = undefined
+      return o
     }
+    o.color[0] = a.cr
+    o.color[1] = a.cg
+    o.color[2] = a.cb
+    o.opacity = a.op
+    o.dashLen = v.dashLen
+    o.dashGap = v.dashGap
+    o.width = a.w
+    o.body = v.body
+    o.bodyReverse = !!v.bodyReverse
+    o.startCap = v.startCap
+    o.endCap = v.endCap
+    o.capSize = a.ar
+    o.flow = v.flow || 0
+    o.fadeTo = v.fadeTo
+    o.born = a.born
+    o.seed = a.seed
+    o.fx = v.fx || 0
+    o.fxPad = v.fxPad || 1
+    // Styled ends land on each node's real rim (per-node size, selection swell).
+    if (hit) {
+      o.sourceR = r[3]?.rad
+      o.targetR = r[4]?.rad
+    } else {
+      o.sourceR = typeof d.source === 'object' ? this._nodeAnim.get(d.source.id)?.rad : undefined
+      o.targetR = typeof d.target === 'object' ? this._nodeAnim.get(d.target.id)?.rad : undefined
+    }
+    return o
   }
 
   _frame(ts) {
     this._scheduled = false
-    if (this.disposed) return
+    if (this.disposed || this._hidden) return
     let dt = this._lastT != null ? (ts - this._lastT) / 1000 : 1 / 60
     if (!(dt > 0)) dt = 0
     if (dt > 0.05) dt = 0.05 // clamp so a stale frame after idle can't cause a jump
@@ -645,11 +863,25 @@ export class WebGLGraphRenderer {
     this.haloLayer.material.uniforms.uNodeR.value = gapR
     this._hasAmbient = this.ambient.sync(gs, quality)
 
+    this._shapeIdx.length = 0
+    this._styleIdx.length = 0
+    this.linkLayer.beginFrame()
+    this.haloLayer.beginFrame()
+    if (!this.nodeStylesDirty && this._dirtyNodeIds.size) {
+      if (this._syncSomeNodes()) this._nodeTweening = true
+      else this.nodeStylesDirty = true
+    }
+    this._dirtyNodeIds.clear()
     if (this.nodeStylesDirty) {
       this._syncNodeStyles()
       this.nodeStylesDirty = false
       this._nodeTweening = true
     }
+    if (!this.linkStylesDirty && this._dirtyLinkIds.size) {
+      if (this._syncSomeLinks()) this._linkTweening = true
+      else this.linkStylesDirty = true
+    }
+    this._dirtyLinkIds.clear()
     if (this.linkStylesDirty) {
       this._syncLinkStyles()
       this.linkStylesDirty = false
@@ -667,7 +899,14 @@ export class WebGLGraphRenderer {
         this._hasAura ||
         this._hasTwinkle)
 
+    // A rank reveal re-targets opacities every frame while it runs.
+    if (this._reveal) {
+      this._revealNow = performance.now() // one clock read per frame, not per node
+      this._nodeTweening = true
+      this._linkTweening = true
+    }
     if (this._nodeTweening) this._nodeTweening = this._stepNodes(dt)
+    else this._radMoved = false
 
     // Per-axis view stretch (default 1): baked into positions here so node discs
     // and link strokes keep uniform screen size while the layout spreads/squashes.
@@ -678,30 +917,50 @@ export class WebGLGraphRenderer {
     // front: the one whose foot is lower on screen is nearer and goes on top.
     this._syncDepthOrder(nodes, gs)
 
-    // Per-frame positions (only on frames actually requested).
+    // Per-frame positions: only uploaded when a node actually moved (setPosition
+    // compares against the buffer), so a pan / zoom / pulse frame costs no upload.
+    let moved = false
     for (let i = 0; i < nodes.length; i++)
-      this.nodeLayer.setPosition(i, nodes[i].x * sx, nodes[i].y * sy)
-    this.nodeLayer.commitPositions()
+      if (this.nodeLayer.setPosition(i, nodes[i].x * sx, nodes[i].y * sy)) moved = true
+    if (moved) this.nodeLayer.commitPositions()
 
+    // Ribbon shape inputs that live outside the nodes (route, bend, rim size, stretch).
+    const geomKey = `${gs.linkRoute}|${gs.lineCurvature}|${gs.nodeRadius}|${sx}|${sy}|${this.linkLayer.brush}`
+    const linkTweening = this._linkTweening
     if (this._linkTweening) this._linkTweening = this._stepLinks(dt)
-    this.linkLayer.updateGeometry(links, gs, this._curLinkVisual, sx, sy)
-    if (this._linkTweening || this._linkStyleWrite) {
+    // Whole re-tessellation when nodes moved, a rim swelled (styled line ends sit
+    // on it) or anything route-wide changed; otherwise just the links whose own
+    // width / end size is tweening (a hovered bond), or nothing at all.
+    const geomDirty = moved || this._radMoved || this._linkGeomDirty || geomKey !== this._geomKey
+    this._linkGeomDirty = false
+    this._geomKey = geomKey
+    if (geomDirty) this.linkLayer.updateGeometry(links, gs, this._curLinkVisual, sx, sy)
+    else if (this._shapeIdx.length)
+      this.linkLayer.updateGeometry(links, gs, this._curLinkVisual, sx, sy, this._shapeIdx)
+    if (this._linkStyleWrite) {
       this.linkLayer.updateStyles(links, this._curLinkVisual)
       this._linkStyleWrite = false
+    } else if (this._styleIdx.length) {
+      this.linkLayer.updateStyles(links, this._curLinkVisual, this._styleIdx)
     }
 
-    // Selection halo underlay: keep it tracking the (few) emphasised links.
-    const haloLinks = []
-    for (const d of links) {
-      const a = this._linkAnim.get(d.id)
-      if (a && (a.h > 0.004 || (a.th ?? 0) > 0)) haloLinks.push(d)
+    // Selection halo underlay: keep it tracking the (few) emphasised links. The
+    // set only changes while link styles tween; otherwise reuse the last one.
+    let haloLinks = this._haloLinks
+    if (linkTweening || !haloLinks || this._haloKey == null) {
+      haloLinks = []
+      for (const d of links) {
+        const a = this._linkAnim.get(d.id)
+        if (a && (a.h > 0.004 || (a.th ?? 0) > 0)) haloLinks.push(d)
+      }
+      this._haloLinks = haloLinks
     }
     const haloKey = haloLinks.length ? haloLinks.map((d) => d.id).join('|') : ''
     if (haloKey !== this._haloKey) {
       this._haloKey = haloKey
       this.haloLayer.setLinks(haloLinks)
     }
-    if (haloLinks.length) {
+    if (haloLinks.length && (geomDirty || linkTweening || this._shapeIdx.length)) {
       this.haloLayer.updateGeometry(haloLinks, gs, this._haloVisual, sx, sy)
       this.haloLayer.updateStyles(haloLinks, this._haloVisual)
     }
@@ -739,6 +998,7 @@ export class WebGLGraphRenderer {
     this.renderer.render(this.scene, this.viewCamera)
     this.renderer.autoClear = true
     const oo = this.hooks.overlayOpts()
+    oo.auraTime = nu.uDecorTime.value // name underlines animate on the decor clock
     // Names are brushed in once their wash has bloomed.
     if (look.nodes && clock < this._inkAnimUntil) oo.revealOf = this._labelReveal
     if (clock < this._popUntil) {
@@ -759,7 +1019,11 @@ export class WebGLGraphRenderer {
       this._clock < this._inkAnimUntil ||
       this._clock < this._popUntil ||
       this._clock < this._auraIgniteUntil ||
-      ((this._hasFlow || this._hasNodeGlow || this._hasAmbient || this._decorAnim) &&
+      ((this._hasFlow ||
+        this.overlay.wantsFrame ||
+        this._hasNodeGlow ||
+        this._hasAmbient ||
+        this._decorAnim) &&
         document.visibilityState === 'visible')
     ) {
       this.requestRedraw()

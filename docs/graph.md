@@ -29,6 +29,33 @@ the hot path:
 `ticked()` is the single render function: it repaints link paths and applies
 `transform: translate(x,y)` to each node group on every simulation/animation frame.
 
+### Hidden pause & partial updates (2026-11)
+
+- **While hidden** (another view active or a full-screen page open — `graphShown`),
+  the renderer schedules no frames (`setHidden`) and the d3 simulation is *parked*:
+  `parkWhileHidden(sim)` wraps restart/stop so anything that restarts it while hidden
+  only marks it pending, and it resumes with its alpha on show. The minimap skips
+  redraws. `Graph3DView` gets an `active` prop with the same behaviour. Never call the
+  raw d3 restart directly.
+- **Fit on open:** until the user moves the camera, a project opens fitted to its
+  arrangement (capped at 1×) and re-fits once the organic layout settles; fresh nodes
+  start on a sunflower spiral, never stacked on one point.
+- **Partial updates:** positions upload only for nodes that moved; link ribbons
+  re-tessellate only when nodes moved, a rim radius tweens, or link data/styles/route
+  settings change (otherwise ranged uploads of the changed links). Reshaping a link
+  without moving nodes → `renderer.markGeometryDirty()`. Hover → `restyleNodes(ids)` /
+  `restyleLinks(ids)`; picking caches routed curves + boxes until `invalidate`.
+  Staggered reveals → `setRankReveal()` + `revealRank`. Overlay per-frame code reads
+  `drawnOpacity` / `drawnRadius`. Kin-lens pills are cached sprites.
+- **Settings:** the `graphSettings` watcher coalesces to one rAF pass; label keys only
+  redraw, link distance / charge only touch the simulation, node size / opacity / glow /
+  decor colour restyle nodes only; the re-heat runs once, 220 ms after the last change
+  (gentle 0.08 for size-only).
+- **Frame selection:** bottom-bar `scan` button / **F** on the focused canvas frames the
+  selection (one person + their one-hop family, or a multi-selection). **Name peek:**
+  below the label cut-off, the hovered person and the selection (≤ 12) get a name pill
+  (not exported).
+
 ## Layout types
 
 Four layout **types**, picked from the bottom tool pill. A **scene** holds an

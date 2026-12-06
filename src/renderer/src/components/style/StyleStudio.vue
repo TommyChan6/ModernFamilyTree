@@ -284,7 +284,9 @@ const crumb = computed(() => {
 
 // ── where the open chapter is saved ──
 const savedKind = computed(() => {
-  if (layer.value === 'app') return chapter.value === 'theme' ? 'device' : 'project'
+  // theme, icons and loading are device-level (globalSettings), like the accent
+  if (layer.value === 'app')
+    return ['theme', 'icons', 'loading'].includes(chapter.value) ? 'device' : 'project'
   return store.activeView === 'map' ? 'map' : 'project'
 })
 const savedIcon = computed(

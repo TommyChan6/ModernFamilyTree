@@ -37,7 +37,7 @@ export default {
     }
   },
   topbar: {
-    search: '跳转到某个人',
+    search: '搜索与命令',
     export: '导出',
     exportImage: '导出家谱图片',
     mode: '模式',
@@ -203,7 +203,7 @@ export default {
   },
   ads: {
     label: '广告',
-    houseSponsor: '来自 FamilyTree',
+    houseSponsor: '来自 千丝',
     remove: '去除广告',
     dismiss: '隐藏此广告',
     house: {
@@ -229,18 +229,38 @@ export default {
       }
     }
   },
+  visit: {
+    ariaLabel: '正在参观 {title}（只读）',
+    readOnly: '只读',
+    visiting: '正在参观',
+    by: '作者 {author}',
+    backToBrowse: '返回浏览',
+    backToBrowseHint: '离开这棵家谱，回到它的浏览页面',
+    leave: '我的项目',
+    leaveHint: '离开这棵家谱，回到你自己的项目',
+    leaving: '正在返回你的项目',
+    readOnlyToast: '你正在参观这棵家谱——它是只读的，无法修改。'
+  },
   browse: {
     button: '发现',
     buttonHint: '浏览社区分享的家谱',
     back: '返回',
     brand: '发现',
     eyebrow: '社区森林',
-    title: '漫游家谱森林',
+    recent: '最近动态',
+    featured: '精选',
+    openTree: '打开家谱',
+    figCaption: '图 {n} — {title}：{people} 人，{gens} 代',
+    prevFeatured: '上一个精选家谱',
+    nextFeatured: '下一个精选家谱',
+    scrollLeft: '向左滚动',
+    scrollRight: '向右滚动',
+    title: '公开的家谱',
     subtitle:
-      '其他创作者分享的家谱：动漫家族、王室贵胄、中国历代皇朝与情景喜剧一家人。随便逛逛、带一份回家，或者一起种一棵。',
+      '其他用户公开的家谱：动漫家族、王室、中国历代皇朝、情景喜剧一家人。打开即可浏览，也可以下载或复制到你自己的项目。',
     searchPh: '搜索家谱、人物、标签或 @创作者',
     try: '试试',
-    surprise: '随便看看',
+    surprise: '随机一个',
     mockNote: '预览版 — 在托管社区上线前，这些创作者和家谱均为示例。下载与嫁接是真实可用的。',
     ladderTitle: '别人的家谱，我能做什么？',
     ladderHint: '每位创作者决定访客能带走多少，每一级都包含之前所有权限。点击模式即可筛选。',
@@ -268,12 +288,17 @@ export default {
     },
     caps: { view: '浏览', export: '下载', fork: '嫁接', edit: '共同编辑' },
     capsYes: {
-      view: '查看家谱、人物与关系',
+      view: '打开完整家谱——所有视图，只读',
       export: '保存项目文件',
       fork: '复制到你的项目',
       edit: '以园丁身份加入'
     },
-    capsNo: { view: '', export: '留在温室里', fork: '创作者保留唯一副本', edit: '仅创作者可编辑' },
+    capsNo: {
+      view: '仅可预览——创作者未开放完整家谱',
+      export: '留在温室里',
+      fork: '创作者保留唯一副本',
+      edit: '仅创作者可编辑'
+    },
     genres: {
       all: '全部',
       anime: '动漫',
@@ -332,7 +357,14 @@ export default {
     yoursPrivate: '{n} 个私密 — 在项目页中设为公开',
     badges: { staff: '官方精选', trending: '热门', new: '新作' },
     stats: { people: '人物', gens: '代', likes: '点赞', forks: '嫁接', views: '浏览' },
-    card: { like: '点赞', unlike: '取消点赞', save: '稍后再看', unsave: '取消收藏', found: '找到' },
+    card: {
+      no: '第 {n} 号',
+      like: '点赞',
+      unlike: '取消点赞',
+      save: '稍后再看',
+      unsave: '取消收藏',
+      found: '找到'
+    },
     activity: {
       grafted: '嫁接了',
       liked: '点赞了',
@@ -373,7 +405,11 @@ export default {
       commentPh: '说点友善的话…',
       post: '发布',
       you: '你',
-      similar: '你可能也会喜欢'
+      similar: '你可能也会喜欢',
+      openTree: '打开家谱',
+      openTreeHint: '在应用的各个视图中打开完整家谱——随意浏览，但无法修改',
+      previewOnly: '仅可预览',
+      openFailed: '无法打开家谱：{error}'
     },
     facts: {
       longest: '{name} 最长寿 — {n} 岁',
@@ -469,6 +505,10 @@ export default {
     editColor: '卡片颜色',
     editVisibility: '可见性',
     editAccess: '访客可以',
+    explore: '允许访客打开完整家谱',
+    exploreOn: '访客可在所有视图中只读打开——无法做任何修改。',
+    exploreOff: '访客只能在浏览页面看到预览。',
+    exploreImplied: '已包含：可下载家谱的访客也能打开它。',
     save: '保存',
     cancel: '取消',
     saved: '项目详情已保存',
@@ -495,7 +535,8 @@ export default {
       layout_move: '一次移动',
       layout_curve: '一次连线调整',
       layout_style: '一次节点样式',
-      layout_layout: '一次布局刷新'
+      layout_layout: '一次布局刷新',
+      layout_arrange: '一次重新排列'
     }
   },
   dialog: {
@@ -645,6 +686,8 @@ export default {
   },
   map: {
     time: {
+      more: '另有 {n} 项',
+      era: '时代：{name}',
       play: '播放时间 (P)',
       pause: '暂停 (P)',
       prevEvent: '上一个时刻',
@@ -945,6 +988,7 @@ export default {
       km2: '{n} 平方公里'
     },
     ctx: {
+      altClick: 'Alt+单击',
       deletePoint: '删除此角点',
       rename: '重命名',
       duplicate: '创建副本',
@@ -1167,6 +1211,7 @@ export default {
       custom: '自定义颜色',
       reset: '恢复默认',
       presets: {
+        vermilion: '宫墙红',
         periwinkle: '长春花蓝',
         violet: '紫罗兰',
         rose: '玫瑰',
@@ -1190,7 +1235,7 @@ export default {
   },
   help: {
     title: '帮助与文档',
-    intro: '家谱帮助你梳理人物、他们之间的关系，以及这些关系随时间的变化。以下是使用指南。',
+    intro: '千丝帮助你梳理人物、他们之间的关系，以及这些关系随时间的变化。以下是使用指南。',
     gettingStarted: {
       title: '快速上手',
       steps: [
@@ -1214,7 +1259,7 @@ export default {
     shortcuts: {
       title: '键盘快捷键',
       items: [
-        { keys: 'Ctrl / ⌘ + K', desc: '跳转到某个人' },
+        { keys: 'Ctrl / ⌘ + K', desc: '搜索成员并执行命令' },
         { keys: 'Ctrl / ⌘ + S', desc: '保存存档' },
         { keys: 'Ctrl / ⌘ + Z', desc: '撤销上一次数据编辑' },
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: '重做' },
@@ -1304,7 +1349,7 @@ export default {
     }
   },
   about: {
-    title: '关于家谱',
+    title: '关于千丝',
     tagline: '一款本地优先的家庭与关系图谱工具。',
     versionLabel: '版本',
     creatorLabel: '作者',
@@ -1343,6 +1388,10 @@ export default {
       chin: '下巴',
       chinSide: '下巴侧',
       jawCorner: '下颌角',
+      chinCrease: '唇颏沟',
+      chinTip: '下巴尖',
+      jawline: '下颌线',
+      cheekHollow: '面颊凹陷',
       ear: '耳朵',
       neck: '脖子',
       shoulder: '肩膀',
@@ -1376,6 +1425,8 @@ export default {
     end: {
       'Wild card': '随机',
       'Spitting image': '酷似',
+      'Cool pink': '冷调粉',
+      'Warm golden': '暖调金',
       Narrow: '窄',
       Wide: '宽',
       Smaller: '小',
@@ -1409,6 +1460,7 @@ export default {
       Soft: '柔',
       Receding: '后缩',
       Strong: '硬朗',
+      Defined: '分明',
       Pointed: '尖',
       Triangle: '三角',
       Square: '方',
@@ -1432,7 +1484,9 @@ export default {
       Coily: '卷',
       Left: '左',
       Right: '右',
-      Petite: '矮'
+      Petite: '矮',
+      Subtle: '含蓄',
+      Bold: '夸张'
     },
     rollChild: '随机生成家族脸',
     noParents3d: '先为此人的父母设定 3D 外观，才能继承他们的特征。',
@@ -1447,6 +1501,36 @@ export default {
     right: '右',
     noMatches: '没有匹配的滑块。',
     skinTone: '肤色',
+    skinBaseTitle: '肤底',
+    skinBase: {
+      auto: '自动',
+      classic: '经典',
+      'east-asian': '东亚',
+      african: '非洲',
+      clean: '无瑕'
+    },
+    skinBaseHint: {
+      auto: '随血统混合自动选择。',
+      classic: '照片皮肤，按年龄与性别混合。',
+      'east-asian': '通透均匀的韩系美肌，带柔和的红润光泽。',
+      african: '取自深肤色照片，深肤色上最为细腻。',
+      clean: '任何脸上都没有胡青，只保留细小毛孔。'
+    },
+    skinTypeTitle: '肤质类型',
+    skinType: {
+      natural: '自然',
+      porcelain: '水光肌',
+      matte: '哑光',
+      dewy: '水润',
+      sunkissed: '日晒',
+      freckled: '雀斑',
+      rugged: '粗犷'
+    },
+    skinGroup: {
+      finish: '妆感',
+      colour: '色调',
+      marks: '印记'
+    },
     style: '款式',
     fringeTitle: '刘海',
     hairColor: '发色',
@@ -1482,6 +1566,17 @@ export default {
     poseTitle: '姿势',
     qualityTitle: '渲染质量',
     qualityHint: '高画质会开启环境光遮蔽、4× 抗锯齿和完整发量。',
+    content: {
+      title: '内容',
+      censored: '遮挡',
+      uncensored: '无遮挡',
+      hint: '无遮挡仅在此视图中显示不穿内衣的成年角色。保存的头像和缩略图始终为遮挡版本。',
+      minorHint: '该角色未满 18 岁，内衣始终保留。',
+      confirmTitle: '显示无遮挡？',
+      confirmBody:
+        '成年角色（18 岁及以上）将在此视图中不穿内衣显示。未满 18 岁的角色始终保持遮挡，保存的头像和缩略图也始终为遮挡版本。',
+      confirmOk: '显示无遮挡'
+    },
     photoPortrait: '肖像',
     photoFull: '全身',
     photoView: '当前视角',
@@ -1609,8 +1704,23 @@ export default {
       'chin-prominent-decr-incr': '下巴突出度',
       'chin-cleft-decr-incr': '下巴沟',
       'chin-jaw-drop-decr-incr': '下颌深度',
-      'chin-bones-decr-incr': '下颌宽度',
+      'chin-bones-decr-incr': '下颌角高度',
       'chin-prognathism-decr-incr': '地包天',
+      'x-chin-shape': '下巴形状',
+      'x-jaw-angle-in-out': '下颌角宽度',
+      'x-jaw-angle-backward-forward': '下颌角前后',
+      'x-jawline-decr-incr': '下颌线清晰度',
+      'x-vline-decr-incr': 'V 脸收窄',
+      'x-jowl-decr-incr': '下颌赘肉',
+      'x-lowerface-decr-incr': '下庭长度',
+      'x-chinfront': '下巴正面',
+      'x-chinpoint-decr-incr': '下巴尖度',
+      'x-chinpad-decr-incr': '下巴软组织',
+      'x-sulcus-decr-incr': '唇颏沟',
+      'x-chintilt-back-forward': '下巴倾斜',
+      'x-facesize-decr-incr': '下半脸大小',
+      'x-cheekhollow-decr-incr': '面颊凹陷',
+      'x-aegyosal-decr-incr': '卧蚕',
       'ear-scale-decr-incr': '大小',
       'ear-scale-vert-decr-incr': '高度',
       'ear-scale-depth-decr-incr': '深度',
@@ -1691,7 +1801,24 @@ export default {
       proportions: '比例',
       breastSize: '胸部',
       breastFirmness: '胸部挺度',
-      ideal: '美化'
+      ideal: '美化',
+      stylize: '风格强度'
+    },
+    bodyStyleTitle: '身材风格',
+    bodyStyle: {
+      realistic: '写实',
+      natural: '自然',
+      heroic: '英雄',
+      idol: '偶像',
+      stylized: '风格化'
+    },
+    bodyStyleHint: {
+      realistic: '真实人体的实测比例（约 7.5 头身）。',
+      natural: '游戏角色比例：约 8 头身，腿更长，腰线更利落，仍然像真人。',
+      heroic: '动作英雄身材：头小、肩宽、腰窄，肌肉线条分明。',
+      idol: '像偶像或网游角色一样纤细修长：头小、颈长，手脚纤巧。',
+      stylized: '动画电影式的造型：更夸张的沙漏或倒三角身形，四肢纤长。',
+      age: '儿童保持儿童的比例；风格随年龄增长而减弱。'
     },
     anc: {
       african: '非洲',
@@ -1722,14 +1849,20 @@ export default {
       fast: '流畅'
     },
     skin: {
-      flush: '红润',
+      flush: '脸颊红润',
       freckles: '雀斑',
       moles: '痣与美人痣',
       circles: '黑眼圈',
       wrinkles: '细纹与皱纹',
       sheen: '水光感',
       detail: '毛孔与纹理',
-      sss: '通透感'
+      sss: '通透感',
+      smooth: '磨皮',
+      evenness: '肤色均匀',
+      glow: '光泽高光',
+      poreSize: '毛孔大小',
+      undertone: '肤色底调',
+      redness: '鼻头与耳朵泛红'
     },
     makeup: {
       lips: '口红',
@@ -1781,6 +1914,7 @@ export default {
       buzz: '寸头',
       crew: '板寸',
       'side-part': '侧分',
+      'two-block': '两块式',
       'slick-back': '背头',
       pompadour: '飞机头',
       undercut: '两侧铲青',
@@ -1800,14 +1934,21 @@ export default {
       'twin-tails': '双马尾',
       bun: '丸子头',
       'man-bun': '男士丸子头',
-      braid: '辫子'
+      braid: '辫子',
+      topknot: '束发冠',
+      'half-up': '半披发',
+      'twin-buns': '双丫髻',
+      'hanging-loops': '垂鬟分肖髻',
+      'tang-high-bun': '高髻',
+      'side-bun': '堕马髻'
     },
     fringe: {
       none: '无',
       blunt: '齐刘海',
+      'see-through': '空气刘海',
       side: '斜刘海',
       curtain: '八字刘海',
-      wispy: '空气刘海'
+      wispy: '碎刘海'
     },
     brow: {
       natural: '自然',
@@ -1846,6 +1987,7 @@ export default {
     },
     light: {
       studio: '影棚',
+      beauty: '美颜',
       atelier: '画室',
       cinematic: '电影感',
       daylight: '日光',
@@ -1863,7 +2005,13 @@ export default {
       athlete: '运动员',
       scholar: '学者',
       royal: '皇室',
-      knight: '骑士'
+      knight: '骑士',
+      wuxia: '武侠',
+      'tang-lady': '唐朝仕女',
+      'idol-f': '偶像（女）',
+      'idol-m': '偶像（男）',
+      actress: '影视女星',
+      cute: '甜美少女'
     },
     region: {
       portrait: '肖像',
@@ -1894,7 +2042,15 @@ export default {
       crop: '露脐上衣',
       dress: '连衣裙',
       gown: '礼服',
-      robe: '长袍',
+      oversized: '宽松衬衫',
+      blouse: '女式衬衫',
+      hoodie: '连帽卫衣',
+      cardigan: '开衫',
+      blazer: '西装外套',
+      coat: '大衣',
+      qipao: '旗袍',
+      ruqun: '襦裙',
+      robe: '汉服长袍',
       armor: '板甲'
     },
     bottom: {
@@ -1905,6 +2061,9 @@ export default {
       leggings: '打底裤',
       skirt: '短裙',
       'midi-skirt': '中长裙',
+      'wide-leg': '阔腿裤',
+      pleated: '百褶裙',
+      'a-line': 'A字裙',
       'long-skirt': '长裙'
     },
     shoes: {
@@ -2028,6 +2187,8 @@ export default {
       squeezeShort: '压矮',
       fitAll: '全部显示',
       resetView: '重置视图',
+      frameSelection: '聚焦所选',
+      frameSelectionTitle: '将镜头对准所选人物及其直系亲属（F）',
       refreshTitle: '刷新布局——重新运行家谱算法',
       refresh: '刷新布局',
       lockNodes: '锁定节点点击',
@@ -2114,6 +2275,58 @@ export default {
       off: '关',
       orbitOne: '选中者周围 {n} 步',
       orbitOther: '选中者周围 {n} 步'
+    },
+    loops: {
+      title: '家族圈',
+      around: '围绕',
+      anchor: { mother: '母亲', father: '父亲', parents: '父母' },
+      children: '子女',
+      kids: { all: '全部', daughters: '女儿', sons: '儿子' },
+      depth: '代数',
+      gensOne: '{n} 代',
+      gensOther: '{n} 代',
+      show: '显示',
+      scope: { all: '所有人', selection: '选中者' },
+      style: '圈线样式',
+      styles: {
+        halo: '光晕',
+        lasso: '套索',
+        ants: '行军',
+        aurora: '极光',
+        bubble: '泡泡',
+        comet: '彗星'
+      },
+      colour: '颜色',
+      colours: { spectrum: '光谱', lineage: '世系', accent: '主题色' },
+      countOne: '{n} 个圈',
+      countOther: '{n} 个圈',
+      hint: '悬停在圈或人物上，突出其所属的家族。',
+      needSel: '选择人物，圈出他们所属的家族。',
+      label: '{name} · {n} 人 · {g} 代',
+      line: {
+        one: {
+          mother: {
+            all: '每位母亲及其所有子女',
+            daughters: '每位母亲及其女儿',
+            sons: '每位母亲及其儿子'
+          },
+          father: {
+            all: '每位父亲及其所有子女',
+            daughters: '每位父亲及其女儿',
+            sons: '每位父亲及其儿子'
+          },
+          parents: {
+            all: '每对夫妇及其所有子女',
+            daughters: '每对夫妇及其女儿',
+            sons: '每对夫妇及其儿子'
+          }
+        },
+        deep: {
+          daughters: '向下 {n} 代，沿女儿延续',
+          sons: '向下 {n} 代，沿儿子延续',
+          all: '向下 {n} 代，沿所有子女延续'
+        }
+      }
     },
     rel: {
       rowTitle: '已使用 {count} 条——点击以在画布上单独显示',
@@ -2318,7 +2531,69 @@ export default {
   minimap: {
     title: '概览——拖动以移动视图'
   },
+  brand: {
+    tagline: '一线牵，千人缘。'
+  },
+  loadingTips: {
+    label: '小贴士',
+    list: [
+      '在关系图上按住 Tab 键，打开编辑模式轮盘。',
+      '按住 Shift 点选两个人，追溯连接他们的那根线。',
+      '双击任何人即可打开其人物资料。',
+      'Ctrl+Z 可以撤销任何操作——连在关系图上拖动人物也可以。',
+      'Ctrl+S 保存一个检查点，随时可以回到这里。',
+      '在关系图上按 T 把它倾斜成一块棋盘，Q 和 E 可以旋转。',
+      'Alt+1 到 Alt+7 可在各个视图之间直接切换。',
+      '在表格视图中，可以从任何电子表格粘贴行——超出末尾的行会成为新的人物。',
+      '点一下名字栏旁的骰子，生成一个适合这个家族的名字。',
+      '亲缘透镜会标出每个人与某人的关系——支持英文、挪威文和中文。',
+      '主角布局把一个人放在舞台中央，其他人按亲疏排在周围的圆环上。',
+      '时间滑块上的人口普查，会统计你拖到的那一年有谁在世。',
+      '在风格工作室中，可以为标签或特征添加特效——光环、火焰、冰霜。',
+      '每个项目都有自己的指纹：一幅根据家族形态绘制的曼陀罗。',
+      '在地图上，选定某一年后拖动人物，即可记录他们旅程中的一站。',
+      '在编年史中可以一次添加整套纪元——世界历史、世纪、奇幻时代。',
+      '关系动态透镜会按冷暖为每段关系上色。',
+      '点击顶栏的“墨”字印章切换水墨主题，点击盾牌切换中世纪手抄本主题。',
+      '在风格工作室 → 图标中，可以改变所有图标的画法——水墨、印章、描金、霓虹。',
+      '从“发现”打开的家谱是只读参观：尽情浏览吧。'
+    ]
+  },
   styleStudio: {
+    icons: {
+      title: '图标风格',
+      intro:
+        '应用中的每个图标，都能以十种风格之一来绘制。印章、剪纸与柔和底块还会装点左侧视图栏；其他地方保持线条，并以强调色点出“结”。',
+      styles: {
+        line: '线条',
+        knot: '点结',
+        tile: '柔和底块',
+        duo: '双色',
+        seal: '印章',
+        paper: '剪纸',
+        stitch: '针脚',
+        brush: '水墨笔触',
+        gilt: '描金',
+        neon: '霓虹'
+      }
+    },
+    loading: {
+      title: '加载动画',
+      intro: '千丝准备内容时播放的动画：登录、切换项目、打开人物资料时。',
+      motions: {
+        weave: '织布',
+        heartbeat: '心跳',
+        bloom: '千丝',
+        knotspin: '盘长',
+        ripple: '涟漪',
+        sway: '灯笼',
+        rotate: '每次换一个'
+      },
+      preview: '预览',
+      previewLabel: '仅为预览',
+      tips: '加载时显示小贴士',
+      tipsHint: '在加载动画下方显示一条功能小贴士'
+    },
     title: '风格工作室',
     close: '关闭风格工作室',
     search: '查找风格设置…',
@@ -2336,6 +2611,8 @@ export default {
       bringForward: '将此图层置于前方'
     },
     chapters: {
+      icons: '图标',
+      loading: '加载',
       theme: '主题',
       palette: '调色板',
       profiles: '档案',
@@ -2413,6 +2690,75 @@ export default {
     }
   },
   auras: {
+    pieces: '部件',
+    pieceTabs: { crest: '顶饰', sides: '两侧', underline: '下划线' },
+    pieceHints: {
+      crest: '悬浮在节点上方、轻轻浮动的形状。',
+      sides: '从节点两侧伸出的形状。',
+      underline: '名字下方的线条，显示在关系图和时间轴中。'
+    },
+    crests: {
+      none: { label: '无', hint: '节点上方不显示任何东西' },
+      cross: { label: '十字', hint: '轻轻摇摆、放射光芒的十字' },
+      arrow: { label: '箭头', hint: '指向此人的跳动任务标记' },
+      star: { label: '星星', hint: '像硬币一样旋转的星星' },
+      heart: { label: '爱心', hint: '跳动的心' },
+      diamond: { label: '钻石', hint: '旋转闪耀的多面宝石' },
+      crescent: { label: '新月', hint: '摇曳的月亮，怀抱一颗星' },
+      flame: { label: '火焰', hint: '飘浮的一缕火苗' },
+      sword: { label: '宝剑', hint: '剑尖朝下悬挂、寒光流转的剑' },
+      eye: { label: '眼睛', hint: '会环顾、会眨眼的全视之眼' }
+    },
+    sides: {
+      none: { label: '无', hint: '两侧不显示任何东西' },
+      wings: { label: '羽翼', hint: '缓缓扇动的羽毛翅膀' },
+      batwings: { label: '蝠翼', hint: '微微颤动的膜翼' },
+      horns: { label: '犄角', hint: '尖端发光的螺纹犄角' },
+      laurel: { label: '桂冠', hint: '一片片长出叶子的月桂枝' },
+      blades: { label: '双刃', hint: '节点后交叉的两把剑' },
+      spikes: { label: '尖刺', hint: '依次脉动伸出的一圈尖刺' },
+      ribbons: { label: '飘带', hint: '随风起伏的飘带' }
+    },
+    underlines: {
+      none: { label: '无', hint: '名字下方不加线' },
+      glow: { label: '霓虹', hint: '呼吸般闪烁的霓虹灯管' },
+      gradient: { label: '渐变', hint: '双色渐变，流光掠过' },
+      wave: { label: '波浪', hint: '流动的波浪线' },
+      double: { label: '双线', hint: '两条细线和一颗流动的光珠' },
+      sparkle: { label: '闪光', hint: '细线上闪烁的星光' },
+      brush: { label: '笔触', hint: '书法般的笔触' },
+      flourish: { label: '花饰', hint: '两端卷曲的花体线' },
+      rainbow: { label: '彩虹', hint: '流动的七彩' }
+    },
+    color2: '第二颜色',
+    color2Hint: '用于下划线的渐变。留空则自动搭配一个相称的颜色。',
+    panel: {
+      title: '特效 · {trait}',
+      studio: '在样式工作室中打开',
+      close: '关闭特效',
+      introSelect: '为每个选项设置不同的外观——值匹配的人会在关系图和时间轴中显示它。',
+      introOrdered:
+        '这个特征有大小之分，所以特效可以跟随数值：数值越高越强、颜色随之变化，或在范围内分成几个等级。',
+      introBoolean: '勾选了此项的人都会在关系图和时间轴中显示这个特效。',
+      introText: '有值（或包含特定词语）的人都会显示这个特效。',
+      wears: '此{noun}',
+      chip: '特效',
+      chipLive: '这个值会显示特效',
+      chipAdd: '为这个特征添加特效',
+      addRule: '添加规则',
+      ideas: '灵感',
+      starters: {
+        glow: '随数值发光',
+        glowHint: '数值越高，光芒越强，由冷色变暖色',
+        tiers: '金、银、铜',
+        tiersHint: '在 {lo} – {hi} 内分三个等级',
+        options: '每个选项一种',
+        optionsHint: '{n} 个选项各有自己的外观',
+        single: '单个特效',
+        singleHint: '选择外观以及谁会显示它',
+        singleOrdered: '一种外观，大小和颜色随数值变化'
+      }
+    },
     intro: '给标签或特征加上特效。拥有它的每个人都会在关系图和时间线中带上这个特效。',
     active: '已启用的特效',
     add: '添加特效',
@@ -2445,11 +2791,20 @@ export default {
     saveFailed: '无法保存特效',
     tagMembers: '带此标签的所有人',
     preview: {
+      name: '若兰',
       label: '实时预览',
       replay: '重新点燃',
       sample: '一个带有此特效的示例{noun}'
     },
     presets: {
+      seraph: '炽天使',
+      fiend: '恶魔',
+      nightwing: '夜翼',
+      champion: '冠军',
+      knight: '骑士',
+      sweetheart: '心上人',
+      oracle: '先知',
+      questgiver: '任务标记',
       title: '预设',
       royal: '王族',
       saint: '圣者',
@@ -2485,6 +2840,12 @@ export default {
     lineHint: '沿生命线流动，也会出现在两位持有者之间的关系线上。',
     noLine: '普通',
     when: {
+      ramp: '颜色随数值变化',
+      rampHint: '低值显示第一种颜色，高值显示第二种，中间平滑过渡',
+      rampLow: '低端',
+      rampHigh: '高端',
+      rampLowest: '最低',
+      rampHighest: '最高',
       title: '谁会带上它',
       any: '任意值',
       is: '是其中之一',
@@ -2564,6 +2925,7 @@ export default {
       glowOnHover: '悬停发光',
       starTwinkle: '逝者之星闪烁',
       unknown: '未知',
+      lineType: '连线类型',
       lineStyle: '连线样式',
       lineOpacity: '连线不透明度',
       lineCurvature: '连线弯曲度',
@@ -2658,6 +3020,54 @@ export default {
       mist: '山岚',
       plum: '梅花',
       nightsky: '夜空'
+    },
+    lineLooks: {
+      hint: '连线如何绘制：起点、线身和终点。可以统一设置所有关系，也可以单独为某种关系设定样式。',
+      scope: '关系',
+      all: '所有关系',
+      custom: '已单独设置',
+      reset: '使用通用样式',
+      inherit: '同所有',
+      inheritHint: '跟随“所有关系”（{style}）',
+      natural: '自然',
+      reverse: '反向',
+      reverseHint: '让线身样式反过来：从终点走向起点',
+      reverseOff: '只有渐细、渐隐、笔刷和箭头串线身有方向',
+      fxNote: '单独设置了连线样式的关系会保留其样式；连线特效只作用于自然连线。',
+      parts: {
+        start: '起点',
+        body: '线身',
+        end: '终点'
+      },
+      naturalHint: {
+        start: '起点不加标记',
+        body: '该关系的常规连线：实线，夫妻、领养和社交关系为虚线',
+        end: '单向关系（父母到子女、喜欢、师徒…）带箭头'
+      },
+      bodies: {
+        auto: '自然',
+        solid: '实线',
+        dashed: '虚线',
+        dotted: '点线',
+        double: '双线',
+        glow: '发光',
+        taper: '渐细',
+        fade: '渐隐',
+        brush: '笔刷',
+        arrows: '箭头串'
+      },
+      caps: {
+        auto: '自然',
+        none: '无',
+        arrow: '箭头',
+        chevron: '开口箭头',
+        dart: '尖镖',
+        dot: '圆点',
+        circle: '圆环',
+        diamond: '菱形',
+        bar: '短杠',
+        fade: '渐隐'
+      }
     },
     fxScopes: {
       lineage: {
@@ -2982,6 +3392,7 @@ export default {
     undated: '{n} 人无日期',
     undatedHint: '没有出生年份的人物无法放上时间线。在其资料中添加出生年份即可显示。',
     hint: '拖动生命线以移动 · 拖动空白处平移 · 滚轮缩放 · 1–6：编辑工具',
+    hintReadOnly: '拖动空白处平移 · 滚轮缩放 · 点击生命线查看人物',
     empty: {
       noDatable: '没有可定年的人物',
       noPeople: '还没有人物',
@@ -3314,6 +3725,11 @@ export default {
     mortality: '每十年死亡人数',
     noDeaths: '暂无死亡记录',
     mortalityAria: '每十年有记录的死亡人数。点击可穿越到某一年。',
+    ages: '年龄',
+    pyramidAria: '{year} 年在世者的年龄金字塔：左为男性，右为女性。',
+    pyramidRow: '{band} 岁：男 {male} · 女 {female} · 其他 {other}',
+    band: '{from}–{to}',
+    bandOpen: '{from}+',
     hoverValue: '{year}：{value}',
     hoverDeaths: '{decade}：{value}'
   },
@@ -3339,6 +3755,10 @@ export default {
       addFailed: '无法添加时代'
     },
     editor: {
+      discardTitle: '放弃这些修改？',
+      discardBody: '你在这里输入的内容还没有保存。',
+      discard: '放弃',
+      keepEditing: '继续编辑',
       newEra: '新建时代',
       editEra: '编辑时代',
       newEvent: '新建事件',
@@ -3936,7 +4356,8 @@ export default {
   directory: {
     toolbar: {
       search: '搜索成员…',
-      filters: '筛选'
+      filters: '筛选',
+      countOf: '显示 {n} / {total}'
     },
     sort: {
       name: 'A–Z',
@@ -4492,6 +4913,16 @@ export default {
     }
   },
   dock: {
+    resize: '调整侧边栏宽度（方向键；双击恢复默认）',
+    family: '家人',
+    selectKin: '选中{name}',
+    otherTies: '另有 {n} 条关系',
+    kin: {
+      parents: '父母',
+      partners: '伴侣',
+      siblings: '兄弟姐妹',
+      children: '子女'
+    },
     expand: '展开面板',
     collapse: '收起面板',
     inspector: '检查器',
@@ -5053,10 +5484,19 @@ export default {
     remove: '删除场景'
   },
   commands: {
-    searchPh: '跳转到成员…',
+    searchPh: '搜索成员或执行命令…',
     unnamed: '未命名',
     born: '生于{year}',
-    noMatches: '无匹配结果'
+    noMatches: '无匹配结果',
+    goTo: '前往{view}',
+    openStyle: '打开样式工作室',
+    theme: '主题 外观',
+    help: '帮助 快捷键',
+    sectionActions: '命令',
+    sectionPeople: '成员',
+    footMove: '移动',
+    footOpen: '打开',
+    footSelect: '仅选中'
   },
   starChart: {
     section: '星图海报',
@@ -5181,7 +5621,7 @@ export default {
     welcome: '欢迎',
     welcomeName: '欢迎，{name}',
     welcomeGuest: '欢迎，访客',
-    growingTree: '正在培育你的家谱…',
+    growingTree: '正在织网…',
     notProjectFile: '不是项目文件',
     opening: '正在打开{name}',
     switchingProject: '正在切换项目…',
@@ -5615,6 +6055,26 @@ export default {
     }
   },
   // 名字生成器（WILD_IDEAS C2）—— 名字槽旁的骰子
+  // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  arrange: {
+    siblings: '按年龄排列兄弟姐妹',
+    siblingsTitle: '按年龄排列兄弟姐妹——同父或同母的子女按出生先后排列',
+    couples: '排列夫妻',
+    couplesTitle: '排列夫妻——伴侣并排',
+    ltr: '年长者在左',
+    ltrHint: '从左到右',
+    rtl: '年长者在右',
+    rtlHint: '从右到左',
+    maleLeft: '男左女右',
+    maleRight: '女左男右',
+    random: '随机左右',
+    scopeAll: '作用于所有人——选中人物可限定范围',
+    scopeSel: '仅作用于选中的 {n} 人',
+    scopeSelSiblings: '作用于选中的 {n} 人及其子女',
+    noSiblings: '这里没有可排序的兄弟姐妹',
+    noCouples: '这里没有可排列的夫妻',
+    refreshSel: '刷新选中 {n} 人的布局'
+  },
   nameGen: {
     dice: '推荐名字',
     title: '名字生成器',
@@ -5764,7 +6224,7 @@ export default {
       canvasLabel: '家族关系图',
       altLabel: '家族关系图的文字列表',
       altSummary:
-        '共 {count} 人。方向键平移视图，按住 Shift 步幅更大。Alt 加方向键移动所选人物。Ctrl 加方向键跳到该方向上最近的人。Enter 打开档案，空格键将当前人物加入或移出选择，Esc 清除选择。加号、减号、0 和 Home 用于缩放与适应窗口；方括号或 Page Up、Page Down 在人物之间移动；按住 W 打开操作轮盘（单键快捷键可在设置中关闭）。Tab 键离开画布。',
+        '共 {count} 人。方向键平移视图，按住 Shift 步幅更大。Alt 加方向键移动所选人物。Ctrl 加方向键跳到该方向上最近的人。Enter 打开档案，空格键将当前人物加入或移出选择，Esc 清除选择。加号、减号、0 和 Home 用于缩放与适应窗口；F 键聚焦所选人物；方括号或 Page Up、Page Down 在人物之间移动；按住 W 打开操作轮盘（单键快捷键可在设置中关闭）。Tab 键离开画布。',
       altNoSelection: '未选择任何人。',
       altSelected: '已选择：{names}。',
       altOpenDirectory: '打开人物目录',

@@ -7,7 +7,20 @@
 // electron.vite.config.js / vite.config.web.js / vitest.config.js).
 declare const __APP_VERSION__: string
 
-export const APP_NAME = 'Family Tree'
+export const APP_NAME = 'Kith'
+/** The Chinese half of the brand lockup "Kith 千丝" (from 千丝万缕 — countless ties). */
+export const APP_NAME_ZH = '千丝'
+
+/** 千丝 — Traditional 千絲 under zh-Hant. (The ink seal keeps 千丝: the bundled
+ *  calligraphy fonts carry 丝 but not 絲.) */
+export function appNameZh(locale?: string): string {
+  return locale === 'zh-Hant' ? '千絲' : APP_NAME_ZH
+}
+
+/** The full lockup for window titles: "Kith 千丝". */
+export function appLockup(locale?: string): string {
+  return `${APP_NAME} ${appNameZh(locale)}`
+}
 export const APP_VERSION: string =
   typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '0.0.0-dev'
 

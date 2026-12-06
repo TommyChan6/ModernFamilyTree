@@ -188,6 +188,74 @@
       </p>
     </template>
 
+    <!-- ── Icon families ── -->
+    <template v-else-if="chapter === 'icons'">
+      <p class="st-note">{{ t('styleStudio.icons.intro') }}</p>
+      <div
+        class="ast-icons"
+        data-skey="iconStyle"
+        role="group"
+        :aria-label="t('styleStudio.icons.title')"
+      >
+        <button
+          v-for="(id, i) in ICON_STYLES"
+          :key="id"
+          type="button"
+          class="ast-ico ipv"
+          :class="['ipv-' + id, { on: store.iconStyle === id }]"
+          :style="{ '--i': i }"
+          :aria-pressed="store.iconStyle === id"
+          @click="store.setIconStyle(id)"
+        >
+          <span class="ast-ico-row" aria-hidden="true">
+            <span class="ipv-rail"><UiIcon name="graph" :size="20" :stroke="1.7" /></span>
+            <UiIcon name="timeline" :size="20" :stroke="1.7" />
+            <UiIcon name="kinship" :size="20" :stroke="1.7" />
+            <UiIcon name="heart" :size="20" :stroke="1.7" />
+          </span>
+          <span class="ast-ico-name">{{ t('styleStudio.icons.styles.' + id) }}</span>
+        </button>
+      </div>
+    </template>
+
+    <!-- ── Loading screen ── -->
+    <template v-else-if="chapter === 'loading'">
+      <section class="st-section" data-skey="loaderMotion">
+        <h4 class="st-sec-title">{{ t('styleStudio.loading.title') }}</h4>
+        <p class="st-note">{{ t('styleStudio.loading.intro') }}</p>
+        <div class="ast-loaders" role="group" :aria-label="t('styleStudio.loading.title')">
+          <button
+            v-for="(id, i) in LOADER_SETTINGS"
+            :key="id"
+            type="button"
+            class="ast-loader"
+            :class="{ on: store.loaderMotion === id }"
+            :style="{ '--i': i }"
+            :aria-pressed="store.loaderMotion === id"
+            @click="store.setLoaderMotion(id)"
+          >
+            <span class="ast-loader-stage" aria-hidden="true">
+              <LoaderMotion v-if="id !== 'rotate'" :motion="id" :size="104" />
+              <UiIcon v-else name="shuffle" :size="26" :stroke="1.8" />
+            </span>
+            <span class="ast-loader-name">{{ t('styleStudio.loading.motions.' + id) }}</span>
+          </button>
+        </div>
+        <button type="button" class="btn btn-soft btn-sm ast-loader-try" @click="previewLoading">
+          <UiIcon name="play" :size="14" />{{ t('styleStudio.loading.preview') }}
+        </button>
+      </section>
+      <section class="st-section">
+        <StSwitch
+          skey="loadingTips"
+          :label="t('styleStudio.loading.tips')"
+          :hint="t('styleStudio.loading.tipsHint')"
+          :model-value="store.loadingTips"
+          @update:model-value="store.setLoadingTips($event)"
+        />
+      </section>
+    </template>
+
     <!-- ── Profiles ── -->
     <template v-else-if="chapter === 'profiles'">
       <p class="st-note">{{ t('styleStudio.profile.intro') }}</p>
@@ -237,6 +305,10 @@ import { ACCENT_PRESETS, DEFAULT_ACCENT } from '../../lib/accent.js'
 import { THEME_KEYS } from '../graph/graphThemes.js'
 import UiIcon from '../ui/UiIcon.js'
 import StColor from './StColor.vue'
+import StSwitch from './StSwitch.vue'
+import LoaderMotion from '../loader/LoaderMotion.vue'
+import { LOADER_SETTINGS } from '../loader/loaderMotions'
+import { ICON_STYLES } from '../../lib/iconStyles'
 import AurasSheet from '../auras/AurasSheet.vue'
 import { sentimentGradient } from '../../../../shared/sentiment'
 
@@ -274,6 +346,14 @@ const isCustomAccent = computed(() => !ACCENT_PRESETS.some((a) => a.hex === stor
 function pickTheme(th, e) {
   store.setTheme(th, { origin: { x: e.clientX, y: e.clientY } })
 }
+/** Show the loading screen for a few seconds with the current choice. */
+function previewLoading() {
+  store.runWithCurtain(
+    'switch',
+    t('styleStudio.loading.previewLabel'),
+    () => new Promise((resolve) => setTimeout(resolve, 4500))
+  )
+}
 function pickAccent(hex) {
   if (hex !== store.accent) store.setAccent(hex)
 }
@@ -292,6 +372,87 @@ function setG(key, value) {
 </script>
 
 <style scoped>
+/* ── Icon families: each card renders its family (iconStyles.css .ipv-*) ── */
+.ast-icons,
+.ast-loaders {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.ast-ico,
+.ast-loader {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--t1);
+  cursor: pointer;
+  transition:
+    border-color var(--dur) ease,
+    box-shadow var(--dur) ease,
+    transform var(--dur-slow) var(--ease-spring);
+  animation: st-card-in 0.4s calc(var(--i) * 30ms) var(--ease-out) both;
+}
+.ast-ico {
+  align-items: flex-start;
+  padding: 10px 12px;
+  text-align: left;
+}
+.ast-loader {
+  align-items: center;
+  gap: 4px;
+  padding: 8px 8px 10px;
+}
+.ast-ico:hover,
+.ast-loader:hover {
+  border-color: var(--border-strong);
+  transform: translateY(-1px);
+}
+.ast-ico.on,
+.ast-loader.on {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.ast-ico-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 32px;
+}
+.ast-ico-name,
+.ast-loader-name {
+  font-size: var(--fs-sm);
+  font-weight: 650;
+  color: var(--t2);
+}
+.ast-ico.on .ast-ico-name,
+.ast-loader.on .ast-loader-name {
+  color: var(--accent-text);
+}
+.ast-loader-stage {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 84px;
+  color: var(--t2);
+}
+.ast-loader-try {
+  margin-top: 10px;
+}
+@keyframes st-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ast-ico,
+  .ast-loader {
+    animation: none;
+  }
+}
 /* ── Dynamics ramp (cold → neutral → warm) ── */
 .ast-dyn-ramp {
   height: 6px;

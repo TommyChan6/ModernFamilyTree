@@ -384,6 +384,38 @@
         <template v-else-if="category === 'body'">
           <template v-if="sub === 'shape' && !search">
             <section class="h3e-sec">
+              <h4>{{ L('bodyStyleTitle', 'Body style') }}</h4>
+              <div class="h3e-cards h3e-cards-sm">
+                <button
+                  v-for="bs in BODY_STYLES"
+                  :key="bs.id"
+                  class="h3e-card"
+                  :class="{ on: bodyStyleId === bs.id }"
+                  :aria-pressed="bodyStyleId === bs.id"
+                  @click="setIn('body', 'style', bs.id)"
+                >
+                  <UiIcon class="h3e-card-icon" :name="bs.icon" :size="22" :stroke="1.75" />
+                  <span class="h3e-card-label">{{ L('bodyStyle.' + bs.id, bs.label) }}</span>
+                </button>
+              </div>
+              <p class="h3e-hint">{{ L('bodyStyleHint.' + bodyStyleId, '') }}</p>
+              <H3Slider
+                v-if="bodyStyleId !== 'realistic'"
+                :label="L('macro.stylize', 'Style strength')"
+                :model-value="model.body.stylize ?? 0.5"
+                :min="0"
+                :max="1"
+                :step="0.01"
+                :neutral="0.5"
+                :ends="[L('end.Subtle', 'Subtle'), L('end.Bold', 'Bold')]"
+                @live="(v) => liveBody('stylize', v)"
+                @done="done"
+              />
+              <p v-if="bodyStyleId !== 'realistic'" class="h3e-hint">
+                {{ L('bodyStyleHint.age', 'Children keep a child’s proportions.') }}
+              </p>
+            </section>
+            <section class="h3e-sec">
               <H3Slider
                 v-for="m in MACRO_SLIDERS"
                 :key="m.key"
@@ -393,7 +425,7 @@
                 :max="m.max ?? 1"
                 :step="m.step ?? 0.01"
                 :neutral="m.key === 'age' ? 25 : 0.5"
-                :ends="m.ends"
+                :ends="m.ends.map((e) => L('end.' + e, e))"
                 :format="m.key === 'age' ? fmtAge : null"
                 @live="(v) => liveBody(m.key, v)"
                 @done="done"
@@ -497,6 +529,39 @@
         <!-- Skin -->
         <template v-else-if="category === 'skin'">
           <section class="h3e-sec">
+            <h4>{{ L('skinBaseTitle', 'Skin') }}</h4>
+            <div class="h3e-cards h3e-cards-sm">
+              <button
+                v-for="sb in SKIN_BASES"
+                :key="sb.id"
+                class="h3e-card"
+                :class="{ on: skinBaseId === sb.id }"
+                :aria-pressed="skinBaseId === sb.id"
+                @click="setIn('skin', 'base', sb.id)"
+              >
+                <UiIcon class="h3e-card-icon" :name="sb.icon" :size="20" :stroke="1.75" />
+                <span class="h3e-card-label">{{ L('skinBase.' + sb.id, sb.label) }}</span>
+              </button>
+            </div>
+            <p class="h3e-hint">{{ L('skinBaseHint.' + skinBaseId, '') }}</p>
+          </section>
+          <section class="h3e-sec">
+            <h4>{{ L('skinTypeTitle', 'Skin type') }}</h4>
+            <div class="h3e-cards h3e-cards-sm">
+              <button
+                v-for="st in SKIN_TYPES"
+                :key="st.id"
+                class="h3e-card"
+                :class="{ on: model.skin.type === st.id }"
+                :aria-pressed="model.skin.type === st.id"
+                @click="pickSkinType(st.id)"
+              >
+                <UiIcon class="h3e-card-icon" :name="st.icon" :size="20" :stroke="1.75" />
+                <span class="h3e-card-label">{{ L('skinType.' + st.id, st.label) }}</span>
+              </button>
+            </div>
+          </section>
+          <section class="h3e-sec">
             <h4>{{ L('skinTone', 'Skin tone') }}</h4>
             <div class="h3e-tone-ramp">
               <button
@@ -518,15 +583,19 @@
               @done="done"
             />
           </section>
-          <section class="h3e-sec">
+          <section v-for="grp in SKIN_SLIDER_GROUPS" :key="grp.id" class="h3e-sec">
+            <h4>{{ L('skinGroup.' + grp.id, grp.label) }}</h4>
             <H3Slider
-              v-for="k in SKIN_SLIDERS"
+              v-for="k in grp.sliders"
               :key="k.key"
               :label="L('skin.' + k.key, k.label)"
               :model-value="model.skin[k.key]"
               :min="0"
               :max="1"
               :neutral="DEFAULT_HUMAN3D.skin[k.key]"
+              :ends="
+                k.ends ? [L('end.' + k.ends[0], k.ends[0]), L('end.' + k.ends[1], k.ends[1])] : null
+              "
               @live="(v) => liveIn('skin', k.key, v)"
               @done="done"
             />
@@ -873,7 +942,11 @@
                   :aria-pressed="model.outfit.bottom === g.id"
                   @click="setIn('outfit', 'bottom', g.id)"
                 >
-                  <span class="h3e-card-label">{{ L('bottom.' + g.id, g.label) }}</span>
+                  <span class="h3e-card-label">{{
+                    g.id === 'none' && !censored && !isMinor
+                      ? L('top.none', 'None')
+                      : L('bottom.' + g.id, g.label)
+                  }}</span>
                 </button>
               </div>
             </section>
@@ -985,7 +1058,7 @@
                 v-for="lp in LIGHT_PRESETS"
                 :key="lp.id"
                 class="h3e-card h3e-light-card"
-                :class="{ on: model.light === lp.id }"
+                :class="{ on: model.light === lp.id, 'is-bright': brightLight(lp) }"
                 :aria-pressed="model.light === lp.id"
                 :style="{ '--bg1': lp.bg[0], '--bg2': lp.bg[1] }"
                 @click="setField('light', lp.id)"
@@ -1015,6 +1088,40 @@
                   'qualityHint',
                   'High adds ambient occlusion, 4× anti-aliasing and full hair density.'
                 )
+              }}
+            </p>
+          </section>
+          <section class="h3e-sec">
+            <h4>{{ L('content.title', 'Content') }}</h4>
+            <div class="seg h3e-seg">
+              <button
+                class="seg-btn"
+                :class="{ on: censored, active: censored }"
+                :aria-pressed="censored"
+                @click="setCensored(true)"
+              >
+                {{ L('content.censored', 'Censored') }}
+              </button>
+              <button
+                class="seg-btn"
+                :class="{ on: !censored, active: !censored }"
+                :aria-pressed="!censored"
+                @click="setCensored(false)"
+              >
+                {{ L('content.uncensored', 'Uncensored') }}
+              </button>
+            </div>
+            <p class="h3e-hint">
+              {{
+                !censored && isMinor
+                  ? L(
+                      'content.minorHint',
+                      'This character is under 18, so the underwear always stays on.'
+                    )
+                  : L(
+                      'content.hint',
+                      'Uncensored shows adult characters without underwear in this view only. Saved portraits and thumbnails are always censored.'
+                    )
               }}
             </p>
           </section>
@@ -1064,12 +1171,22 @@ import H3Slider from './H3Slider.vue'
 import SwatchRow from '../SwatchRow.vue'
 import UiIcon from '../../ui/UiIcon.js'
 import SearchField from '../../ui/SearchField.vue'
-import { BODY_GROUPS, FACE_GROUPS, MACRO_SLIDERS, SLIDER_BY_ID } from './catalog'
+import {
+  BODY_GROUPS,
+  BODY_STYLES,
+  BODY_STYLE_BY_ID,
+  DEFAULT_BODY_STYLE,
+  FACE_GROUPS,
+  MACRO_SLIDERS,
+  SLIDER_BY_ID
+} from './catalog'
 import { HAIR_STYLES, FRINGES, BROW_STYLES, BEARD_STYLES } from './hairStyles'
-import { TOPS, BOTTOMS, SHOES, ACCESSORIES } from './wardrobe'
+import { TOPS, BOTTOMS, SHOES, ACCESSORIES, MIN_UNCENSORED_AGE } from './wardrobe'
+import { confirmDialog } from '../../../lib/dialogs.js'
 import { PATTERNS } from './fabricMaterial'
 import { POSES, EXPRESSIONS } from './poses'
 import { LIGHT_PRESETS } from './studio'
+import { SKIN_BASES, SKIN_BASE_BY_ID, SKIN_TYPES, skinTypeBundle } from './skinMaps'
 import { REGION_BY_GROUP } from './regions'
 import { axisResponse, axisVector, solveSlider } from './sculptHandles'
 import {
@@ -1086,6 +1203,7 @@ import {
   SKIN_TONES,
   darken,
   inheritModel3D,
+  naturalIris,
   randomizeModel3D,
   resetShape
 } from './model3d'
@@ -1095,6 +1213,12 @@ import { DEFAULT_HUMAN3D, defaultModel3D } from '../../../../../shared/character
 // (Three.js) and the inspector; every edit goes through the parent's
 // liveEdit / endEdit / commit so undo/redo and autosave work exactly as in
 // the 2D styles. See human3d/ for the engine and docs/CHARACTER_VIEW_PROPOSAL.md.
+
+/** A light preset whose backdrop is bright (its preview card needs dark text). */
+const brightLight = (lp) => {
+  const h = parseInt(lp.bg[1].slice(1), 16)
+  return 0.2126 * (h >> 16) + 0.7152 * ((h >> 8) & 255) + 0.0722 * (h & 255) > 150
+}
 
 const props = defineProps({
   model: { type: Object, required: true },
@@ -1149,16 +1273,50 @@ const ANCESTRY = [
   { key: 'asian', label: 'East Asian', color: '#d9a066' },
   { key: 'caucasian', label: 'European', color: '#e8c4a8' }
 ]
-const SKIN_SLIDERS = [
-  { key: 'flush', label: 'Rosiness' },
-  { key: 'freckles', label: 'Freckles' },
-  { key: 'moles', label: 'Moles & beauty marks' },
-  { key: 'circles', label: 'Under-eye shadows' },
-  { key: 'wrinkles', label: 'Lines & wrinkles' },
-  { key: 'sheen', label: 'Dewiness' },
-  { key: 'detail', label: 'Pores & texture' },
-  { key: 'sss', label: 'Translucency' }
+const SKIN_SLIDER_GROUPS = [
+  {
+    id: 'finish',
+    label: 'Finish',
+    sliders: [
+      { key: 'smooth', label: 'Smoothing' },
+      { key: 'evenness', label: 'Even tone' },
+      { key: 'glow', label: 'Glow' },
+      { key: 'sheen', label: 'Dewiness' },
+      { key: 'detail', label: 'Pores & texture' },
+      { key: 'poreSize', label: 'Pore size' },
+      { key: 'sss', label: 'Translucency' }
+    ]
+  },
+  {
+    id: 'colour',
+    label: 'Colour',
+    sliders: [
+      { key: 'undertone', label: 'Undertone', ends: ['Cool pink', 'Warm golden'] },
+      { key: 'flush', label: 'Rosy cheeks' },
+      { key: 'redness', label: 'Nose & ear redness' }
+    ]
+  },
+  {
+    id: 'marks',
+    label: 'Marks',
+    sliders: [
+      { key: 'freckles', label: 'Freckles' },
+      { key: 'moles', label: 'Moles & beauty marks' },
+      { key: 'circles', label: 'Under-eye shadows' },
+      { key: 'wrinkles', label: 'Lines & wrinkles' }
+    ]
+  }
 ]
+/** The chosen skin base card (unknown / old saves read as Auto). */
+const skinBaseId = computed(() =>
+  SKIN_BASE_BY_ID.has(props.model.skin?.base) ? props.model.skin.base : 'auto'
+)
+/** A skin type card writes its whole bundle into the sliders (tone, marks and lines stay). */
+function pickSkinType(id) {
+  set((m) => {
+    Object.assign(m.skin, skinTypeBundle(id))
+  })
+}
 const MAKEUP = [
   {
     id: 'lips',
@@ -1371,6 +1529,11 @@ function liveShape(id, v) {
   })
 }
 
+/** The body-proportion style in effect (unknown / missing ids read as the default). */
+const bodyStyleId = computed(() =>
+  BODY_STYLE_BY_ID.has(props.model.body.style) ? props.model.body.style : DEFAULT_BODY_STYLE
+)
+
 function heritageShare(key) {
   const b = props.model.body
   const sum = b.african + b.asian + b.caucasian || 1
@@ -1384,8 +1547,12 @@ function liveHeritage(key, v) {
     const sum = m.body.african + m.body.asian + m.body.caucasian || 1
     const rest = others.reduce((a, k) => a + m.body[k] / sum, 0)
     const left = 1 - v
+    // an automatic eye colour (never a picked one) follows the heritage
+    const [was] = naturalIris(m.body)
+    const auto = m.eyes.iris === was || m.eyes.iris === '#5b7a3a'
     for (const k of others) m.body[k] = rest > 1e-4 ? (m.body[k] / sum / rest) * left : left / 2
     m.body[key] = v
+    if (auto) [m.eyes.iris, m.eyes.irisOuter] = naturalIris(m.body)
   })
 }
 
@@ -1543,6 +1710,31 @@ function toggleGaze() {
   if (stage.value) stage.value.lookAtCamera = gaze.value
 }
 
+// Content mode — a per-viewer display setting (never saved into the look):
+// censored (default) keeps the underwear on; uncensored hides it on adult
+// characters only. Stored thumbnails and portraits are always censored.
+const CONTENT_PREF = 'ft.character3d.uncensored'
+const censored = ref(readPref(CONTENT_PREF, '0') !== '1')
+const isMinor = computed(() => !(props.model.body.age >= MIN_UNCENSORED_AGE))
+async function setCensored(on) {
+  if (on === censored.value) return
+  if (!on) {
+    const ok = await confirmDialog({
+      title: L('content.confirmTitle', 'Show uncensored?'),
+      message: L(
+        'content.confirmBody',
+        'Adult characters (18 and over) will be shown without underwear in this view. Characters under 18 always stay covered, and saved portraits and thumbnails are always censored.'
+      ),
+      confirmLabel: L('content.confirmOk', 'Show uncensored'),
+      icon: 'eye'
+    })
+    if (!ok) return
+  }
+  censored.value = on
+  writePref(CONTENT_PREF, on ? '0' : '1')
+  stage.value?.setCensored(on)
+}
+
 function flash() {
   flashOn.value = true
   setTimeout(() => (flashOn.value = false), 380)
@@ -1568,7 +1760,10 @@ function scheduleThumb() {
   thumbTimer = setTimeout(() => {
     if (!stage.value || loading.value) return
     try {
-      emit('thumb', stage.value.snapshot({ size: 160, framing: 'portrait', type: 'image/webp' }))
+      emit(
+        'thumb',
+        stage.value.snapshot({ size: 160, framing: 'portrait', type: 'image/webp', censor: true })
+      )
     } catch {
       /* a lost context mid-snapshot — the next edit retries */
     }
@@ -1579,6 +1774,7 @@ onMounted(() => {
   const s = new HumanStage(stageHost.value, { quality: quality.value })
   labelStageCanvas()
   s.lookAtCamera = gaze.value
+  s.setCensored(censored.value)
   s.onReady = () => {
     s.apply(plainModel(), true)
     s.focus('full', true)
@@ -1869,8 +2065,9 @@ function savePhoto(framing) {
 }
 
 /** For "Set as portrait" (the parent pushes it through the images pipeline). */
+/** A still for the app to STORE (portraits): always censored. */
 function snapshot(opts) {
-  return stage.value?.snapshot(opts) || ''
+  return stage.value?.snapshot({ ...opts, censor: true }) || ''
 }
 
 function onKey(key) {
@@ -2603,6 +2800,12 @@ defineExpose({ snapshot, randomize, flash, onKey })
 
 .h3e-light-card:hover {
   color: #fff;
+}
+
+.h3e-light-card.is-bright,
+.h3e-light-card.is-bright:hover {
+  color: #1d1f24;
+  border-color: rgba(0, 0, 0, 0.14);
 }
 
 .h3e-chiprow {

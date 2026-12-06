@@ -1018,3 +1018,20 @@
 :root[data-theme='ink'] .st-mark {
   border-radius: 3px;
 }
+
+/* Phones: the docked panel would be squeezed into the workspace column, so the
+   studio becomes a full-width bottom sheet over the view (the top third stays
+   visible to watch the change land). */
+@media (max-width: 640px) {
+  .studio {
+    position: fixed;
+    top: auto;
+    left: 8px;
+    right: 8px;
+    bottom: 8px;
+    width: auto;
+    max-width: none;
+    height: min(68vh, 640px);
+    z-index: 140;
+  }
+}

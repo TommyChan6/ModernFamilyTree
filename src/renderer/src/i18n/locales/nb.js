@@ -39,7 +39,7 @@ export default {
     }
   },
   topbar: {
-    search: 'Gå til en person',
+    search: 'Søk og kommandoer',
     export: 'Eksporter',
     exportImage: 'Eksporter et bilde av treet ditt',
     mode: 'Modus',
@@ -213,7 +213,7 @@ export default {
   },
   ads: {
     label: 'Annonse',
-    houseSponsor: 'fra FamilyTree',
+    houseSponsor: 'fra Kith',
     remove: 'Fjern annonser',
     dismiss: 'Skjul denne annonsen',
     house: {
@@ -239,18 +239,38 @@ export default {
       }
     }
   },
+  visit: {
+    ariaLabel: 'Besøker {title}, skrivebeskyttet',
+    readOnly: 'Skrivebeskyttet',
+    visiting: 'Besøker',
+    by: 'av {author}',
+    backToBrowse: 'Tilbake til Utforsk',
+    backToBrowseHint: 'Forlat dette treet og gå tilbake til siden i Utforsk',
+    leave: 'Mine prosjekter',
+    leaveHint: 'Forlat dette treet og gå tilbake til ditt eget prosjekt',
+    leaving: 'Tilbake til prosjektene dine',
+    readOnlyToast: 'Du besøker dette treet — det er skrivebeskyttet, så ingenting kan endres.'
+  },
   browse: {
     button: 'Utforsk',
     buttonHint: 'Utforsk slektstrær delt av fellesskapet',
     back: 'Tilbake',
     brand: 'Utforsk',
     eyebrow: 'Fellesskapets skog',
-    title: 'Vandre i skogen',
+    recent: 'Siste aktivitet',
+    featured: 'Utvalgt',
+    openTree: 'Åpne treet',
+    figCaption: 'Fig. {n} — {title}: {people} personer over {gens} generasjoner',
+    prevFeatured: 'Forrige utvalgte tre',
+    nextFeatured: 'Neste utvalgte tre',
+    scrollLeft: 'Rull til venstre',
+    scrollRight: 'Rull til høyre',
+    title: 'Delte slektstrær',
     subtitle:
-      'Slektstrær delt av andre skapere — anime-klaner, kongehus, kinesiske dynastier og sitcom-familier. Se deg rundt, ta med en kopi hjem, eller dyrk et tre sammen.',
+      'Trær andre har gjort offentlige: anime-klaner, kongehus, kinesiske dynastier, sitcom-familier. Åpne et for å se deg rundt, laste det ned eller kopiere det inn i dine egne prosjekter.',
     searchPh: 'Søk etter trær, personer, tagger eller @skapere',
     try: 'Prøv',
-    surprise: 'Overrask meg',
+    surprise: 'Tilfeldig tre',
     mockNote:
       'Forhåndsvisning — disse skaperne og trærne er eksempler til fellesskapet lanseres. Nedlastinger og poding er ekte.',
     ladderTitle: 'Hva kan jeg gjøre med andres tre?',
@@ -280,13 +300,13 @@ export default {
     },
     caps: { view: 'Utforsk', export: 'Last ned', fork: 'Pod', edit: 'Rediger sammen' },
     capsYes: {
-      view: 'Utforsk treet, personene og båndene',
+      view: 'Åpne hele treet — alle visninger, skrivebeskyttet',
       export: 'Lagre prosjektfilen',
       fork: 'Kopier det til prosjektene dine',
       edit: 'Bli med som gartner'
     },
     capsNo: {
-      view: '',
+      view: 'Bare forhåndsvisning — skaperen holder hele treet lukket',
       export: 'Holdes i glasshuset',
       fork: 'Skaperen har den eneste kopien',
       edit: 'Bare skaperen redigerer'
@@ -361,6 +381,7 @@ export default {
       views: 'visninger'
     },
     card: {
+      no: 'Nr. {n}',
       like: 'Lik',
       unlike: 'Fjern lik',
       save: 'Lagre til senere',
@@ -408,7 +429,11 @@ export default {
       commentPh: 'Si noe hyggelig…',
       post: 'Publiser',
       you: 'Du',
-      similar: 'Du vil kanskje også like'
+      similar: 'Du vil kanskje også like',
+      openTree: 'Åpne treet',
+      openTreeHint: 'Åpne hele treet i appens visninger — se deg fritt rundt; ingenting kan endres',
+      previewOnly: 'Bare forhåndsvisning',
+      openFailed: 'Kunne ikke åpne treet: {error}'
     },
     facts: {
       longest: '{name} levde lengst — {n} år',
@@ -512,6 +537,10 @@ export default {
     editColor: 'Kortfarge',
     editVisibility: 'Synlighet',
     editAccess: 'Besøkende kan',
+    explore: 'La besøkende åpne hele treet',
+    exploreOn: 'Besøkende kan åpne det i alle visninger, skrivebeskyttet — de kan ikke endre noe.',
+    exploreOff: 'Besøkende ser bare forhåndsvisningen på Utforsk-siden.',
+    exploreImplied: 'Inkludert: besøkende som kan laste ned treet, kan også åpne det.',
     save: 'Lagre',
     cancel: 'Avbryt',
     saved: 'Prosjektdetaljer lagret',
@@ -538,7 +567,8 @@ export default {
       layout_move: 'en flytting',
       layout_curve: 'en linjeform',
       layout_style: 'en nodestil',
-      layout_layout: 'en oppsettoppdatering'
+      layout_layout: 'en oppsettoppdatering',
+      layout_arrange: 'en omordning'
     }
   },
   dialog: {
@@ -691,6 +721,8 @@ export default {
   },
   map: {
     time: {
+      more: '+{n} til',
+      era: 'Epoke: {name}',
       play: 'Spill av gjennom tiden (P)',
       pause: 'Pause (P)',
       prevEvent: 'Forrige øyeblikk',
@@ -994,6 +1026,7 @@ export default {
       km2: '{n} km²'
     },
     ctx: {
+      altClick: 'Alt+klikk',
       deletePoint: 'Fjern dette hjørnet',
       rename: 'Gi nytt navn',
       duplicate: 'Dupliser',
@@ -1224,6 +1257,7 @@ export default {
       custom: 'Egendefinert farge',
       reset: 'Tilbakestill til standard',
       presets: {
+        vermilion: 'Keiserlig sinoberrød',
         periwinkle: 'Blåklokke',
         violet: 'Fiolett',
         rose: 'Rosa',
@@ -1248,7 +1282,7 @@ export default {
   help: {
     title: 'Hjelp og dokumentasjon',
     intro:
-      'Family Tree hjelper deg å kartlegge personer, relasjonene deres og hvordan de endrer seg over tid. Slik finner du fram.',
+      'Kith hjelper deg å kartlegge personer, relasjonene deres og hvordan de endrer seg over tid. Slik finner du fram.',
     gettingStarted: {
       title: 'Kom i gang',
       steps: [
@@ -1275,7 +1309,7 @@ export default {
     shortcuts: {
       title: 'Hurtigtaster',
       items: [
-        { keys: 'Ctrl / ⌘ + K', desc: 'Hopp til en person' },
+        { keys: 'Ctrl / ⌘ + K', desc: 'Søk etter personer og kjør kommandoer' },
         { keys: 'Ctrl / ⌘ + S', desc: 'Lagre et lagringspunkt' },
         { keys: 'Ctrl / ⌘ + Z', desc: 'Angre siste dataendring' },
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: 'Gjør om' },
@@ -1367,7 +1401,7 @@ export default {
     }
   },
   about: {
-    title: 'Om Family Tree',
+    title: 'Om Kith',
     tagline: 'Et lokalt-først verktøy for å kartlegge familie og relasjoner.',
     versionLabel: 'Versjon',
     creatorLabel: 'Laget av',
@@ -1406,6 +1440,10 @@ export default {
       chin: 'Hake',
       chinSide: 'Hakeside',
       jawCorner: 'Kjevevinkel',
+      chinCrease: 'Fure under leppen',
+      chinTip: 'Hakespiss',
+      jawline: 'Kjevelinje',
+      cheekHollow: 'Kinngrop',
       ear: 'Øre',
       neck: 'Hals',
       shoulder: 'Skulder',
@@ -1439,6 +1477,8 @@ export default {
     end: {
       'Wild card': 'Joker',
       'Spitting image': 'Prikk lik',
+      'Cool pink': 'Kjølig rosa',
+      'Warm golden': 'Varm gyllen',
       Narrow: 'Smal',
       Wide: 'Bred',
       Smaller: 'Mindre',
@@ -1472,6 +1512,7 @@ export default {
       Soft: 'Myk',
       Receding: 'Vikende',
       Strong: 'Kraftig',
+      Defined: 'Markert',
       Pointed: 'Spiss',
       Triangle: 'Trekant',
       Square: 'Firkantet',
@@ -1495,7 +1536,9 @@ export default {
       Coily: 'Krøllete',
       Left: 'Venstre',
       Right: 'Høyre',
-      Petite: 'Petite'
+      Petite: 'Petite',
+      Subtle: 'Subtil',
+      Bold: 'Kraftig'
     },
     rollChild: 'Lag et familieansikt',
     noParents3d: 'Gi denne personens foreldre et 3D-utseende for å arve trekk fra dem.',
@@ -1510,6 +1553,36 @@ export default {
     right: 'Høyre',
     noMatches: 'Ingen glidebrytere passer.',
     skinTone: 'Hudtone',
+    skinBaseTitle: 'Hud',
+    skinBase: {
+      auto: 'Auto',
+      classic: 'Klassisk',
+      'east-asian': 'Østasiatisk',
+      african: 'Afrikansk',
+      clean: 'Feilfri'
+    },
+    skinBaseHint: {
+      auto: 'Følger arveblandingen.',
+      classic: 'Fotohud, blandet etter alder og kjønn.',
+      'east-asian': 'Lysende, jevn K-beauty-hud med en myk rosa glød.',
+      african: 'Bygd på et foto med dyp hudtone; rikest på mørkere toner.',
+      clean: 'Ingen skjeggskygge på noe ansikt; bare fine porer.'
+    },
+    skinTypeTitle: 'Hudtype',
+    skinType: {
+      natural: 'Naturlig',
+      porcelain: 'Glasshud',
+      matte: 'Matt',
+      dewy: 'Duggfrisk',
+      sunkissed: 'Solkysset',
+      freckled: 'Fregnete',
+      rugged: 'Værbitt'
+    },
+    skinGroup: {
+      finish: 'Finish',
+      colour: 'Farge',
+      marks: 'Merker'
+    },
     style: 'Stil',
     fringeTitle: 'Pannelugg',
     hairColor: 'Farge',
@@ -1545,6 +1618,17 @@ export default {
     poseTitle: 'Positur',
     qualityTitle: 'Gjengivelseskvalitet',
     qualityHint: 'Høy legger til ambient occlusion, 4× kantutjevning og full hårtetthet.',
+    content: {
+      title: 'Innhold',
+      censored: 'Sensurert',
+      uncensored: 'Usensurert',
+      hint: 'Usensurert viser voksne figurer uten undertøy, bare i denne visningen. Lagrede portretter og miniatyrbilder er alltid sensurert.',
+      minorHint: 'Denne figuren er under 18 år, så undertøyet blir alltid på.',
+      confirmTitle: 'Vise usensurert?',
+      confirmBody:
+        'Voksne figurer (18 år og eldre) vises uten undertøy i denne visningen. Figurer under 18 år er alltid tildekket, og lagrede portretter og miniatyrbilder er alltid sensurert.',
+      confirmOk: 'Vis usensurert'
+    },
     photoPortrait: 'Portrett',
     photoFull: 'Hel kropp',
     photoView: 'Denne visningen',
@@ -1672,8 +1756,23 @@ export default {
       'chin-prominent-decr-incr': 'Hakefremspring',
       'chin-cleft-decr-incr': 'Kløft',
       'chin-jaw-drop-decr-incr': 'Kjevedybde',
-      'chin-bones-decr-incr': 'Kjevebredde',
+      'chin-bones-decr-incr': 'Kjevevinkelens høyde',
       'chin-prognathism-decr-incr': 'Underbitt',
+      'x-chin-shape': 'Hakeform',
+      'x-jaw-angle-in-out': 'Kjevevinkelens bredde',
+      'x-jaw-angle-backward-forward': 'Kjevevinkelens plassering',
+      'x-jawline-decr-incr': 'Markert kjevelinje',
+      'x-vline-decr-incr': 'V-form',
+      'x-jowl-decr-incr': 'Hengekinn',
+      'x-lowerface-decr-incr': 'Lengde nedre ansikt',
+      'x-chinfront': 'Hakens front',
+      'x-chinpoint-decr-incr': 'Hakespiss',
+      'x-chinpad-decr-incr': 'Hakeputen',
+      'x-sulcus-decr-incr': 'Fure under leppen',
+      'x-chintilt-back-forward': 'Hakevinkel',
+      'x-facesize-decr-incr': 'Størrelse nedre ansikt',
+      'x-cheekhollow-decr-incr': 'Innsunkne kinn',
+      'x-aegyosal-decr-incr': 'Aegyo-sal (smilende øyne)',
       'ear-scale-decr-incr': 'Størrelse',
       'ear-scale-vert-decr-incr': 'Høyde',
       'ear-scale-depth-decr-incr': 'Dybde',
@@ -1754,7 +1853,25 @@ export default {
       proportions: 'Proporsjoner',
       breastSize: 'Byste',
       breastFirmness: 'Bystefasthet',
-      ideal: 'Idealiser'
+      ideal: 'Idealiser',
+      stylize: 'Stilstyrke'
+    },
+    bodyStyleTitle: 'Kroppsstil',
+    bodyStyle: {
+      realistic: 'Realistisk',
+      natural: 'Naturlig',
+      heroic: 'Heroisk',
+      idol: 'Idol',
+      stylized: 'Stilisert'
+    },
+    bodyStyleHint: {
+      realistic: 'Målte proporsjoner fra virkelige mennesker (omtrent 7,5 hoder høy).',
+      natural:
+        'Spillfigur-proporsjoner: omtrent 8 hoder, lengre bein og en strammere midje. Ser fortsatt ut som et ekte menneske.',
+      heroic: 'Actionhelt-kropp: lite hode, brede skuldre, smal midje og atletisk definisjon.',
+      idol: 'Slank og langbeint som et popidol eller en MMO-figur: lite hode, lang hals, fine hender og føtter.',
+      stylized: 'Former fra animasjonsfilm: et tydeligere timeglass eller V-form på slanke lemmer.',
+      age: 'Barn beholder barnets proporsjoner; stilen dempes med alderen.'
     },
     anc: {
       african: 'Afrikansk',
@@ -1785,14 +1902,20 @@ export default {
       fast: 'Rask'
     },
     skin: {
-      flush: 'Rødme',
+      flush: 'Rosenrøde kinn',
       freckles: 'Fregner',
       moles: 'Føflekker',
       circles: 'Mørke ringer',
       wrinkles: 'Linjer og rynker',
       sheen: 'Glød',
       detail: 'Porer og tekstur',
-      sss: 'Gjennomskinnelighet'
+      sss: 'Gjennomskinnelighet',
+      smooth: 'Utjevning',
+      evenness: 'Jevn hudtone',
+      glow: 'Glød',
+      poreSize: 'Porestørrelse',
+      undertone: 'Undertone',
+      redness: 'Rød nese og ører'
     },
     makeup: {
       lips: 'Leppestift',
@@ -1844,6 +1967,7 @@ export default {
       buzz: 'Snauklipp',
       crew: 'Kortklipp',
       'side-part': 'Sideskill',
+      'two-block': 'Two-block',
       'slick-back': 'Bakoverstrøket',
       pompadour: 'Pompadour',
       undercut: 'Undercut',
@@ -1863,11 +1987,18 @@ export default {
       'twin-tails': 'Doble hestehaler',
       bun: 'Topknute',
       'man-bun': 'Mannsknute',
-      braid: 'Flette'
+      braid: 'Flette',
+      topknot: 'Toppknute med krone',
+      'half-up': 'Halvt oppsatt med knute',
+      'twin-buns': 'Doble knuter',
+      'hanging-loops': 'Hengende løkker',
+      'tang-high-bun': 'Høy Tang-knute',
+      'side-bun': 'Lav sideknute'
     },
     fringe: {
       none: 'Ingen',
       blunt: 'Rett pannelugg',
+      'see-through': 'Gjennomsiktig lugg',
       side: 'Sidelugg',
       curtain: 'Gardinlugg',
       wispy: 'Lett lugg'
@@ -1909,6 +2040,7 @@ export default {
     },
     light: {
       studio: 'Studio',
+      beauty: 'Skjønnhet',
       atelier: 'Atelier',
       cinematic: 'Filmatisk',
       daylight: 'Dagslys',
@@ -1926,7 +2058,13 @@ export default {
       athlete: 'Idrettsutøver',
       scholar: 'Lærd',
       royal: 'Kongelig',
-      knight: 'Ridder'
+      knight: 'Ridder',
+      wuxia: 'Wuxia-helt',
+      'tang-lady': 'Tang-dame',
+      'idol-f': 'Idol (kvinne)',
+      'idol-m': 'Idol (mann)',
+      actress: 'Filmskuespillerinne',
+      cute: 'Søtnos'
     },
     region: {
       portrait: 'Portrett',
@@ -1957,7 +2095,15 @@ export default {
       crop: 'Magetopp',
       dress: 'Kjole',
       gown: 'Gallakjole',
-      robe: 'Kappe',
+      oversized: 'Oversized skjorte',
+      blouse: 'Bluse',
+      hoodie: 'Hettegenser',
+      cardigan: 'Cardigan',
+      blazer: 'Blazer',
+      coat: 'Kåpe',
+      qipao: 'Qipao',
+      ruqun: 'Hanfu ruqun',
+      robe: 'Hanfu-kappe',
       armor: 'Platerustning'
     },
     bottom: {
@@ -1968,6 +2114,9 @@ export default {
       leggings: 'Leggings',
       skirt: 'Skjørt',
       'midi-skirt': 'Midiskjørt',
+      'wide-leg': 'Vide bukser',
+      pleated: 'Plissert skjørt',
+      'a-line': 'A-linjeskjørt',
       'long-skirt': 'Langt skjørt'
     },
     shoes: {
@@ -2092,6 +2241,8 @@ export default {
       squeezeShort: 'Klem lavere',
       fitAll: 'Tilpass alt',
       resetView: 'Tilbakestill visning',
+      frameSelection: 'Ramme inn utvalget',
+      frameSelectionTitle: 'Ramme inn de valgte personene og nærmeste familie (F)',
       refreshTitle: 'Oppdater oppsett — kjør slektstrealgoritmen på nytt',
       refresh: 'Oppdater oppsett',
       lockNodes: 'Lås nodeklikk',
@@ -2178,6 +2329,58 @@ export default {
       off: 'Av',
       orbitOne: '{n} ledd rundt utvalget',
       orbitOther: '{n} ledd rundt utvalget'
+    },
+    loops: {
+      title: 'Familiesløyfer',
+      around: 'Rundt',
+      anchor: { mother: 'Mor', father: 'Far', parents: 'Foreldre' },
+      children: 'Barn',
+      kids: { all: 'Alle', daughters: 'Døtre', sons: 'Sønner' },
+      depth: 'Dybde',
+      gensOne: '{n} generasjon',
+      gensOther: '{n} generasjoner',
+      show: 'Vis',
+      scope: { all: 'Alle', selection: 'Utvalg' },
+      style: 'Løyfestil',
+      styles: {
+        halo: 'Glorie',
+        lasso: 'Lasso',
+        ants: 'Marsj',
+        aurora: 'Nordlys',
+        bubble: 'Boble',
+        comet: 'Komet'
+      },
+      colour: 'Farge',
+      colours: { spectrum: 'Spektrum', lineage: 'Slektslinje', accent: 'Aksent' },
+      countOne: '{n} løyfe',
+      countOther: '{n} løyfer',
+      hint: 'Hold over en løyfe, eller en person, for å løfte familiene de hører til.',
+      needSel: 'Velg personer for å vise familiene de hører til.',
+      label: '{name} · {n} personer · {g} gen.',
+      line: {
+        one: {
+          mother: {
+            all: 'Hver mor med alle barna sine',
+            daughters: 'Hver mor med døtrene sine',
+            sons: 'Hver mor med sønnene sine'
+          },
+          father: {
+            all: 'Hver far med alle barna sine',
+            daughters: 'Hver far med døtrene sine',
+            sons: 'Hver far med sønnene sine'
+          },
+          parents: {
+            all: 'Hvert par med alle barna sine',
+            daughters: 'Hvert par med døtrene sine',
+            sons: 'Hvert par med sønnene sine'
+          }
+        },
+        deep: {
+          daughters: '{n} generasjoner ned, gjennom døtrene',
+          sons: '{n} generasjoner ned, gjennom sønnene',
+          all: '{n} generasjoner ned, gjennom alle barna'
+        }
+      }
     },
     rel: {
       rowTitle: '{count} i bruk — klikk for å isolere på lerretet',
@@ -2384,7 +2587,70 @@ export default {
   minimap: {
     title: 'Oversikt — dra for å flytte visningen'
   },
+  brand: {
+    tagline: 'Alle er knyttet til noen.'
+  },
+  loadingTips: {
+    label: 'Tips',
+    list: [
+      'Hold inne Tab i grafen for å åpne hjulet med redigeringsmoduser.',
+      'Shift-klikk to personer for å følge tråden som binder dem sammen.',
+      'Dobbeltklikk på hvem som helst for å åpne profilen deres.',
+      'Ctrl+Z angrer alt — selv når du har flyttet folk rundt i grafen.',
+      'Ctrl+S lagrer et sjekkpunkt du alltid kan gå tilbake til.',
+      'Trykk T i grafen for å vippe den til et brett; Q og E dreier den.',
+      'Alt+1 til Alt+7 hopper rett mellom visningene.',
+      'I regnearkvisningen kan du lime inn rader fra et hvilket som helst regneark — rader etter slutten blir nye personer.',
+      'Kast terningen ved navnefeltet for et navn som passer familien.',
+      'Slektskapslinsen viser hva alle er for én person — på engelsk, norsk eller kinesisk.',
+      'Rampelys setter én person midt på scenen, med alle andre i ringer etter hvor nære de er.',
+      'Folketellingen på tidsglidebryteren teller hvem som levde i året du drar til.',
+      'Gi en etikett eller et trekk en spesialeffekt — glorie, flammer, frost — i stilstudioet.',
+      'Hvert prosjekt har sitt eget fingeravtrykk: en mandala tegnet ut fra familiens form.',
+      'På kartet kan du dra en person i et bestemt år for å registrere et stopp på reisen deres.',
+      'Legg til et helt sett med epoker på én gang — verdenshistorie, århundrer, fantasytider — fra krøniken.',
+      'Dynamikklinsen fargelegger hvert bånd fra varmt til kaldt.',
+      'Klikk 墨-seglet i toppfeltet for tusjmaleri-temaet, eller skjoldet for middelalderkodeksen.',
+      'Endre hvordan alle ikoner tegnes — tuschpensel, segl, bladgull, neon — i stilstudioet → Ikoner.',
+      'Når du åpner et tre fra Utforsk, er det et skrivebeskyttet besøk: se deg rundt så mye du vil.'
+    ]
+  },
   styleStudio: {
+    icons: {
+      title: 'Ikonstil',
+      intro:
+        'Hvert ikon i appen, tegnet i én av ti familier. Segl, papirklipp og myk flis pynter også visningslisten; andre steder beholder de streken med en knute i aksentfargen.',
+      styles: {
+        line: 'Strek',
+        knot: 'Knuteaksent',
+        tile: 'Myk flis',
+        duo: 'Tofarget',
+        seal: 'Segl',
+        paper: 'Papirklipp',
+        stitch: 'Brodert',
+        brush: 'Tuschpensel',
+        gilt: 'Forgylt',
+        neon: 'Neon'
+      }
+    },
+    loading: {
+      title: 'Lasteanimasjon',
+      intro:
+        'Det som spilles mens Kith gjør klart: når du logger inn, bytter prosjekt eller åpner en profil.',
+      motions: {
+        weave: 'Veving',
+        heartbeat: 'Hjerteslag',
+        bloom: 'Tusen tråder',
+        knotspin: 'Endeløs knute',
+        ripple: 'Ringer i vannet',
+        sway: 'Lykt',
+        rotate: 'En ny hver gang'
+      },
+      preview: 'Forhåndsvis',
+      previewLabel: 'Bare en forhåndsvisning',
+      tips: 'Vis tips under lasting',
+      tipsHint: 'Et kort tips om noe du kan gjøre, under lasteanimasjonen'
+    },
     title: 'Stilstudio',
     close: 'Lukk stilstudioet',
     search: 'Finn en stilinnstilling…',
@@ -2402,6 +2668,8 @@ export default {
       bringForward: 'Hent dette laget fram'
     },
     chapters: {
+      icons: 'Ikoner',
+      loading: 'Lasting',
       theme: 'Tema',
       palette: 'Palett',
       profiles: 'Profiler',
@@ -2482,6 +2750,76 @@ export default {
     }
   },
   auras: {
+    pieces: 'Deler',
+    pieceTabs: { crest: 'Topp', sides: 'Sider', underline: 'Understrek' },
+    pieceHints: {
+      crest: 'En form som svever over noden og vipper lett.',
+      sides: 'Former som stikker ut fra sidene av noden.',
+      underline: 'En linje under navnet, i grafen og på tidslinjen.'
+    },
+    crests: {
+      none: { label: 'Ingen', hint: 'Ingenting over noden' },
+      cross: { label: 'Kors', hint: 'Et svaiende kors med lysstråler' },
+      arrow: { label: 'Pil', hint: 'En sprettende oppdragsmarkør som peker ned' },
+      star: { label: 'Stjerne', hint: 'En stjerne som snurrer som en mynt' },
+      heart: { label: 'Hjerte', hint: 'Et bankende hjerte' },
+      diamond: { label: 'Diamant', hint: 'En slipt edelsten som snurrer og glimter' },
+      crescent: { label: 'Månesigd', hint: 'En vuggende måne med en stjerne i armene' },
+      flame: { label: 'Flamme', hint: 'En svevende ildtunge' },
+      sword: { label: 'Sverd', hint: 'Et sverd som henger med spissen ned og glinser' },
+      eye: { label: 'Øye', hint: 'Et altseende øye som ser seg rundt og blunker' }
+    },
+    sides: {
+      none: { label: 'Ingen', hint: 'Ingenting på sidene' },
+      wings: { label: 'Vinger', hint: 'Fjærkledde vinger som slår sakte' },
+      batwings: { label: 'Flaggermusvinger', hint: 'Hudvinger med nervøse blafringer' },
+      horns: { label: 'Horn', hint: 'Rillede horn med glødende spisser' },
+      laurel: { label: 'Laurbær', hint: 'En laurbærkrans som springer ut blad for blad' },
+      blades: { label: 'Klinger', hint: 'To kryssede sverd bak noden' },
+      spikes: { label: 'Pigger', hint: 'En krage av pigger som pulserer etter tur' },
+      ribbons: { label: 'Bånd', hint: 'Vimpler som bølger i vinden' }
+    },
+    underlines: {
+      none: { label: 'Ingen', hint: 'Ingen linje under navnet' },
+      glow: { label: 'Neon', hint: 'Et glødende neonrør som puster' },
+      gradient: { label: 'Gradient', hint: 'Fra farge til farge, med et feiende glimt' },
+      wave: { label: 'Bølge', hint: 'En flytende bølge' },
+      double: { label: 'Dobbel', hint: 'To tynne streker og en løpende lysperle' },
+      sparkle: { label: 'Gnister', hint: 'En tynn strek med blinkende glimt' },
+      brush: { label: 'Pensel', hint: 'Et kalligrafisk penselstrøk' },
+      flourish: { label: 'Snirkel', hint: 'En sving med krøllede ender' },
+      rainbow: { label: 'Regnbue', hint: 'Alle fargetoner, som glir bortover' }
+    },
+    color2: 'Andre farge',
+    color2Hint: 'Brukes av understrekens gradient. La den stå for en matchende partnerfarge.',
+    panel: {
+      title: 'Spesialeffekter · {trait}',
+      studio: 'Åpne i stilstudioet',
+      close: 'Lukk spesialeffekter',
+      introSelect:
+        'Gi hvert valg sitt eget utseende — alle med en verdi som passer, bærer det i grafen og på tidslinjen.',
+      introOrdered:
+        'Denne egenskapen har en rekkefølge, så effekten kan følge verdien: sterkere og med skiftende farge jo høyere den er, eller nivåer over spennet.',
+      introBoolean: 'Alle som har dette avkrysset, bærer effekten i grafen og på tidslinjen.',
+      introText: 'Alle med en verdi — eller en som inneholder bestemte ord — bærer effekten.',
+      wears: 'Denne {noun}',
+      chip: 'Spesialeffekter',
+      chipLive: 'Denne verdien bærer en spesialeffekt',
+      chipAdd: 'Legg til en spesialeffekt på denne egenskapen',
+      addRule: 'Legg til en regel',
+      ideas: 'Ideer',
+      starters: {
+        glow: 'Glød etter verdien',
+        glowHint: 'Vokser og går fra kald til varm når verdien stiger',
+        tiers: 'Gull, sølv, bronse',
+        tiersHint: 'Tre nivåer over {lo} – {hi}',
+        options: 'Én per valg',
+        optionsHint: 'Hvert av de {n} valgene får sitt eget utseende',
+        single: 'Én effekt',
+        singleHint: 'Velg et utseende og hvem som bærer det',
+        singleOrdered: 'Ett utseende, skalert og farget etter verdien'
+      }
+    },
     intro:
       'Gi en tagg eller en egenskap en spesialeffekt. Alle som har den, bærer effekten i grafen og tidslinjen.',
     active: 'Aktive effekter',
@@ -2515,11 +2853,20 @@ export default {
     saveFailed: 'Kunne ikke lagre effekten',
     tagMembers: 'Alle med denne taggen',
     preview: {
+      name: 'Aurelia',
       label: 'Direkte forhåndsvisning',
       replay: 'Tenn på nytt',
       sample: 'Et eksempel ({noun}) med denne effekten'
     },
     presets: {
+      seraph: 'Serafim',
+      fiend: 'Demon',
+      nightwing: 'Nattvinge',
+      champion: 'Mester',
+      knight: 'Ridder',
+      sweetheart: 'Kjæreste',
+      oracle: 'Orakel',
+      questgiver: 'Oppdragsmarkør',
       title: 'Forhåndsvalg',
       royal: 'Kongelig',
       saint: 'Helgen',
@@ -2555,6 +2902,12 @@ export default {
     lineHint: 'Renner nedover livslinjen og langs bånd mellom to bærere.',
     noLine: 'Enkel',
     when: {
+      ramp: 'Fargen følger verdien',
+      rampHint: 'Lave verdier får den første fargen, høye den andre — blandet imellom',
+      rampLow: 'Lav ende',
+      rampHigh: 'Høy ende',
+      rampLowest: 'lavest',
+      rampHighest: 'høyest',
       title: 'Hvem bærer den',
       any: 'Alle verdier',
       is: 'Er en av',
@@ -2634,6 +2987,7 @@ export default {
       glowOnHover: 'Glød ved peking',
       starTwinkle: 'Avdøde stjerner blinker',
       unknown: 'Ukjent',
+      lineType: 'Linjetype',
       lineStyle: 'Linjestil',
       lineOpacity: 'Linjeopasitet',
       lineCurvature: 'Linjekrumming',
@@ -2728,6 +3082,55 @@ export default {
       mist: 'Tåke',
       plum: 'Plomme',
       nightsky: 'Nattehimmel'
+    },
+    lineLooks: {
+      hint: 'Hvordan linjene males: hvor de starter, selve linjen og hvor de slutter. Gi alle relasjoner samme stil, eller velg én for å gi den sitt eget uttrykk.',
+      scope: 'Relasjon',
+      all: 'Alle relasjoner',
+      custom: 'Har egen stil',
+      reset: 'Bruk felles stil',
+      inherit: 'Som alle',
+      inheritHint: 'Følger Alle relasjoner ({style})',
+      natural: 'Naturlig',
+      reverse: 'Snu',
+      reverseHint: 'La linjestilen gå motsatt vei: fra slutten tilbake til starten',
+      reverseOff: 'Bare avsmalnende, tonende, pensel- og pillinjer har en retning',
+      fxNote:
+        'En relasjon med egen linjestil beholder den; linjeeffekten pynter bare naturlige linjer.',
+      parts: {
+        start: 'Start',
+        body: 'Linje',
+        end: 'Slutt'
+      },
+      naturalHint: {
+        start: 'Ingen markering ved starten',
+        body: 'Relasjonens vanlige linje: heltrukket, eller stiplet for par, adopsjon og sosiale bånd',
+        end: 'En pil på enveisrelasjoner (forelder til barn, liker, mentor …)'
+      },
+      bodies: {
+        auto: 'Naturlig',
+        solid: 'Heltrukket',
+        dashed: 'Stiplet',
+        dotted: 'Prikket',
+        double: 'Dobbel',
+        glow: 'Glød',
+        taper: 'Avsmalnende',
+        fade: 'Tones ut',
+        brush: 'Pensel',
+        arrows: 'Piler'
+      },
+      caps: {
+        auto: 'Naturlig',
+        none: 'Ingen',
+        arrow: 'Pil',
+        chevron: 'Åpen pil',
+        dart: 'Spyd',
+        dot: 'Prikk',
+        circle: 'Ring',
+        diamond: 'Rute',
+        bar: 'Strek',
+        fade: 'Tones ut'
+      }
     },
     fxScopes: {
       lineage: {
@@ -3053,6 +3456,8 @@ export default {
     undatedHint:
       'Personer uten fødselsår kan ikke plasseres på tidslinjen. Legg til et fødselsår i profilen for å ta dem med.',
     hint: 'Dra et liv for å flytte det · Dra tomt område for å panorere · Rull for å zoome · 1–6: redigeringsverktøy',
+    hintReadOnly:
+      'Dra tomt område for å panorere · Rull for å zoome · Klikk et liv for å se hvem det er',
     empty: {
       noDatable: 'Ingen daterbare personer',
       noPeople: 'Ingen personer ennå',
@@ -3391,6 +3796,11 @@ export default {
     mortality: 'Dødsfall per tiår',
     noDeaths: 'Ingen dødsfall registrert',
     mortalityAria: 'Registrerte dødsfall per tiår. Klikk for å reise til et år.',
+    ages: 'Aldre',
+    pyramidAria: 'Alderspyramide for de levende i {year}: menn til venstre, kvinner til høyre.',
+    pyramidRow: 'Alder {band}: {male} menn · {female} kvinner · {other} andre',
+    band: '{from}–{to}',
+    bandOpen: '{from}+',
     hoverValue: '{year}: {value}',
     hoverDeaths: '{decade}: {value}'
   },
@@ -3417,6 +3827,10 @@ export default {
       addFailed: 'Kunne ikke legge til epokene'
     },
     editor: {
+      discardTitle: 'Forkaste endringene?',
+      discardBody: 'Det du har skrevet her, er ikke lagret ennå.',
+      discard: 'Forkast',
+      keepEditing: 'Fortsett å redigere',
       newEra: 'Ny epoke',
       editEra: 'Rediger epoke',
       newEvent: 'Ny hendelse',
@@ -4029,7 +4443,8 @@ export default {
   directory: {
     toolbar: {
       search: 'Søk etter personer…',
-      filters: 'Filtre'
+      filters: 'Filtre',
+      countOf: '{n} av {total} vises'
     },
     sort: {
       name: 'A–Å',
@@ -4586,6 +5001,16 @@ export default {
     }
   },
   dock: {
+    resize: 'Endre bredden på sidepanelet (piltaster; dobbeltklikk for å tilbakestille)',
+    family: 'Familie',
+    selectKin: 'Velg {name}',
+    otherTies: '+ {n} andre bånd',
+    kin: {
+      parents: 'Foreldre',
+      partners: 'Partnere',
+      siblings: 'Søsken',
+      children: 'Barn'
+    },
     expand: 'Vis panelet',
     collapse: 'Skjul panelet',
     inspector: 'Inspektør',
@@ -5150,10 +5575,19 @@ export default {
     remove: 'Slett scene'
   },
   commands: {
-    searchPh: 'Gå til en person…',
+    searchPh: 'Søk etter personer eller kjør en kommando…',
     unnamed: 'Uten navn',
     born: 'f. {year}',
-    noMatches: 'Ingen treff'
+    noMatches: 'Ingen treff',
+    goTo: 'Gå til {view}',
+    openStyle: 'Åpne stilstudioet',
+    theme: 'tema utseende',
+    help: 'hjelp taster',
+    sectionActions: 'Kommandoer',
+    sectionPeople: 'Personer',
+    footMove: 'flytt',
+    footOpen: 'åpne',
+    footSelect: 'bare velg'
   },
   starChart: {
     section: 'Stjernekartplakat',
@@ -5280,7 +5714,7 @@ export default {
     welcome: 'Velkommen',
     welcomeName: 'Velkommen, {name}',
     welcomeGuest: 'Velkommen, gjest',
-    growingTree: 'Lar slektstreet ditt vokse…',
+    growingTree: 'Vever trådene dine…',
     notProjectFile: 'Ikke en prosjektfil',
     opening: 'Åpner {name}',
     switchingProject: 'Bytter prosjekt…',
@@ -5716,6 +6150,26 @@ export default {
     }
   },
   // Navnegenerator (WILD_IDEAS C2) — terningen ved navnefeltet
+  // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  arrange: {
+    siblings: 'Sorter søsken etter alder',
+    siblingsTitle: 'Sorter søsken etter alder — barn av samme far eller mor i fødselsrekkefølge',
+    couples: 'Ordne par',
+    couplesTitle: 'Ordne par — partnere side om side',
+    ltr: 'Eldst til venstre',
+    ltrHint: 'Venstre til høyre',
+    rtl: 'Eldst til høyre',
+    rtlHint: 'Høyre til venstre',
+    maleLeft: 'Mann til venstre, kvinne til høyre',
+    maleRight: 'Kvinne til venstre, mann til høyre',
+    random: 'Tilfeldige sider',
+    scopeAll: 'Gjelder alle — velg personer for å avgrense',
+    scopeSel: 'Gjelder de {n} valgte',
+    scopeSelSiblings: 'Gjelder de {n} valgte og barna deres',
+    noSiblings: 'Ingen søsken å sortere her',
+    noCouples: 'Ingen par å ordne her',
+    refreshSel: 'Oppdater oppsettet for de {n} valgte'
+  },
   nameGen: {
     dice: 'Foreslå et navn',
     title: 'Navnegenerator',
@@ -5865,7 +6319,7 @@ export default {
       canvasLabel: 'Slektsgraf',
       altLabel: 'Slektsgrafen som liste',
       altSummary:
-        '{count} personer. Piltastene panorerer visningen; Shift gir større steg. Alt pluss en piltast flytter den valgte personen. Ctrl pluss en piltast hopper til nærmeste person i den retningen. Enter åpner profilen, mellomrom legger den gjeldende personen til eller fjerner den fra utvalget, Escape fjerner utvalget. Pluss, minus, null og Home zoomer og tilpasser; hakeparenteser eller Page Up og Page Down flytter mellom personer; hold W for å åpne handlingshjulet (enkelttastsnarveier kan slås av i innstillingene). Tab forlater lerretet.',
+        '{count} personer. Piltastene panorerer visningen; Shift gir større steg. Alt pluss en piltast flytter den valgte personen. Ctrl pluss en piltast hopper til nærmeste person i den retningen. Enter åpner profilen, mellomrom legger den gjeldende personen til eller fjerner den fra utvalget, Escape fjerner utvalget. Pluss, minus, null og Home zoomer og tilpasser; F rammer inn utvalget; hakeparenteser eller Page Up og Page Down flytter mellom personer; hold W for å åpne handlingshjulet (enkelttastsnarveier kan slås av i innstillingene). Tab forlater lerretet.',
       altNoSelection: 'Ingen er valgt.',
       altSelected: 'Valgt: {names}.',
       altOpenDirectory: 'Åpne katalogen',

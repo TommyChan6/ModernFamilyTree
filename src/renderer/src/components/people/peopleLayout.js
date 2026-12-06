@@ -59,6 +59,40 @@ export function rowWindow(scrollTop, viewH, count, cols, opts = {}) {
   }
 }
 
+// ── Scroll seek (skeleton placeholders during fast flings) ──────────────────
+// Velocities in px/ms, smoothed with an exponential moving average. A fling has
+// to clearly outrun normal wheel scrolling (~1–3 px/ms) to start seeking, and
+// must slow well below that before it stops — the gap keeps it from flickering.
+export const SEEK_ENTER = 6
+export const SEEK_EXIT = 1.5
+const SEEK_SMOOTH = 0.6 // weight of the newest sample
+
+// One scroll sample → the next { seeking, speed }. `dy` px moved over `dt` ms
+// since the previous sample; a first sample after a pause (dt unknown or long)
+// counts as standing still, so a lone programmatic jump never starts seeking.
+export function seekStep(seeking, speed, dy, dt) {
+  const v = dt > 0 && dt < 250 ? Math.abs(dy) / dt : 0
+  const s = (speed || 0) * (1 - SEEK_SMOOTH) + v * SEEK_SMOOTH
+  return { seeking: seeking ? s >= SEEK_EXIT : s > SEEK_ENTER, speed: s }
+}
+
+// Which skeleton placeholders to upgrade to real cards next: those on screen
+// first (top to bottom), then the overscan rows, at most `max` per frame so a
+// settle never mounts a whole screen of cards in one frame.
+//   entries — [{ id, i }] skeletons still in the window (i = list index)
+//   viewStart/viewEnd — list-index range that is actually on screen
+export function pickHydration(entries, viewStart, viewEnd, max) {
+  const onScreen = []
+  const rest = []
+  for (const e of entries) (e.i >= viewStart && e.i < viewEnd ? onScreen : rest).push(e)
+  onScreen.sort((a, b) => a.i - b.i)
+  rest.sort((a, b) => Math.abs(a.i - viewStart) - Math.abs(b.i - viewStart))
+  return onScreen
+    .concat(rest)
+    .slice(0, Math.max(0, max))
+    .map((e) => e.id)
+}
+
 // ── Person display helpers ──────────────────────────────────────────────────
 // Deceased only if a death date exists and is at or before the reference year
 // (people with a future "death" date are still alive as of `refYear`).

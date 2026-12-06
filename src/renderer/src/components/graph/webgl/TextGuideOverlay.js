@@ -13,12 +13,16 @@ import { translate } from '../../../i18n'
 import { defaultNameLabel } from '../../../lib/dataLabels'
 import { RING_LABELS, OUTSIDERS_LABEL } from '../spotlightLayout'
 import { popRing } from './popAnim.js'
+import { FamilyLoopsDrawer } from './familyLoopsDraw.js'
+import { drawUnderline } from '../../auras/underlineDraw.js'
 
 // The pure layout modules (familyTreeLayout, guideLines, layout3D, spotlight)
 // emit stable English guide labels ('Gen 3', 'New Gen', 'Now · 1990', ring
 // names) so they stay i18n-free and testable; the canvas translates them as it
 // draws. The owning views redraw on a locale change.
 const RING_KEYS = ['main', 'inner', 'close', 'extended', 'distant', 'far', 'edge']
+// Room around a kin pill sprite for its glow and tail.
+const KIN_PAD = 12
 
 /** A guide label as display text in the active language. */
 export function guideLabelText(label) {
@@ -61,6 +65,15 @@ export class TextGuideOverlay {
     this.guides = [] // [{ y, label, kind:'year'|'gen', opacity }]
     this.currentYear = null // { y, label, opacity }
     this.genPreview = null // { y, label, opacity }
+    // Focus pane → Family loops (see familyLoopsDraw.js); `wantsFrame` asks the
+    // renderer for another frame while loops animate / fade.
+    this.loops = new FamilyLoopsDrawer()
+    this.wantsFrame = false
+  }
+
+  /** The family loop under a screen point (smallest wins), or null. */
+  loopAt(x, y) {
+    return this.loops.loopAt(x, y)
   }
 
   setCamera(t) {
@@ -68,6 +81,23 @@ export class TextGuideOverlay {
   }
   setTheme(isLight) {
     this.light = isLight
+    this._readAccent()
+  }
+
+  // The user's accent (Settings → General) for the selected name, the Now line,
+  // the new-row preview and the curve handles — read from the CSS tokens on
+  // every theme / accent change (the renderer's setTheme), never hard-coded.
+  _readAccent() {
+    let rgb = '108, 142, 245',
+      text = '#6c8ef5'
+    try {
+      const cs = getComputedStyle(document.documentElement)
+      rgb = cs.getPropertyValue('--accent-rgb').trim() || rgb
+      text = cs.getPropertyValue('--accent-text').trim() || `rgb(${rgb})`
+    } catch {
+      /* no DOM (tests) — keep the defaults */
+    }
+    this._acc = { rgb, text }
   }
   setInk(mode) {
     this.ink = mode || null
@@ -92,22 +122,24 @@ export class TextGuideOverlay {
   _colors() {
     const l = this.light
     if (this.ink) return this._inkColors()
+    if (!this._acc) this._readAccent()
+    const A = (a) => `rgba(${this._acc.rgb},${a})`
     return {
       name: l ? '#4a5068' : 'rgba(232,234,246,0.85)',
       age: l ? '#9099b8' : 'rgba(158,163,184,0.85)',
-      sel: '#6c8ef5',
+      sel: this._acc.text,
       yearStroke: l ? 'rgba(0,0,0,0.10)' : 'rgba(232,234,246,0.12)',
       yearFill: l ? 'rgba(0,0,0,0.42)' : 'rgba(232,234,246,0.5)',
       genStroke: l ? 'rgba(0,0,0,0.08)' : 'rgba(232,234,246,0.10)',
       genFill: l ? 'rgba(0,0,0,0.20)' : 'rgba(232,234,246,0.25)',
-      cyStroke: l ? 'rgba(108,142,245,0.75)' : 'rgba(108,142,245,0.65)',
-      cyFill: l ? 'rgba(108,142,245,0.9)' : 'rgba(108,142,245,0.85)',
-      pvStroke: l ? 'rgba(108,142,245,0.45)' : 'rgba(108,142,245,0.35)',
-      pvFill: l ? 'rgba(108,142,245,0.55)' : 'rgba(108,142,245,0.45)',
-      handleArm: l ? 'rgba(108,142,245,0.7)' : 'rgba(108,142,245,0.75)',
-      handleFill: '#6c8ef5',
+      cyStroke: A(l ? 0.75 : 0.65),
+      cyFill: A(l ? 0.9 : 0.85),
+      pvStroke: A(l ? 0.45 : 0.35),
+      pvFill: A(l ? 0.55 : 0.45),
+      handleArm: A(l ? 0.7 : 0.75),
+      handleFill: A(1),
       handleRing: l ? '#ffffff' : '#e8eaf6',
-      handleGlow: 'rgba(108,142,245,0.8)'
+      handleGlow: A(0.8)
     }
   }
 
@@ -224,6 +256,9 @@ export class TextGuideOverlay {
       ctx.globalAlpha = 1
     }
 
+    // ---- family loops (under names, pops and pills) ----
+    this.wantsFrame = this.loops.draw(ctx, opts.familyLoops || null, t, this.w, this.h)
+
     // ---- node labels (screen space, culled + LOD) ----
     // ---- Spotlight layout: the stage light, ring guides, the lead's halo ----
     if (opts.spotlight) this._drawSpotlight(opts.spotlight, opts)
@@ -232,6 +267,7 @@ export class TextGuideOverlay {
     if (opts.pops?.length) this._drawPops(opts, c)
 
     if (opts.showLabels) this._drawLabels(opts, c)
+    if (opts.peek?.length) this._drawPeek(opts, c)
 
     // ---- kinship lens: the reveal ripple + kin-name pills above nodes ----
     if (opts.kinLens) this._drawKin(opts.kinLens, opts)
@@ -358,6 +394,9 @@ export class TextGuideOverlay {
       ctx.font = nameFont
       ctx.fillStyle = opts.selectedId === n.id ? c.sel : c.name
       const age = opts.showAge && opts.ageOf ? opts.ageOf(n) : null
+      // An aura's name underline sits under the name (not the age), drawn
+      // first so the letters' descenders stay on top of it.
+      const ul = opts.underlineOf ? opts.underlineOf(n) : null
       if (age != null) {
         // Center the name + age pair as one unit under the node.
         const nameW = ctx.measureText(first).width
@@ -365,6 +404,8 @@ export class TextGuideOverlay {
         const ageW = ctx.measureText(String(age)).width
         const gap = 4 * t.k
         const x0 = s.x - (nameW + gap + ageW) / 2
+        if (ul) drawUnderline(ctx, ul, x0, x0 + nameW, y, fontPx, opts.auraTime || 0, op)
+        ctx.globalAlpha = op
         ctx.textAlign = 'left'
         ctx.font = nameFont
         ctx.fillText(first, x0, y)
@@ -373,12 +414,64 @@ export class TextGuideOverlay {
         ctx.fillText(String(age), x0 + nameW + gap, y)
         ctx.textAlign = 'center'
       } else {
+        if (ul) {
+          const nameW = ctx.measureText(first).width
+          drawUnderline(
+            ctx,
+            ul,
+            s.x - nameW / 2,
+            s.x + nameW / 2,
+            y,
+            fontPx,
+            opts.auraTime || 0,
+            op
+          )
+          ctx.globalAlpha = op
+        }
         ctx.fillText(first, s.x, y)
       }
       if (ps !== 1) ctx.restore()
     }
     ctx.globalAlpha = 1
     if (spaced) ctx.letterSpacing = '0px'
+  }
+
+  // Name peek: zoomed out past the label LOD (or with names off), the hovered
+  // and selected people still show who they are — a small pill above the node.
+  _drawPeek(opts, c) {
+    const ctx = this.ctx,
+      t = this.transform,
+      gs = opts.gs
+    const fontPx = gs.labelSize * t.k * (this.ink ? 1.3 : 1)
+    if (opts.showLabels && fontPx >= 7) return // the regular labels already say it
+    ctx.save()
+    ctx.font = this.ink ? `14px ${INK_FONTS.kai}` : '600 12px system-ui, sans-serif'
+    ctx.textAlign = 'center'
+    ctx.textBaseline = 'middle'
+    const bg = this.ink ? c.halo : this.light ? 'rgba(255,255,255,0.94)' : 'rgba(15,17,23,0.86)'
+    for (const n of opts.peek) {
+      const text = n.graph_label ?? (n.name ? n.name.split(' ')[0] : '')
+      if (!text) continue
+      const s = worldToScreen(n.x, n.y, t)
+      if (s.x < -40 || s.x > this.w + 40 || s.y < -40 || s.y > this.h + 40) continue
+      const r = (opts.radiusOf ? opts.radiusOf(n) : gs.nodeRadius) * t.k * (s.s ?? 1)
+      const w = ctx.measureText(text).width + 14,
+        h = 20
+      const x = s.x - w / 2,
+        y = s.y - Math.max(r, 3) - h - 6
+      ctx.globalAlpha = 1
+      ctx.beginPath()
+      if (ctx.roundRect) ctx.roundRect(x, y, w, h, h / 2)
+      else ctx.rect(x, y, w, h)
+      ctx.fillStyle = bg
+      ctx.fill()
+      ctx.lineWidth = 1
+      ctx.strokeStyle = opts.selectedIds?.has(n.id) ? c.sel : c.genStroke
+      ctx.stroke()
+      ctx.fillStyle = opts.selectedIds?.has(n.id) ? c.sel : c.name
+      ctx.fillText(text, s.x, y + h / 2 + 0.5)
+    }
+    ctx.restore()
   }
 
   // 水墨 labels: names brushed in 楷书 with a soft paper halo (so a stroke passing
@@ -417,11 +510,29 @@ export class TextGuideOverlay {
       if (!sp) {
         // Very large text (deep zoom, a handful of labels): draw it directly.
         if (occ) op *= this._coveredFactor(occ, null, first, s, y, fontPx, ps)
-        this._drawInkLabelDirect(first, age, s.x, y, fontPx, ps, op, opts.selectedId === n.id, c)
+        const ulD = opts.underlineOf ? opts.underlineOf(n) : null
+        this._drawInkLabelDirect(
+          first,
+          age,
+          s.x,
+          y,
+          fontPx,
+          ps,
+          op,
+          opts.selectedId === n.id,
+          c,
+          ulD,
+          opts.auraTime || 0
+        )
         continue
       }
       const k = devPx / sp.B / dpr // sprite device px -> CSS px at this label's size
       if (occ) op *= this._coveredFactor(occ, sp.nameW * k, first, s, y, fontPx, ps)
+      const ul = opts.underlineOf ? opts.underlineOf(n) : null
+      if (ul) {
+        const nx = s.x + (sp.pad - sp.ax) * k
+        drawUnderline(ctx, ul, nx, nx + sp.nameW * k, y, fontPx * ps, opts.auraTime || 0, op)
+      }
       ctx.globalAlpha = op
       ctx.drawImage(sp.canvas, s.x - sp.ax * k, y - sp.ay * k, sp.w * k, sp.h * k)
     }
@@ -511,7 +622,7 @@ export class TextGuideOverlay {
         img = canvas
       }
     }
-    const sp = { canvas: img, w, h, ax: pad + (nameW + ageW) / 2, ay, B, nameW }
+    const sp = { canvas: img, w, h, ax: pad + (nameW + ageW) / 2, ay, B, nameW, pad }
     this._sprites.set(key, sp)
     if (this._sprites.size > 700) {
       let drop = 200
@@ -527,9 +638,10 @@ export class TextGuideOverlay {
   _clearSprites() {
     for (const v of this._sprites.values()) v.canvas.close?.()
     this._sprites.clear()
+    this._kinPills = null // kin pills too (they may use the ink face)
   }
 
-  _drawInkLabelDirect(first, age, cx, y, fontPx, ps, op, selected, c) {
+  _drawInkLabelDirect(first, age, cx, y, fontPx, ps, op, selected, c, ul = null, auraTime = 0) {
     const ctx = this.ctx
     const font = `${fontPx.toFixed(1)}px ${INK_FONTS.kai}`
     const ageFont = `${(fontPx * 0.78).toFixed(1)}px ${INK_FONTS.kai}`
@@ -553,6 +665,10 @@ export class TextGuideOverlay {
       ctx.font = font
     }
     const x0 = cx - (nameW + ageW) / 2
+    if (ul) {
+      drawUnderline(ctx, ul, x0, x0 + nameW, y, fontPx, auraTime, op)
+      ctx.globalAlpha = op
+    }
     ctx.textAlign = 'left'
     ctx.strokeText(first, x0, y)
     ctx.fillStyle = selected ? c.sel : c.name
@@ -892,7 +1008,8 @@ export class TextGuideOverlay {
     cands.sort((a, b) => a.L.rank - b.L.rank)
 
     ctx.save()
-    ctx.font = this.ink ? `13px ${INK_FONTS.kai}` : '700 10.5px system-ui, sans-serif'
+    const font = this.ink ? `13px ${INK_FONTS.kai}` : '700 10.5px system-ui, sans-serif'
+    ctx.font = font
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
     const placed = []
@@ -909,8 +1026,8 @@ export class TextGuideOverlay {
     let drawn = 0
     for (const c of cands) {
       if (drawn > 260) break
-      const tw = ctx.measureText(c.L.text).width
-      const w = tw + 14
+      const pill = this._kinPill(c.L.text, c.L.color, bg, font)
+      const w = pill.w
       const h = 17
       const x = c.s.x - w / 2
       const y = c.s.y - liftOf(c) - h + (1 - c.p) * 10
@@ -925,33 +1042,60 @@ export class TextGuideOverlay {
       placed.push({ x, y, w, h })
       drawn++
       ctx.globalAlpha = c.p
-      // pill
-      ctx.beginPath()
-      if (ctx.roundRect) ctx.roundRect(x, y, w, h, h / 2)
-      else ctx.rect(x, y, w, h)
-      ctx.fillStyle = bg
-      ctx.shadowColor = c.L.color
-      ctx.shadowBlur = 8
-      ctx.fill()
-      ctx.shadowBlur = 0
-      ctx.lineWidth = 1
-      ctx.strokeStyle = c.L.color
-      ctx.globalAlpha = c.p * 0.75
-      ctx.stroke()
-      // tail pointing at the node
-      ctx.globalAlpha = c.p * 0.6
-      ctx.beginPath()
-      ctx.moveTo(c.s.x - 3, y + h)
-      ctx.lineTo(c.s.x, y + h + 4)
-      ctx.lineTo(c.s.x + 3, y + h)
-      ctx.fillStyle = c.L.color
-      ctx.fill()
-      // text
-      ctx.globalAlpha = c.p
-      ctx.fillStyle = c.L.color
-      ctx.fillText(c.L.text, c.s.x, y + h / 2 + 0.5)
+      ctx.drawImage(pill.canvas, x - KIN_PAD, y - KIN_PAD, w + KIN_PAD * 2, h + KIN_PAD * 2)
     }
     ctx.restore()
+  }
+
+  // One kin pill (glow, fill, rim, tail, text) painted once into a sprite and
+  // blitted per frame: shadowBlur on hundreds of pills every frame was the
+  // lens's whole frame budget. Cached by text / colour / ground / font / dpr.
+  _kinPill(text, color, bg, font) {
+    const key = `${text}|${color}|${bg}|${font}|${this.dpr}`
+    let p = this._kinPills?.get(key)
+    if (p) return p
+    if (!this._kinPills || this._kinPills.size > 600) this._kinPills = new Map()
+    const m = this.ctx
+    m.save()
+    m.font = font
+    const w = m.measureText(text).width + 14
+    m.restore()
+    const h = 17
+    const dpr = this.dpr || 1
+    const cv = document.createElement('canvas')
+    cv.width = Math.ceil((w + KIN_PAD * 2) * dpr)
+    cv.height = Math.ceil((h + KIN_PAD * 2) * dpr)
+    const g = cv.getContext('2d')
+    g.scale(dpr, dpr)
+    g.translate(KIN_PAD, KIN_PAD)
+    g.beginPath()
+    if (g.roundRect) g.roundRect(0, 0, w, h, h / 2)
+    else g.rect(0, 0, w, h)
+    g.fillStyle = bg
+    g.shadowColor = color
+    g.shadowBlur = 8 * dpr
+    g.fill()
+    g.shadowBlur = 0
+    g.lineWidth = 1
+    g.strokeStyle = color
+    g.globalAlpha = 0.75
+    g.stroke()
+    // tail pointing at the node
+    g.globalAlpha = 0.6
+    g.beginPath()
+    g.moveTo(w / 2 - 3, h)
+    g.lineTo(w / 2, h + 4)
+    g.lineTo(w / 2 + 3, h)
+    g.fillStyle = color
+    g.fill()
+    g.globalAlpha = 1
+    g.font = font
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(text, w / 2, h / 2 + 0.5)
+    p = { canvas: cv, w }
+    this._kinPills.set(key, p)
+    return p
   }
 
   // h: { s, c1, c2, t } in WORLD coords, plus `hot` ('a' | 'b' | null) — the

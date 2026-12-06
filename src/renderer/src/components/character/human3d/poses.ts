@@ -36,14 +36,54 @@ export interface PoseDef {
 // lowering the arms means straightening the elbow too: a negative flex. The
 // palm turns toward the thigh with an intrinsic 'roll' — an extrinsic twist
 // after the swing would cone the forearm out of line. Calibrated in side view.
+// The drop is shared out over the shoulder girdle (clavicle → shoulder01 →
+// upper arm) the way a real arm hangs: with all of it on the shoulder joint,
+// linear skinning crushed the deltoid up into a high, square hump over a
+// flat trapezius line — "coat-hanger", shrugged shoulders.
+// The rest upper arm stands ~40° off vertical. A relaxed arm does NOT hang
+// plumb against the trunk: the lats and the hip hold the elbow a few degrees
+// out (a small window shows at the waist), the elbow stays softly bent and
+// the forearm angles out by part of the carrying angle (≈ 10° men / 14°
+// women measured in supination; less with the palm turned to the thigh), so
+// the hands hang just beside the thighs. Dropping the arm the full 43° tucked
+// it into the body.
+// The clavicles stay nearly level and a little drawn back (game idles stand
+// with "proud" shoulders): a −7° clavicle drop left a long, steep trapezius
+// slope that read as narrow, sloping, tired shoulders, worst on men.
 const ARMS_DOWN: PoseOp[] = [
-  ['clavicle.L', 'z', -4],
-  ['upperarm01.L', 'z', -37],
-  ['upperarm01.L', 'flex', -4],
-  ['lowerarm01.L', 'roll', 35],
-  ['lowerarm01.L', 'flex', -42],
-  ['lowerarm01.L', 'z', 6],
-  ['wrist.L', 'flex', 0]
+  ['clavicle.L', 'z', -4.5],
+  ['clavicle.L', 'y', 4],
+  ['shoulder01.L', 'z', -5],
+  ['upperarm01.L', 'z', -24.5],
+  ['upperarm01.L', 'flex', -2],
+  ['lowerarm01.L', 'roll', 55],
+  ['lowerarm01.L', 'flex', -32],
+  ['lowerarm01.L', 'z', 0],
+  ['wrist.L', 'flex', 4]
+]
+
+/**
+ * The rest pose stands with the legs splayed ~6° (ankle joints 33–39 cm
+ * apart, a wide straddle); relaxed standing puts the ankles about under the
+ * hip joints. The foot turns back so the sole stays flat on the floor.
+ */
+const EASY_STANCE: PoseOp[] = [
+  ['upperleg01.L', 'z', -4.5],
+  ['foot.L', 'z', 4.5]
+]
+
+/**
+ * Upright carriage. MakeHuman's rest skeleton slouches: the neck leans ~20°
+ * forward off a flat upper back, so the head hangs ahead of the shoulders in
+ * profile (forward-head posture) — the opposite of a game character's idle.
+ * A little thoracic extension lifts the chest, the neck comes back over the
+ * shoulders and the head tips forward again to keep the gaze level.
+ */
+const UPRIGHT: PoseOp[] = [
+  ['spine02', 'x', -2],
+  ['spine01', 'x', -3],
+  ['neck01', 'x', -5],
+  ['head', 'x', 3]
 ]
 
 /** Relaxed fingers: a soft natural curl. */
@@ -85,7 +125,12 @@ const R = (ops: PoseOp[]) => mirrorOps(ops)
 
 export const POSES: PoseDef[] = [
   { id: 'apose', icon: 'accessibility', label: 'A-pose', ops: [] },
-  { id: 'relaxed', icon: 'sofa', label: 'Relaxed', ops: [...ARMS_DOWN, ...SOFT_HAND] },
+  {
+    id: 'relaxed',
+    icon: 'sofa',
+    label: 'Relaxed',
+    ops: [...ARMS_DOWN, ...SOFT_HAND, ...EASY_STANCE, ...UPRIGHT]
+  },
   {
     id: 'contrapposto',
     icon: 'person-standing',
@@ -277,14 +322,19 @@ const E = 'expr/'
 export const EXPRESSIONS: ExpressionDef[] = [
   { id: 'neutral', icon: 'meh', label: 'Neutral', units: {} },
   {
+    // a soft closed-mouth smile: the corners widen and lift, the lips
+    // stretch back against the teeth and press lightly together (the corner
+    // puller alone left them pushed forward — a pursed smirk), the cheeks
+    // push the lower lids up
     id: 'smile',
     icon: 'smile',
     label: 'Smile',
     units: {
-      'mouth-corner-puller': 0.55,
-      'mouth-elevation': 0.1,
-      'eye-left-slit': 0.15,
-      'eye-right-slit': 0.15
+      'mouth-corner-puller': 0.4,
+      'mouth-retraction': 0.35,
+      'mouth-compression': 0.15,
+      'eye-left-slit': 0.22,
+      'eye-right-slit': 0.22
     }
   },
   {

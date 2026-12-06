@@ -30,7 +30,7 @@
         role="listitem"
         :aria-setsize="count"
         :aria-posinset="s.i + 1"
-        :class="{ 'is-focus': s.i === focusedIndex }"
+        :class="{ 'is-focus': s.i === focusedIndex, 'is-near': s.near }"
         :style="s.style"
         @click="onSlotClick($event, s)"
       >
@@ -64,12 +64,14 @@
 
     <!-- HUD: focused person caption + scrubber -->
     <div v-if="persons.length" class="stage-hud" @pointerdown.stop>
-      <Transition name="stage-cap" mode="out-in">
-        <div :key="focused?.id" class="stage-caption" aria-live="polite" aria-atomic="true">
+      <!-- One live region; only its inner line re-keys, with a CSS-only rise-in
+           (a <Transition> here forced a full-page reflow on every card step). -->
+      <div class="stage-caption" aria-live="polite" aria-atomic="true">
+        <div :key="focused?.id" class="stage-cap-line">
           <span class="stage-cap-name">{{ focused?.name || t('directory.common.unnamed') }}</span>
           <span class="stage-cap-sub">{{ capSub }}</span>
         </div>
-      </Transition>
+      </div>
       <div class="stage-scrub">
         <button
           type="button"
@@ -274,6 +276,10 @@ watch(count, (n) => {
 // ── Per-mode card placement ─────────────────────────────────────────────────
 const WINDOW = { wheel: 8, flow: 6, fan: 10, deck: 6 }
 
+// Brightness in 4% steps: during a spin each card's filter only changes a few
+// times instead of every frame (a filter change re-rasterizes the card).
+const bright = (v) => `brightness(${(Math.round(v * 25) / 25).toFixed(2)})`
+
 function styleFor(i) {
   const d = i - pos.value
   const ad = Math.abs(d)
@@ -289,7 +295,7 @@ function styleFor(i) {
     const R = Math.min(980, Math.max(300, (CARD_W * 0.66) / Math.tan((stepDeg * Math.PI) / 360)))
     const angle = d * stepDeg
     transform = `translateZ(${-R}px) rotateY(${-angle}deg) translateZ(${R}px)`
-    filter = `brightness(${Math.max(0.45, 1 - ad * 0.13)})`
+    filter = bright(Math.max(0.45, 1 - ad * 0.13))
   } else if (props.mode === 'flow') {
     const a = Math.max(-1, Math.min(1, d))
     const x = d * 118 + a * 64
@@ -297,18 +303,18 @@ function styleFor(i) {
     const rot = -a * 52
     const s = 1 + (1 - Math.abs(a)) * 0.07
     transform = `translateX(${x}px) translateZ(${z}px) rotateY(${rot}deg) scale(${s})`
-    filter = `brightness(${Math.max(0.5, 1 - ad * 0.09)})`
+    filter = bright(Math.max(0.5, 1 - ad * 0.09))
   } else if (props.mode === 'fan') {
     const angle = Math.max(-80, Math.min(80, d * 7.5))
     const pop = Math.max(0, 1 - ad)
     transform = `rotate(${angle}deg) translateY(${-pop * 44}px) scale(${1 + pop * 0.05})`
-    filter = `brightness(${Math.max(0.55, 1 - ad * 0.05)})`
+    filter = bright(Math.max(0.55, 1 - ad * 0.05))
   } else {
     // deck
     if (d >= 0) {
       const alt = ((i % 2) * 2 - 1) * Math.min(d, 3) * 1.5
       transform = `translateY(${d * 9}px) translateZ(${-d * 30}px) rotate(${alt}deg)`
-      filter = `brightness(${Math.max(0.5, 1 - d * 0.09)})`
+      filter = bright(Math.max(0.5, 1 - d * 0.09))
       if (d > 4.2) opacity = Math.max(0, 1 - (d - 4.2))
       zIndex = 1000 - Math.round(d * 10)
     } else {
@@ -331,7 +337,8 @@ const slots = computed(() => {
   const hi = Math.min(n - 1, c + W)
   const out = []
   for (let i = lo; i <= hi; i++) {
-    out.push({ p: props.persons[i], i, style: styleFor(i) })
+    // Only the cards around the focus carry the (costly) floor reflection.
+    out.push({ p: props.persons[i], i, style: styleFor(i), near: Math.abs(i - pos.value) < 2.5 })
   }
   return out
 })
@@ -510,7 +517,7 @@ const capSub = computed(() => {
   backface-visibility: hidden;
 }
 /* Coverflow reflections on the glossy floor. */
-.stage-flow .stage-slot {
+.stage-flow .stage-slot.is-near {
   -webkit-box-reflect: below 12px linear-gradient(transparent 72%, rgba(0, 0, 0, 0.28));
 }
 /* The focused card gets a grounding shadow so it reads "in front". */
@@ -594,10 +601,20 @@ const capSub = computed(() => {
   }
 }
 .stage-caption {
+  max-width: 420px;
+}
+.stage-cap-line {
   display: flex;
   align-items: baseline;
   gap: 9px;
-  max-width: 420px;
+  min-width: 0;
+  animation: stage-cap-in 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+@keyframes stage-cap-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
 }
 .stage-cap-name {
   font-size: 15px;
@@ -615,24 +632,6 @@ const capSub = computed(() => {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.stage-cap-enter-active {
-  transition:
-    opacity 0.18s ease,
-    transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
-}
-.stage-cap-leave-active {
-  transition:
-    opacity 0.12s ease,
-    transform 0.12s ease;
-}
-.stage-cap-enter-from {
-  opacity: 0;
-  transform: translateY(7px);
-}
-.stage-cap-leave-to {
-  opacity: 0;
-  transform: translateY(-7px);
 }
 
 .stage-scrub {
@@ -724,6 +723,7 @@ const capSub = computed(() => {
 
 @media (prefers-reduced-motion: reduce) {
   .stage-dust i,
+  .stage-cap-line,
   .stage-deal,
   .stage-hud,
   .stage-burst i {

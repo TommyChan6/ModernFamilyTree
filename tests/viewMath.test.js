@@ -10,6 +10,10 @@ import {
   columnCount,
   gridHeight,
   rowWindow,
+  seekStep,
+  pickHydration,
+  SEEK_ENTER,
+  SEEK_EXIT,
   ageOf,
   isDeceased,
   CARD_W,
@@ -222,6 +226,44 @@ describe('People view — rowWindow', () => {
   it('handles an empty list without dividing by an empty grid', () => {
     const w = rowWindow(0, 600, 0, 4)
     expect(w).toMatchObject({ startIndex: 0, endIndex: 0, offsetY: PAD })
+  })
+})
+
+describe('People view — scroll seek', () => {
+  it('starts seeking only on a sustained fast fling, never on a lone jump', () => {
+    // A programmatic jump after a pause (unknown / long dt) counts as standing still.
+    expect(seekStep(false, 0, 50000, 0).seeking).toBe(false)
+    expect(seekStep(false, 0, 50000, 900).seeking).toBe(false)
+    // Ordinary wheel scrolling (~2 px/ms) never seeks.
+    let st = { seeking: false, speed: 0 }
+    for (let i = 0; i < 20; i++) st = seekStep(st.seeking, st.speed, 32, 16)
+    expect(st.seeking).toBe(false)
+    // A fling well past SEEK_ENTER does.
+    st = { seeking: false, speed: 0 }
+    for (let i = 0; i < 4; i++) st = seekStep(st.seeking, st.speed, (SEEK_ENTER + 4) * 16, 16)
+    expect(st.seeking).toBe(true)
+  })
+
+  it('keeps seeking between the thresholds (hysteresis) and stops below SEEK_EXIT', () => {
+    const mid = ((SEEK_ENTER + SEEK_EXIT) / 2) * 16
+    let st = { seeking: true, speed: SEEK_ENTER + 1 }
+    for (let i = 0; i < 10; i++) st = seekStep(st.seeking, st.speed, mid, 16)
+    expect(st.seeking).toBe(true)
+    for (let i = 0; i < 10; i++) st = seekStep(st.seeking, st.speed, 4, 16)
+    expect(st.seeking).toBe(false)
+    // …and the same middling speed does not START seeking.
+    let idle = { seeking: false, speed: 0 }
+    for (let i = 0; i < 10; i++) idle = seekStep(idle.seeking, idle.speed, mid, 16)
+    expect(idle.seeking).toBe(false)
+  })
+
+  it('hydrates on-screen placeholders first, top down, then the nearest overscan', () => {
+    const entries = [30, 2, 12, 10, 25, 11, 8].map((i) => ({ id: 'p' + i, i }))
+    // On screen: indices 10..20
+    expect(pickHydration(entries, 10, 20, 3)).toEqual(['p10', 'p11', 'p12'])
+    expect(pickHydration(entries, 10, 20, 5)).toEqual(['p10', 'p11', 'p12', 'p8', 'p2'])
+    expect(pickHydration(entries, 10, 20, 0)).toEqual([])
+    expect(pickHydration([], 0, 10, 6)).toEqual([])
   })
 })
 

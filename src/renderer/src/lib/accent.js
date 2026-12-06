@@ -5,9 +5,11 @@
 // `--accent-2`, `--adim`). The store applies the result to <html> inline, so it
 // wins over the stylesheet defaults in both themes.
 
-export const DEFAULT_ACCENT = '#6c8ef5'
+// Kith 千丝's Imperial vermilion (宫墙红) — the brand default.
+export const DEFAULT_ACCENT = '#a83221'
 
 export const ACCENT_PRESETS = [
+  { id: 'vermilion', hex: '#a83221' },
   { id: 'periwinkle', hex: '#6c8ef5' },
   { id: 'violet', hex: '#9b7cf5' },
   { id: 'rose', hex: '#f06292' },

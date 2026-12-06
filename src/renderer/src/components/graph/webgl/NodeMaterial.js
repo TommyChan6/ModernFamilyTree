@@ -52,6 +52,46 @@ export const AURA_SHADER_IDS = {
 export function auraShaderId(name) {
   return AURA_SHADER_IDS[name] || 0
 }
+
+// Aura PIECES: a crest floating above the node and shapes out of its sides
+// (src/shared/auras.ts AURA_CRESTS / AURA_SIDES). They ride in the same iAura.x
+// as the ornament — packAuraId — because the shader can't take another attribute.
+export const AURA_CREST_IDS = {
+  none: 0,
+  cross: 1,
+  arrow: 2,
+  star: 3,
+  heart: 4,
+  diamond: 5,
+  crescent: 6,
+  flame: 7,
+  sword: 8,
+  eye: 9
+}
+export const AURA_SIDES_IDS = {
+  none: 0,
+  wings: 1,
+  batwings: 2,
+  horns: 3,
+  laurel: 4,
+  blades: 5,
+  spikes: 6,
+  ribbons: 7
+}
+export function crestShaderId(name) {
+  return AURA_CREST_IDS[name] || 0
+}
+export function sidesShaderId(name) {
+  return AURA_SIDES_IDS[name] || 0
+}
+/** iAura.x: ornament (0..31) + 32·crest (0..15) + 512·sides (0..15) — an
+ *  integer well inside float32's exact range; the vertex shader unpacks it. */
+export function packAuraId(ornament, crest = 0, sides = 0) {
+  return (ornament & 31) + 32 * (crest & 15) + 512 * (sides & 15)
+}
+/** Nodes wearing a crest or side pieces draw on a quad this much bigger, so
+ *  wings and crests have room (everyone else keeps the tight quad). */
+export const AURA_GROW = 1.6
 /** Seconds an aura takes to ignite (shockwave + fade-in) when it's assigned. */
 export const AURA_IGNITE_DUR = 1.1
 
@@ -127,9 +167,10 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       in vec4 iLook;        // (border px in world px, border alpha, opacity, atlas layer or -1)
       in vec4 iState;       // (selected 0/1, glow 0..1, ink bloom birth, appear-pop start)
                             //  — times on the uTime clock; very negative = settled
-      in vec4 iAura;        // (aura ornament id, strength, ignite start, packed 0xRRGGBB)
+      in vec4 iAura;        // (packed ornament/crest/sides id, packed strengths + piece
+                            //  colour, ignite start, packed 0xRRGGBB) — NodeLayer.setStyle
 
-      out vec2 vCorner;     // -1..1 across the quad
+      out vec2 vCorner;     // -1..1 across the quad (±AURA_GROW for crest/sides bearers)
       out vec3 vFill;
       out vec3 vBorder;
       out float vBorderNorm; // border half-width in corner units
@@ -143,6 +184,8 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       out float vDepth;     // tilt depth (clip w): 1 = centre line, >1 receding
       out vec4 vAura;
       out vec3 vAuraColor;
+      out vec4 vAuraParts;  // (ornament id, crest id, sides id, ornament strength)
+      out vec4 vPiece;      // crest / sides colour (rgb) + their size 0..1
       out vec2 vStar;       // star nodes: (magnitude 0..1, twinkles 0/1) — packed in iState.x
 
       void main() {
@@ -150,7 +193,18 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
         vBorn = iState.z;
         vAura = iAura;
         vAuraColor = vec3(floor(iAura.w / 65536.0), mod(floor(iAura.w / 256.0), 256.0), mod(iAura.w, 256.0)) / 255.0;
-        vCorner = position.xy;
+        // iAura.x = ornament + 32·crest + 512·sides (packAuraId);
+        // iAura.y = ornament strength (4 bits) + 16·piece size (4 bits) + 256·piece rgb555.
+        float crestId = mod(floor(iAura.x / 32.0), 16.0);
+        float sidesId = floor(iAura.x / 512.0);
+        float pc = floor(iAura.y / 256.0);
+        vAuraParts = vec4(mod(iAura.x, 32.0), crestId, sidesId, mod(iAura.y, 16.0) / 15.0);
+        vPiece = vec4(
+          vec3(floor(pc / 1024.0), mod(floor(pc / 32.0), 32.0), mod(pc, 32.0)) / 31.0,
+          mod(floor(iAura.y / 16.0), 16.0) / 15.0
+        );
+        float grow = (crestId > 0.5 || sidesId > 0.5) ? ${AURA_GROW.toFixed(2)} : 1.0;
+        vCorner = position.xy * grow;
         vFill = iFill;
         vBorder = iBorder;
         vBorderNorm = (iLook.x / max(iRadius, 0.001)) / ${QUAD_SCALE.toFixed(4)};
@@ -166,7 +220,7 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
         // perspective shrink for free; with no tilt (w = 1) this is exactly the old
         // world-space quad. uLift raises standing shapes so they rest ON the point.
         vec4 c = projectionMatrix * modelViewMatrix * vec4(iPos, 0.0, 1.0);
-        vec2 offPx = (position.xy * ${QUAD_SCALE.toFixed(4)} - vec2(0.0, uLift)) * iRadius * uZoom;
+        vec2 offPx = (vCorner * ${QUAD_SCALE.toFixed(4)} - vec2(0.0, uLift)) * iRadius * uZoom;
         // A newcomer pops in: easeOutBack from nothing, ~15% past full size,
         // settling at 1 (popAnim.popScale). Scaling the whole offset grows the
         // shape around its anchor, so standing shapes rise from their foot.
@@ -224,6 +278,8 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       in float vSeed;
       in vec4 vAura;
       in vec3 vAuraColor;
+      in vec4 vAuraParts;
+      in vec4 vPiece;
       in vec2 vStar;
 
       out vec4 fragColor;
@@ -451,16 +507,395 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
         return star * 0.8 + core;
       }
 
+      // ── Aura pieces: a CREST floating above the node, SIDE pieces out of its
+      // flanks. Painted in the piece colour (vPiece.rgb), sized by vPiece.w.
+      // Shapes are signed distances in their own unit space (y down).
+      vec2 aRot(vec2 v, float a) {
+        float c = cos(a), s = sin(a);
+        return vec2(c * v.x - s * v.y, s * v.x + c * v.y);
+      }
+      float aSeg(vec2 p, vec2 a, vec2 b) {
+        vec2 pa = p - a, ba = b - a;
+        float h = clamp(dot(pa, ba) / dot(ba, ba), 0.0, 1.0);
+        return length(pa - ba * h);
+      }
+      float aTri(vec2 p, vec2 p0, vec2 p1, vec2 p2) {
+        vec2 e0 = p1 - p0, e1 = p2 - p1, e2 = p0 - p2;
+        vec2 v0 = p - p0, v1 = p - p1, v2 = p - p2;
+        vec2 pq0 = v0 - e0 * clamp(dot(v0, e0) / dot(e0, e0), 0.0, 1.0);
+        vec2 pq1 = v1 - e1 * clamp(dot(v1, e1) / dot(e1, e1), 0.0, 1.0);
+        vec2 pq2 = v2 - e2 * clamp(dot(v2, e2) / dot(e2, e2), 0.0, 1.0);
+        float sg = sign(e0.x * e2.y - e0.y * e2.x);
+        vec2 dd = min(min(vec2(dot(pq0, pq0), sg * (v0.x * e0.y - v0.y * e0.x)),
+                          vec2(dot(pq1, pq1), sg * (v1.x * e1.y - v1.y * e1.x))),
+                          vec2(dot(pq2, pq2), sg * (v2.x * e2.y - v2.y * e2.x)));
+        return -sqrt(dd.x) * sign(dd.y);
+      }
+      // Five-point star, y UP, outer radius r, inner ratio rf.
+      float aStar5(vec2 p, float r, float rf) {
+        const vec2 k1 = vec2(0.809016994375, -0.587785252292);
+        const vec2 k2 = vec2(-0.809016994375, -0.587785252292);
+        p.x = abs(p.x);
+        p -= 2.0 * max(dot(k1, p), 0.0) * k1;
+        p -= 2.0 * max(dot(k2, p), 0.0) * k2;
+        p.x = abs(p.x);
+        p.y -= r;
+        vec2 ba = rf * vec2(-k1.y, k1.x) - vec2(0.0, 1.0);
+        float h = clamp(dot(p, ba) / dot(ba, ba), 0.0, r);
+        return length(p - ba * h) * sign(p.y * ba.x - p.x * ba.y);
+      }
+      // Heart, y UP: tip at the origin, lobes reaching y ≈ 1.1.
+      float aHeart(vec2 p) {
+        p.x = abs(p.x);
+        if (p.y + p.x > 1.0) return sqrt(dot2(p - vec2(0.25, 0.75))) - 0.35355339;
+        return sqrt(min(dot2(p - vec2(0.0, 1.0)), dot2(p - 0.5 * max(p.x + p.y, 0.0)))) * sign(p.x - p.y);
+      }
+      // A pointed leaf (vesica) along y: tips at ±0.22, half-width 0.08.
+      float aLeaf(vec2 p) {
+        p = abs(p);
+        const float r = 0.3425;
+        const float d = 0.2625;
+        const float b = 0.22;
+        return ((p.y - b) * d > p.x * b) ? length(p - vec2(0.0, b)) : length(p - vec2(-d, 0.0)) - r;
+      }
+
+      // A crest shape (unit sd f, y down) as an enamelled badge: lit from the
+      // upper left, a dark keyline so it reads on any ground, a soft glow round
+      // it and a glint that sweeps across every few seconds.
+      vec4 aBadge(float f, vec2 q, vec3 base, float px, float t, float s) {
+        float fill = 1.0 - smoothstep(-px, px, f);
+        float depth = clamp(-f * 3.0, 0.0, 1.0);
+        vec3 col = base * (0.8 + 0.3 * depth + 0.16 * clamp(-(q.x + q.y) * 0.5, -1.0, 1.0));
+        float sw = mod(t * 0.55 + s * 7.0, 3.4) - 1.7;
+        float glint = exp(-pow((q.x * 0.7 + q.y * 0.7 - sw) * 4.0, 2.0));
+        col = mix(col, vec3(1.0), glint * 0.55 * depth);
+        float key = smoothstep(-0.13, -0.02, f);
+        col = mix(col, base * 0.3, key * 0.75);
+        float glow = exp(-max(f, 0.0) * 4.5) * 0.5 * (1.0 - fill);
+        return over(vec4(col, fill), vec4(base, glow));
+      }
+
+      // CRESTS: cross · arrow (a quest marker) · star · heart · diamond ·
+      // crescent · flame · sword · eye. They hover and bob over the head; on
+      // ignition they drop in from above.
+      vec4 auraCrest(int id, vec2 p, float aa, vec3 c, float t, float s, float k, float ig, int orn) {
+        float top = auraTopY();
+        float h = 0.3 * R * (0.72 + 0.28 * k);
+        float e = 1.0 - pow(1.0 - ig, 3.0);
+        float lift = (orn == 11 ? 0.64 : (orn == 7 ? 0.48 : 0.34)) * R;
+        float bob = sin(t * 1.6 + s * 6.2832) * 0.05 * R;
+        vec2 cc = vec2(0.0, top - lift - h + bob - (1.0 - e) * 0.9 * R);
+        vec2 q = (p - cc) / h;
+        if (dot(q, q) > 9.0) return vec4(0.0);
+        float px = aa / h;
+        vec4 o = vec4(0.0);
+        if (id == 1) {
+          // CROSS: swaying gently, radiant beams behind it.
+          vec2 r = aRot(q, sin(t * 1.1 + s * 6.2832) * 0.1);
+          float f = min(sdBox(r - vec2(0.0, 0.1), vec2(0.17, 0.9), 0.05),
+                        sdBox(r - vec2(0.0, -0.3), vec2(0.6, 0.16), 0.05));
+          vec2 rc = q - vec2(0.0, -0.3);
+          float beams = pow(0.5 + 0.5 * cos(atan(rc.y, rc.x) * 8.0 + t * 0.5), 10.0) * exp(-length(rc) * 1.2);
+          o = over(aBadge(f, r, c, px, t, s), vec4(mix(c, vec3(1.0), 0.5), beams * 0.55));
+        } else if (id == 2) {
+          // ARROW: a quest marker pointing down at the head, bouncing.
+          float bt = abs(sin(t * 2.4 + s * 6.2832));
+          vec2 r = q + vec2(0.0, bt * 0.34);
+          r.x *= 1.0 + 0.14 * pow(1.0 - bt, 6.0);
+          float f = min(aTri(r, vec2(0.0, 0.98), vec2(0.74, 0.08), vec2(-0.74, 0.08)),
+                        sdBox(r - vec2(0.0, -0.42), vec2(0.22, 0.5), 0.07));
+          o = aBadge(f, r, c, px, t, s);
+          float ring = 1.0 - smoothstep(0.0, 0.08, abs(length((q - vec2(0.0, 1.3)) * vec2(1.0, 3.0)) - 0.5 * (1.0 - bt)));
+          o = over(o, vec4(c, ring * 0.5 * (1.0 - bt)));
+        } else if (id == 3 || id == 5) {
+          // STAR / DIAMOND: turning on a vertical axis like a coin.
+          float cs = cos(t * (id == 3 ? 1.3 : 0.9) + s * 6.2832);
+          float wx = max(abs(cs), 0.14);
+          vec2 r = vec2(q.x / wx, q.y);
+          float f;
+          vec3 base = c * (cs < 0.0 ? 0.78 : 1.0);
+          if (id == 3) {
+            f = aStar5(vec2(r.x, -r.y + 0.06), 1.0, 0.44) * (0.6 + 0.4 * wx);
+          } else {
+            f = sdRhombus(r - vec2(0.0, 0.04), vec2(0.72, 1.0)) * (0.6 + 0.4 * wx);
+            float girdle = -0.3;
+            float fx = r.x / 0.72;
+            float facet = r.y < girdle ? (abs(fx) < 0.3 ? 1.22 : 0.98) : (fx * sign(cs) > 0.0 ? 0.72 : 1.04);
+            base *= facet;
+          }
+          o = aBadge(f, r, base, px / wx, t, s);
+          if (id == 5) o.rgb = mix(o.rgb, c * 0.35, (1.0 - smoothstep(0.0, 0.05, abs(r.y + 0.3))) * step(f, 0.0) * 0.6);
+          float tw = pow(max(0.0, sin(t * 2.3 + s * 11.0)), 10.0);
+          o = over(vec4(vec3(1.0), clamp(twinkle(q - vec2(0.55, -0.7), 0.2) * tw, 0.0, 1.0)), o);
+        } else if (id == 4) {
+          // HEART: beating — lub-dub — with a ring thrown off each beat.
+          float bt = fract(t * 0.85 + s);
+          float pulse = 1.0 + 0.13 * exp(-pow((bt - 0.08) * 16.0, 2.0)) + 0.08 * exp(-pow((bt - 0.26) * 16.0, 2.0));
+          vec2 r = q / pulse;
+          float f = aHeart(vec2(r.x, -r.y) * 0.564 + vec2(0.0, 0.536)) / 0.564;
+          o = aBadge(f, r, c, px / pulse, t, s);
+          float hl = exp(-dot2((r - vec2(-0.4, -0.45)) / vec2(0.2, 0.13)));
+          o.rgb = mix(o.rgb, vec3(1.0), hl * 0.6 * step(f, 0.0));
+          float rk = fract(bt + 0.92);
+          float ring = 1.0 - smoothstep(0.0, 0.06, abs(f - rk * 1.1));
+          o = over(o, vec4(c, ring * (1.0 - rk) * 0.5));
+        } else if (id == 6) {
+          // CRESCENT: a rocking moon with a star twinkling in its arms.
+          vec2 r = aRot(q, sin(t * 0.8 + s * 6.2832) * 0.22 - 0.35);
+          float f = max(length(r) - 0.92, -(length(r - vec2(0.4, -0.22)) - 0.76));
+          o = aBadge(f, r, mix(c, vec3(1.0), 0.15), px, t, s);
+          float tw = 0.5 + 0.5 * sin(t * 2.0 + s * 9.0);
+          o = over(vec4(vec3(1.0), clamp(twinkle((q - vec2(0.6, -0.08)) * 0.8, 0.16) * tw, 0.0, 1.0)), o);
+        } else if (id == 7) {
+          // FLAME: a floating wisp of fire, white-hot at its root.
+          float yy = clamp((0.45 - q.y) / 1.5, 0.0, 1.0);
+          float off = (sin(q.y * 3.2 - t * 7.0 + s * 6.0) * 0.1
+                     + (iNoise(vec2(q.y * 2.6 - t * 4.5, s * 9.0)) - 0.5) * 0.22) * yy;
+          float wdt = 0.56 * pow(1.0 - yy, 0.75);
+          float f = q.y > 0.45 ? length(q - vec2(0.0, 0.45)) - 0.56 : max(abs(q.x - off) - wdt, -1.05 - q.y);
+          float fill = 1.0 - smoothstep(-px * 1.5, px * 1.5, f);
+          float heat = clamp(-f * 2.6, 0.0, 1.0) * (0.55 + 0.45 * smoothstep(-1.0, 0.6, q.y));
+          vec3 col = mix(c * 0.7, c * 1.15, heat);
+          col = mix(col, vec3(1.0, 0.97, 0.88), smoothstep(0.55, 1.0, heat));
+          o = over(vec4(col, fill * (0.85 + 0.15 * heat)), vec4(c, exp(-max(f, 0.0) * 3.0) * 0.55 * (1.0 - fill)));
+          for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            float ph = fract(t * 0.7 + fi * 0.5 + s);
+            vec2 ep = vec2(sin(t * 3.0 + fi * 2.0) * 0.3, -0.6 - ph * 1.2);
+            float em = exp(-dot2(q - ep) * 60.0) * (1.0 - ph);
+            o = over(vec4(mix(c, vec3(1.0), 0.6), em), o);
+          }
+        } else if (id == 8) {
+          // SWORD: hanging point-down, a gleam running down the blade.
+          vec2 r = aRot(q, sin(t * 0.9 + s * 6.2832) * 0.06);
+          float w = 0.15 * clamp((1.02 - r.y) / 0.4, 0.0, 1.0);
+          float blade = max(abs(r.x) - w, max(-0.36 - r.y, r.y - 1.02));
+          float hilt = min(sdBox(r - vec2(0.0, -0.42), vec2(0.52, 0.075), 0.06),
+                       min(sdBox(r - vec2(0.0, -0.68), vec2(0.075, 0.2), 0.03), length(r - vec2(0.0, -0.94)) - 0.11));
+          vec3 steel = mix(vec3(0.84, 0.87, 0.93), c, 0.2);
+          steel *= 1.0 - 0.28 * exp(-r.x * r.x * 600.0) * step(-0.3, r.y);
+          vec4 b = aBadge(blade, r, steel, px, t, s);
+          float gl = exp(-pow((r.y - (mod(t * 0.7 + s * 3.0, 2.4) - 0.7)) * 7.0, 2.0));
+          b.rgb = mix(b.rgb, vec3(1.0), gl * 0.7 * step(blade, 0.0));
+          o = over(aBadge(hilt, r, c, px, t, s), b);
+        } else if (id == 9) {
+          // EYE: an all-seeing eye — it looks around, blinks, and glows.
+          float bt = fract(t * 0.21 + s * 3.0);
+          float open = max(1.0 - exp(-pow((bt - 0.5) * 30.0, 2.0)), 0.06);
+          vec2 r = vec2(q.x, q.y / open);
+          float f = max(length(r - vec2(0.0, 0.886)), length(r - vec2(0.0, -0.886))) - 1.336;
+          float fill = 1.0 - smoothstep(-px, px, f);
+          vec2 gz = vec2(sin(t * 0.7 + s * 5.0) * 0.38, sin(t * 0.43 + s * 2.0) * 0.08);
+          float ir = length(q - gz);
+          vec3 col = mix(vec3(0.97, 0.96, 0.93), mix(c * 0.55, c * 1.25, smoothstep(0.05, 0.36, ir)),
+                         1.0 - smoothstep(0.36 - px, 0.36 + px, ir));
+          col = mix(col, vec3(0.04), 1.0 - smoothstep(0.13 - px, 0.13 + px, ir));
+          col = mix(col, vec3(1.0), exp(-dot2((q - gz - vec2(-0.1, -0.12)) / 0.07)) * 0.9);
+          col = mix(col, c * 0.3, smoothstep(-0.16, -0.03, f));
+          float lq = length(q * vec2(1.0, 1.6));
+          float rays = pow(0.5 + 0.5 * cos(atan(q.y, q.x) * 12.0 - t * 0.8), 6.0)
+                     * smoothstep(0.95, 1.15, lq) * exp(-max(lq - 1.0, 0.0) * 2.0);
+          o = over(vec4(col, fill), vec4(c, (exp(-max(f, 0.0) * 4.0) * 0.45 + rays * 0.55) * (1.0 - fill)));
+        }
+        o.a *= smoothstep(0.0, 0.35, ig);
+        return o;
+      }
+
+      // SIDE PIECES: wings · bat wings · horns · laurel · blades · spikes ·
+      // ribbons, mirrored left/right and drawn BEHIND the node (it covers
+      // their roots). On ignition they unfold, grow or slide out.
+      vec4 auraSides(int id, vec2 p, float aa, vec3 c, float t, float s, float k, float ig) {
+        vec3 bodyC = auraBody();
+        float e = 1.0 - pow(1.0 - ig, 3.0);
+        float sk = R * (0.78 + 0.22 * k);
+        vec2 d = p - bodyC.xy;
+        // standing shapes: beside the upper part of the stone
+        if (standingShape()) d.y += 0.35 * bodyC.z;
+        vec2 q = vec2(abs(d.x), d.y) / sk;
+        if (q.x < 0.2 || dot(q, q) > 9.0) return vec4(0.0);
+        float px = aa / sk;
+        vec4 o = vec4(0.0);
+        if (id == 1) {
+          // WINGS: a fan of feathers, flapping slowly; lower feathers overlap
+          // the upper ones, a light ripple runs out along them.
+          float flap = sin(t * 2.3 + s * 6.2832) * 0.17;
+          float fold = (1.0 - e) * 1.3;
+          vec2 root = vec2(0.62, -0.12);
+          for (int i = 0; i < 6; i++) {
+            float fi = float(i);
+            float a = -0.95 + fi * 0.3 + flap * (1.0 - fi * 0.12) + fold;
+            float L = 1.62 - fi * 0.16;
+            float hw = 0.16 - fi * 0.008;
+            vec2 v = aRot(q - root, -a);
+            float f = (length(vec2((v.x - L * 0.5) / (L * 0.5), v.y / hw)) - 1.0) * hw;
+            float fill = 1.0 - smoothstep(-px, px, f);
+            float along = clamp(v.x / L, 0.0, 1.0);
+            vec3 col = mix(vec3(1.0), c, 0.3 + 0.12 * fi / 5.0 + 0.25 * along);
+            col *= 0.9 + 0.1 * sin(v.x * 42.0 + abs(v.y) * 30.0);
+            col = mix(col, c * 0.55, (1.0 - smoothstep(0.0, 0.016, abs(v.y))) * 0.6 * step(0.08, along));
+            col += vec3(0.35) * exp(-pow((along - mod(t * 0.45 + s, 1.8) + 0.2) * 7.0, 2.0));
+            col = mix(col, c * 0.32, smoothstep(-0.035, -0.006, f) * 0.85);
+            o = over(vec4(col, fill), o);
+          }
+          vec2 cv = aRot(q - root, 0.4 - flap * 0.6 - fold);
+          float cf = (length(vec2((cv.x - 0.4) / 0.48, cv.y / 0.3)) - 1.0) * 0.3;
+          vec3 ccol = mix(mix(vec3(1.0), c, 0.2), c * 0.32, smoothstep(-0.04, -0.008, cf) * 0.85);
+          o = over(vec4(ccol, 1.0 - smoothstep(-px, px, cf)), o);
+        } else if (id == 2) {
+          // BAT WINGS: a scalloped membrane between finger bones, backlit at
+          // the edge, flapping with a nervous flutter.
+          float flap = sin(t * 3.0 + s * 6.2832) * 0.2 + sin(t * 8.5 + s) * 0.03;
+          vec2 root = vec2(0.6, -0.2);
+          vec2 v = aRot(q - root, -(flap + (1.0 - e) * 1.2));
+          float r = length(v);
+          float an = atan(v.y, v.x);
+          float ac = clamp(an, -1.0, 0.62);
+          float bnd;
+          if (ac < -0.38) { float fr = (ac + 1.0) / 0.62; bnd = mix(1.5, 1.65, fr) * (1.0 - 0.2 * sin(PI * fr)); }
+          else if (ac < 0.2) { float fr = (ac + 0.38) / 0.58; bnd = mix(1.65, 1.3, fr) * (1.0 - 0.24 * sin(PI * fr)); }
+          else { float fr = (ac - 0.2) / 0.42; bnd = mix(1.3, 0.85, fr) * (1.0 - 0.22 * sin(PI * fr)); }
+          float f = max(r - bnd, max((-1.0 - an) * r, (an - 0.62) * r));
+          float fill = 1.0 - smoothstep(-px, px, f);
+          vec3 col = mix(c * 0.22, c * 0.55, smoothstep(0.2, 1.4, r));
+          col += c * smoothstep(-0.1, 0.0, f) * 0.6;
+          float bones = 1e3;
+          bones = min(bones, aSeg(v, vec2(0.0), 1.5 * vec2(cos(-1.0), sin(-1.0))) - 0.05);
+          bones = min(bones, aSeg(v, vec2(0.0), 1.65 * vec2(cos(-0.38), sin(-0.38))) - 0.035);
+          bones = min(bones, aSeg(v, vec2(0.0), 1.3 * vec2(cos(0.2), sin(0.2))) - 0.03);
+          bones = min(bones, aSeg(v, vec2(0.0), 0.85 * vec2(cos(0.62), sin(0.62))) - 0.028);
+          float bf = 1.0 - smoothstep(-px, px, bones);
+          o = vec4(col, fill * 0.9);
+          o = over(vec4(mix(c * 0.5, c, 0.5), bf), o);
+          vec2 tip = 1.5 * vec2(cos(-1.0), sin(-1.0));
+          float claw = aTri(v, tip + vec2(-0.05, 0.04), tip + vec2(0.06, 0.02), tip + vec2(-0.08, -0.2));
+          o = over(vec4(c * 0.3, 1.0 - smoothstep(-px, px, claw)), o);
+        } else if (id == 3) {
+          // HORNS: sweeping out and up from the temples, ridged, glowing at
+          // the tips; they grow from the root on ignition.
+          vec2 P0 = vec2(0.55, -0.55);
+          vec2 P1 = vec2(1.25, -0.72);
+          vec2 P2 = vec2(1.3, -1.45);
+          float best = 1e3;
+          float bu = 0.0;
+          vec2 prev = P0;
+          for (int i = 1; i <= 10; i++) {
+            float u = float(i) / 10.0 * e;
+            vec2 cur = mix(mix(P0, P1, u), mix(P1, P2, u), u);
+            vec2 pa = q - prev;
+            vec2 ba = cur - prev;
+            float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-6), 0.0, 1.0);
+            float uu = (float(i) - 1.0 + hh) / 10.0 * e;
+            float f = length(pa - ba * hh) - 0.2 * (1.0 - 0.9 * uu);
+            if (f < best) { best = f; bu = uu; }
+            prev = cur;
+          }
+          float fill = 1.0 - smoothstep(-px, px, best);
+          vec3 col = mix(c * 0.4, mix(c, vec3(1.0, 0.95, 0.85), 0.4), bu);
+          col *= 0.84 + 0.16 * sin(bu * 40.0);
+          col = mix(col, c * 0.22, smoothstep(-0.05, -0.008, best) * 0.8);
+          float tipGlow = exp(-length(q - P2) * 4.5) * (0.55 + 0.45 * sin(t * 2.5 + s * 6.2832)) * e;
+          o = over(vec4(col, fill), vec4(c, tipGlow * 0.7));
+        } else if (id == 4) {
+          // LAUREL: a wreath branch climbing round the side, leaves budding
+          // one by one, swaying.
+          float ph = atan(q.y, q.x);
+          float grownTo = mix(1.45, -0.8, e);
+          float sa = clamp(ph, grownTo, 1.45);
+          float stem = length(q - 1.22 * vec2(cos(sa), sin(sa))) - 0.03;
+          o = vec4(c * 0.55, 1.0 - smoothstep(-px, px, stem));
+          for (int i = 0; i < 8; i++) {
+            float fi = float(i);
+            float pi = 1.35 - fi * 0.3;
+            float ap = clamp((pi - grownTo) / 0.25, 0.0, 1.0);
+            if (ap <= 0.0) continue;
+            vec2 b = 1.22 * vec2(cos(pi), sin(pi));
+            vec2 tg = vec2(sin(pi), -cos(pi));
+            vec2 nr = vec2(cos(pi), sin(pi));
+            float side = mod(fi, 2.0) < 0.5 ? 0.9 : -0.55;
+            vec2 dir = normalize(tg + nr * side);
+            dir = aRot(dir, sin(t * 1.6 + fi * 1.3 + s * 6.2832) * 0.12);
+            vec2 lc = b + dir * 0.2 * ap;
+            vec2 lp = vec2(dot(q - lc, vec2(-dir.y, dir.x)), dot(q - lc, dir)) / max(ap, 0.05);
+            float f = aLeaf(lp) * ap;
+            float fill = 1.0 - smoothstep(-px, px, f);
+            vec3 col = mix(c * 0.8, c * 1.15, smoothstep(-0.2, 0.2, lp.y));
+            col = mix(col, mix(c, vec3(1.0), 0.45), (1.0 - smoothstep(0.0, 0.012, abs(lp.x))) * 0.7);
+            col = mix(col, c * 0.3, smoothstep(-0.03, -0.006, f) * 0.8);
+            o = over(vec4(col, fill), o);
+          }
+        } else if (id == 5) {
+          // BLADES: two crossed swords behind the node — tips out at the top,
+          // hilts at the bottom; they slide out on ignition, gleaming.
+          float slide = -(1.0 - e) * 1.1 + sin(t * 1.2 + s * 6.2832) * 0.04;
+          vec2 dA = vec2(cos(-0.56), sin(-0.56));
+          vec2 qa = vec2(dot(q, dA), dot(q, vec2(-dA.y, dA.x))) - vec2(slide, 0.0);
+          float wA = 0.13 * clamp((2.05 - qa.x) / 0.45, 0.0, 1.0);
+          float bladeA = max(abs(qa.y) - wA, qa.x - 2.05);
+          vec2 dB = vec2(cos(0.56), sin(0.56));
+          vec2 qb = vec2(dot(q, dB), dot(q, vec2(-dB.y, dB.x))) - vec2(slide, 0.0);
+          float bladeB = max(abs(qb.y) - 0.13, qb.x - 0.95);
+          float hilt = min(sdBox(qb - vec2(1.0, 0.0), vec2(0.07, 0.42), 0.04),
+                       min(sdBox(qb - vec2(1.24, 0.0), vec2(0.2, 0.065), 0.03), length(qb - vec2(1.5, 0.0)) - 0.1));
+          vec3 steel = mix(vec3(0.84, 0.87, 0.93), c, 0.2);
+          float blades = min(bladeA, bladeB);
+          vec3 bcol = steel * (0.85 + 0.15 * sign(bladeA < bladeB ? qa.y : qb.y));
+          bcol = mix(bcol, vec3(1.0), exp(-pow((qa.x - mod(t * 0.9 + s * 4.0, 3.2) + 0.6) * 5.0, 2.0)) * step(bladeA, bladeB) * 0.7);
+          bcol = mix(bcol, steel * 0.35, smoothstep(-0.03, -0.006, blades) * 0.8);
+          o = vec4(bcol, 1.0 - smoothstep(-px, px, blades));
+          vec3 hcol = mix(c * 1.1, c * 0.3, smoothstep(-0.03, -0.006, hilt) * 0.8);
+          o = over(vec4(hcol, 1.0 - smoothstep(-px, px, hilt)), o);
+        } else if (id == 6) {
+          // SPIKES: a frill of three spikes each side, pulsing out in turn.
+          for (int i = 0; i < 3; i++) {
+            float fi = float(i);
+            float an = -0.62 + fi * 0.62;
+            float pulse = 0.5 + 0.5 * sin(t * 3.2 - fi * 1.1 + s * 6.2832);
+            float L = (0.55 + 0.18 * pulse) * e;
+            vec2 dir = vec2(cos(an), sin(an));
+            vec2 tip = dir * (0.9 + L);
+            float f = aTri(q, 0.82 * aRot(dir, -0.2), tip, 0.82 * aRot(dir, 0.2));
+            float along = clamp((dot(q, dir) - 0.85) / max(L, 0.01), 0.0, 1.0);
+            vec3 col = mix(c * 0.45, mix(c, vec3(1.0), 0.45 + 0.3 * pulse), along);
+            col = mix(col, c * 0.25, smoothstep(-0.04, -0.008, f) * 0.75);
+            o = over(vec4(col, 1.0 - smoothstep(-px, px, f)), o);
+            o = over(o, vec4(c, exp(-length(q - tip) * 6.0) * pulse * 0.6));
+          }
+        } else if (id == 7) {
+          // RIBBONS: two streamers flowing out and down, rippling in the wind,
+          // swallow-tailed; they unfurl on ignition.
+          for (int i = 0; i < 2; i++) {
+            float fi = float(i);
+            float L = (1.75 - fi * 0.3) * e;
+            float xx = q.x - 0.6;
+            float u = clamp(xx / 1.75, 0.0, 1.0);
+            float ph = xx * 3.6 - t * 3.4 + s * 6.2832 + fi * 1.7;
+            float cy = 0.3 + fi * 0.2 + (0.42 + fi * 0.2) * u * u + sin(ph) * 0.14 * u;
+            float f = abs(q.y - cy) - 0.12 * (1.0 - 0.15 * u);
+            f = max(f, max(-xx, xx - L));
+            f = max(f, (xx - (L - 0.22)) * 0.6 - abs(q.y - cy));
+            vec3 col = c * (0.72 + 0.38 * cos(ph)) * (1.0 - 0.15 * fi);
+            col = mix(col, c * 0.25, smoothstep(-0.03, -0.006, f) * 0.8);
+            o = over(vec4(col, 1.0 - smoothstep(-px, px, f)), o);
+          }
+          float knot = length(q - vec2(0.66, 0.36)) - 0.15;
+          o = over(vec4(mix(c * 1.1, c * 0.3, smoothstep(-0.04, -0.008, knot) * 0.8), 1.0 - smoothstep(-px, px, knot)), o);
+        }
+        o.a *= smoothstep(0.0, 0.3, ig);
+        return o;
+      }
+
       void auraLayers(vec2 p, float sd, float aa, out vec4 back, out vec4 front) {
         back = vec4(0.0);
         front = vec4(0.0);
-        int m = int(vAura.x + 0.5);
-        if (m == 0) return;
+        int m = int(vAuraParts.x + 0.5);
+        int crestId = int(vAuraParts.y + 0.5);
+        int sidesId = int(vAuraParts.z + 0.5);
+        if (m == 0 && crestId == 0 && sidesId == 0) return;
         vec3 c = vAuraColor;
         float t = uDecorTime;
         float s = vSeed;
         float ig = vAura.z > -100.0 ? clamp((uTime - vAura.z) / IGNITE_DUR, 0.0, 1.0) : 1.0;
-        float show = clamp(vAura.y, 0.0, 1.0) * smoothstep(0.12, 0.8, ig);
+        float show = clamp(vAuraParts.w, 0.0, 1.0) * smoothstep(0.12, 0.8, ig);
         vec3 bodyC = auraBody();
         vec2 cen = bodyC.xy;
         float rad = bodyC.z;
@@ -641,6 +1076,10 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
 
         back.a *= show;
         front.a *= show;
+        // Pieces: side shapes under everything (the node hides their roots),
+        // the crest over the ornament.
+        if (sidesId > 0) back = over(back, auraSides(sidesId, p, aa, vPiece.rgb, t, s, vPiece.w, ig));
+        if (crestId > 0) front = over(auraCrest(crestId, p, aa, vPiece.rgb, t, s, vPiece.w, ig, m), front);
         // Ignition: a shockwave in the aura's colour rolls off the rim.
         if (ig < 1.0) {
           float e = 1.0 - pow(1.0 - ig, 3.0);
@@ -755,10 +1194,13 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
           col = over(vec4(uSealColor, sealA * 0.94), col);
         }
 
-        if (vAura.x < 0.5) {
+        // The global decor stays unless the person's aura brings its own
+        // ornament (a crest / side pieces alone keep it).
+        if (vAuraParts.x < 0.5) {
           float dA = decorAlpha(p, sd, aa);
           if (dA > 0.002) col = over(vec4(uDecorColor, min(dA, 1.0)), col);
-        } else {
+        }
+        if (vAura.x > 0.5) {
           vec4 aBack;
           vec4 aFront;
           auraLayers(p, sd, aa, aBack, aFront);
@@ -1124,10 +1566,13 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
 
         // ---- decor ornament (outside the rim, never over the face); an aura's
         //      own ornament replaces it on that person, back + front layers ----
-        if (vAura.x < 0.5) {
+        // The global decor stays unless the person's aura brings its own
+        // ornament (a crest / side pieces alone keep it).
+        if (vAuraParts.x < 0.5) {
           float dA = decorAlpha(vCorner, sd, aa);
           if (dA > 0.002) col = over(vec4(uDecorColor, min(dA, 1.0)), col);
-        } else {
+        }
+        if (vAura.x > 0.5) {
           vec4 aBack;
           vec4 aFront;
           auraLayers(vCorner, sd, aa, aBack, aFront);

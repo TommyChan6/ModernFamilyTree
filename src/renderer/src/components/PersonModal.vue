@@ -451,6 +451,7 @@
                       }}
                     </div>
                     <button
+                      v-if="!store.readOnly"
                       type="button"
                       class="pv-act pv-empty-cta"
                       @click="store.openForm(person)"
@@ -507,6 +508,7 @@
           </button>
         </div>
         <button
+          v-if="!store.readOnly"
           type="button"
           class="pv-act"
           :title="t('personModal.editNoun', { noun: nounLabel(store.noun).toLowerCase() })"
@@ -516,6 +518,7 @@
           <span class="pv-act-label">{{ t('personModal.edit') }}</span>
         </button>
         <button
+          v-if="!store.readOnly"
           type="button"
           class="pv-act pv-act-danger"
           :title="t('personModal.deleteNoun', { noun: nounLabel(store.noun).toLowerCase() })"

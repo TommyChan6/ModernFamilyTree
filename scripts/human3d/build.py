@@ -31,6 +31,14 @@ What goes in (decimetres, +y up, +z forward, the character's left at +x):
 Output: src/renderer/src/components/character/human3d/assets/human3d.bin
 (gzip of: 'HM3D' u32 version, u32 json length, json, pad to 4, binary blob).
 Needs Python 3 + numpy.
+
+Masks only (no MakeHuman checkout needed):
+
+  python scripts/human3d/build.py --remask
+
+re-runs masks.py on the mesh already inside human3d.bin (positions, groups,
+skin weights and the lip targets are all in there) and rewrites just the mask
+buffers — vertex order, indices, targets and bones stay byte-identical.
 """
 
 import glob
@@ -46,6 +54,71 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.abspath(os.path.join(HERE, '..', '..'))
 OUT = os.path.join(ROOT, 'src', 'renderer', 'src', 'components', 'character', 'human3d', 'assets',
                    'human3d.bin')
+
+
+def remask():
+    """Recompute the region masks of the existing asset in place."""
+    raw = gzip.decompress(open(OUT, 'rb').read())
+    assert raw[:4] == b'HM3D'
+    ver, jl = struct.unpack('<II', raw[4:12])
+    hdr = json.loads(raw[12:12 + jl])
+    blob = bytearray(raw[12 + jl:])
+
+    def view(info):
+        dt = {'float32': np.float32, 'uint16': np.uint16, 'uint8': np.uint8}[info['type']]
+        return np.frombuffer(bytes(blob), dt, info['len'], info['off'])
+
+    bufs = hdr['buffers']
+    nk = hdr['meshVertexCount']
+    pos = view(bufs['pos']).reshape(-1, 3).astype(np.float64)
+    face_groups = {}
+    for g in hdr['groups']:
+        q = view(bufs['quads:' + g]).reshape(-1, 4).astype(np.int64)
+        name = g if g == 'body' else 'helper-' + g
+        face_groups[name] = (q.tolist(), view(bufs['quadUV:' + g]).reshape(-1, 4).tolist())
+    td = {}
+    for t in hdr['targets']:
+        if not t['name'].startswith('mouth-'):
+            continue
+        idx = np.frombuffer(bytes(blob), np.uint16, t['n'], t['idx']).astype(np.int64)
+        d = np.frombuffer(bytes(blob), np.int16, t['n'] * 3, t['d']).reshape(-1, 3) * t['scale']
+        full = np.zeros((hdr['vertexCount'], 3))
+        full[idx] = d
+        td[t['name']] = full
+    sys.path.insert(0, HERE)
+    from masks import compute_masks
+    masks = compute_masks({
+        'POS': pos, 'NK': nk, 'keep': None, 'remap': None, 'face_groups': face_groups,
+        'TD': td,
+        'SKIN_I': view(bufs['skinIndex']).reshape(-1, 4)[:nk],
+        'SKIN_W': view(bufs['skinWeight']).reshape(-1, 4)[:nk].astype(np.float64),
+        'BONES': [b['name'] for b in hdr['bones']],
+        'UVS': view(bufs['uv']).reshape(-1, 2), 'uv_remap': None,
+    })
+    for name, m in masks.items():
+        arr = np.clip(np.round(m * 255), 0, 255).astype(np.uint8)
+        key = 'mask:' + name
+        if key in bufs:
+            assert bufs[key]['len'] == arr.size
+            blob[bufs[key]['off']:bufs[key]['off'] + arr.size] = arr.tobytes()
+        else:
+            while len(blob) % 4:
+                blob.append(0)
+            bufs[key] = {'off': len(blob), 'len': int(arr.size), 'type': 'uint8'}
+            blob.extend(arr.tobytes())
+    hdr['masks'] = sorted(set(hdr['masks']) | set(masks))
+    header = json.dumps(hdr, separators=(',', ':')).encode()
+    pad = (-(12 + len(header))) % 4
+    payload = b'HM3D' + struct.pack('<II', ver, len(header) + pad) + header + b' ' * pad + bytes(blob)
+    with open(OUT, 'wb') as fh:
+        fh.write(gzip.compress(payload, 9, mtime=0))
+    print(f'remasked {OUT}: {sorted(masks)}')
+
+
+if '--remask' in sys.argv:
+    remask()
+    sys.exit(0)
+
 DATA = os.environ.get('MH_DATA') or (sys.argv[1] if len(sys.argv) > 1 else None)
 if not DATA or not os.path.isdir(DATA):
     sys.exit('Set MH_DATA to a makehuman/data directory (see the docstring).')

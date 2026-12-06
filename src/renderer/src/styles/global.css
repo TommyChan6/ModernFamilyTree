@@ -1,3 +1,17 @@
+/* ── Brand lettering ──────────────────────────────────────────────────────── */
+/* Manrope (SIL OFL, assets/fonts/OFL-manrope.txt) — variable 400–800, latin
+   subset (covers æøå). Chinese falls through to Noto Sans SC / the system Hei. */
+@font-face {
+  font-family: 'Manrope';
+  src: url('../assets/fonts/Manrope-latin.woff2') format('woff2');
+  font-weight: 400 800;
+  font-style: normal;
+  font-display: swap;
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
 /* ── CSS Variables ────────────────────────────────────────────────────────── */
 /* Design tokens. Every component color/radius/motion value should come from
    here so both themes (and the user's accent choice) stay consistent.
@@ -6,34 +20,38 @@
    it), and `--accent-rgb` is the same color as "r, g, b" for alpha use in CSS:
    `rgba(var(--accent-rgb), 0.3)`. The store's setAccent() rewrites the accent
    family on <html> at runtime — never hard-code the default blue. */
+/* Palette: Kith 千丝 "Imperial" (宫墙) — vermilion walls, imperial-yellow glaze
+   and teal painted eaves, on red-brown lacquer (dark) or warm paper (light). */
 :root,
 [data-theme='dark'] {
-  --bg: #0f1117;
-  --surface: #181c27;
-  --glass-strong: rgba(24, 28, 39, 0.82);
-  --glass-soft: rgba(24, 28, 39, 0.9);
-  --elevated: #1f2437;
-  --hover: #252c42;
-  --border: rgba(255, 255, 255, 0.07);
-  --border-strong: rgba(255, 255, 255, 0.14);
+  --bg: #170c0a;
+  --surface: #221311;
+  --glass-strong: rgba(34, 19, 17, 0.82);
+  --glass-soft: rgba(34, 19, 17, 0.9);
+  --elevated: #2d1916;
+  --hover: #3a211d;
+  --border: rgba(255, 236, 220, 0.08);
+  --border-strong: rgba(255, 236, 220, 0.15);
+  /* the brand's second thread colour (logo weft, loader) — teal eaves */
+  --brand-2: #3fb0b0;
 
-  --accent: #6c8ef5;
-  --accent-rgb: 108, 142, 245;
-  --accent-hover: #5a7de8;
-  --accent-2: #b07cf5; /* gradient partner, derived from the accent at runtime */
+  --accent: #a83221;
+  --accent-rgb: 168, 50, 33;
+  --accent-hover: #8a291b;
+  --accent-2: #b4901f; /* gradient partner, derived from the accent at runtime */
   --on-accent: #ffffff;
   --adim: rgba(var(--accent-rgb), 0.14);
   /* WCAG-safe accent family (derived per accent by lib/accent.js accentVars):
      solid fills carry --on-accent at ≥4.5:1; -text-* is the accent as TEXT and
      -focus-* as a focus ring, on dark / light surfaces. The theme blocks pick
      the right pair as --accent-text / --focus-color. */
-  --accent-strong: #3766f1;
-  --accent-strong-hover: #1f54ef;
-  --accent-strong-2: #8a46f7;
-  --accent-text-d: #7a99f6;
-  --accent-text-l: #1046eb;
-  --focus-d: #6c8ef5;
-  --focus-l: #4b74f3;
+  --accent-strong: #a83221;
+  --accent-strong-hover: #932c1d;
+  --accent-strong-2: #886d18;
+  --accent-text-d: #e48274;
+  --accent-text-l: #a83221;
+  --focus-d: #c63b27;
+  --focus-l: #a83221;
   --accent-text: var(--accent-text-d);
   --focus-color: var(--focus-d);
 
@@ -55,12 +73,12 @@
   --success: var(--green);
   --warning: var(--amber);
 
-  --t1: #eef0f9;
-  --t2: #b3b8cb; /* 8.6:1 on --surface */
-  --t3: #8c94ac; /* ≥4.5:1 on --surface, --elevated, --hover and --bg — hints and captions must stay readable */
+  --t1: #f8eadc;
+  --t2: #d6bba9; /* ≥8:1 on --surface */
+  --t3: #b0917f; /* ≥4.5:1 on --surface, --elevated, --hover and --bg — hints and captions must stay readable */
   /* Form-control boundary: ≥3:1 against the surface (WCAG 1.4.11); --border
      stays faint for decorative dividers. */
-  --control-border: rgba(255, 255, 255, 0.4);
+  --control-border: rgba(255, 236, 220, 0.42);
 
   --shadow-sm: 0 2px 8px rgba(0, 0, 0, 0.35);
   --shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
@@ -68,7 +86,11 @@
   --glow: 0 0 16px rgba(var(--accent-rgb), 0.32);
   --focus-ring: 0 0 0 3px rgba(var(--accent-rgb), 0.32);
 
-  --font: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  /* Lettering "Modern": Manrope (bundled, SIL OFL) + Noto Sans SC / the
+     system Hei for Chinese. */
+  --font:
+    'Manrope', 'Noto Sans SC', 'Microsoft YaHei', 'PingFang SC', -apple-system, BlinkMacSystemFont,
+    'Segoe UI', sans-serif;
   --mono: ui-monospace, 'Cascadia Code', 'SF Mono', Consolas, monospace;
 
   /* Radius scale */
@@ -104,14 +126,15 @@
 }
 
 [data-theme='light'] {
-  --bg: #f0f2f8;
-  --surface: #ffffff;
-  --glass-strong: rgba(255, 255, 255, 0.84);
-  --glass-soft: rgba(255, 255, 255, 0.9);
-  --elevated: #e8ecf5;
-  --hover: #dde3f0;
-  --border: rgba(0, 0, 0, 0.08);
-  --border-strong: rgba(0, 0, 0, 0.16);
+  --bg: #f7ead8;
+  --surface: #fffaf2;
+  --glass-strong: rgba(255, 250, 242, 0.84);
+  --glass-soft: rgba(255, 250, 242, 0.9);
+  --elevated: #f3e3cd;
+  --hover: #ecd8bd;
+  --border: rgba(60, 25, 10, 0.1);
+  --border-strong: rgba(60, 25, 10, 0.18);
+  --brand-2: #1d6f72;
   --accent-text: var(--accent-text-l);
   --focus-color: var(--focus-l);
   --danger: #c01f1b;
@@ -129,14 +152,14 @@
   --kin-step: #5a3dc0;
   --kin-social: #26704a;
   --kin-distant: #5c647e;
-  --t1: #1a1d2e;
-  --t2: #3d4358;
-  --t3: #5c647e; /* ≥4.5:1 on white, --bg, --elevated and --hover */
-  --control-border: rgba(0, 0, 0, 0.5);
+  --t1: #2b1210;
+  --t2: #5a382c;
+  --t3: #7a5646; /* ≥4.5:1 on --surface, --bg, --elevated and --hover */
+  --control-border: rgba(60, 25, 10, 0.5);
   color-scheme: light;
-  --shadow-sm: 0 1px 4px rgba(0, 0, 0, 0.08);
-  --shadow: 0 4px 20px rgba(0, 0, 0, 0.1);
-  --shadow-lg: 0 18px 48px rgba(20, 24, 40, 0.18);
+  --shadow-sm: 0 1px 4px rgba(60, 25, 10, 0.09);
+  --shadow: 0 4px 20px rgba(60, 25, 10, 0.11);
+  --shadow-lg: 0 18px 48px rgba(60, 25, 10, 0.18);
 }
 
 /* ── Global Reset ─────────────────────────────────────────────────────────── */

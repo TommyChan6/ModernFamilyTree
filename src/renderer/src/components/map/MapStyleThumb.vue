@@ -6,7 +6,7 @@
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { MapRenderer } from './MapRenderer'
 import { styleOf } from './mapStyles'
-import { fitCamera } from './mapMath'
+import { fitCamera, staticSignature } from './mapMath'
 
 // A small still of a map rendered in a given style — the style pickers show
 // the user's OWN map in every look, not a stock picture.
@@ -21,13 +21,47 @@ const props = defineProps({
 
 const canvasEl = ref(null)
 let renderer = null
+let lastSig = ''
+let timer = 0
 
-function draw() {
+// The doc object is re-made on every edit (even a token drag), and a big map
+// costs a full static render per style — so a thumb only redraws when what it
+// shows changed (features by identity, name, ground, size, style, theme).
+const ids = new WeakMap()
+let idN = 0
+const idOf = (f) => {
+  let id = ids.get(f)
+  if (!id) ids.set(f, (id = ++idN))
+  return id
+}
+function sigOf() {
+  const d = props.doc
+  return [
+    staticSignature(d.features, null, idOf),
+    d.name,
+    d.base,
+    d.width,
+    d.height,
+    props.styleId,
+    props.theme,
+    props.width,
+    props.height
+  ].join('|')
+}
+function schedule() {
+  clearTimeout(timer)
+  timer = setTimeout(() => requestAnimationFrame(() => draw()), lastSig ? 120 : 0)
+}
+
+function draw(force = false) {
   if (!canvasEl.value) return
+  const sig = sigOf()
+  if (!force && sig === lastSig) return
+  lastSig = sig
   if (!renderer) {
     renderer = new MapRenderer(canvasEl.value)
     // painted styles: redraw once their sprites + calligraphy fonts arrive
-    renderer.onAssets = () => requestAnimationFrame(draw)
+    renderer.onAssets = () => requestAnimationFrame(() => draw(true))
   }
   renderer.resize(props.width, props.height, Math.min(2, window.devicePixelRatio || 1))
   const cam = fitCamera(
@@ -59,12 +93,12 @@ function draw() {
   })
 }
 
-onMounted(() => requestAnimationFrame(draw))
-watch(
-  () => [props.doc, props.styleId, props.theme, props.width],
-  () => requestAnimationFrame(draw)
-)
-onUnmounted(() => renderer?.dispose())
+onMounted(() => requestAnimationFrame(() => draw()))
+watch(() => [props.doc, props.styleId, props.theme, props.width, props.height], schedule)
+onUnmounted(() => {
+  clearTimeout(timer)
+  renderer?.dispose()
+})
 </script>
 
 <style scoped>

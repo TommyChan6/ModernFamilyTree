@@ -16,9 +16,17 @@ export function lifeYears(p) {
     : translate('timeline.canvas.yearsLiving', { b: p.bYear, age: p.age })
 }
 
-/** A marriage badge: its year, or the "add year" prompt when estimated. */
+// Read-only visits (Browse → Open tree) draw no edit prompts.
+let editPrompts = true
+export function setEditPrompts(on) {
+  editPrompts = !!on
+}
+
+/** A marriage badge: its year, or the "add year" prompt when estimated ("?"
+ *  while visiting — nothing can be edited there). */
 export function badgeText(m) {
-  return m.estimated ? translate('timeline.canvas.addYear') : m.badge
+  if (!m.estimated) return m.badge
+  return editPrompts ? translate('timeline.canvas.addYear') : '?'
 }
 
 /** The open end of a span ("1990 – now"). */

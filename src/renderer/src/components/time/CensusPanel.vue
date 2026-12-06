@@ -104,6 +104,44 @@
         </div>
       </dl>
 
+      <!-- Age pyramid of the living: men left, women right, oldest on top -->
+      <div v-if="snap.alive > 0" class="cs-spark">
+        <div class="cs-spark-cap">
+          <span>{{ t('census.ages') }}</span>
+        </div>
+        <div class="cs-pyr-wrap">
+          <svg
+            class="cs-svg cs-svg-pyr"
+            viewBox="0 0 200 50"
+            preserveAspectRatio="none"
+            role="img"
+            :aria-label="t('census.pyramidAria', { year: snap.year })"
+            @pointermove="onPyrHover"
+            @pointerleave="pyrRow = -1"
+          >
+            <line
+              class="cs-pyr-axis"
+              x1="100"
+              x2="100"
+              y1="0"
+              y2="50"
+              vector-effect="non-scaling-stroke"
+            />
+            <g v-for="r in pyrRows" :key="r.i" :class="{ 'cs-pyr-hover': r.i === pyrRow }">
+              <rect :x="100 - r.m" :y="r.y" :width="r.m" :height="r.h" :fill="r.mc" />
+              <rect :x="100 - r.m - r.o" :y="r.y" :width="r.o" :height="r.h" class="cs-pyr-other" />
+              <rect x="100" :y="r.y" :width="r.f" :height="r.h" :fill="r.fc" />
+              <rect :x="100 + r.f" :y="r.y" :width="r.o" :height="r.h" class="cs-pyr-other" />
+            </g>
+          </svg>
+          <div class="cs-pyr-scale" aria-hidden="true">
+            <span>{{ pyrTopLabel }}</span>
+            <span>0</span>
+          </div>
+        </div>
+        <div class="cs-pyr-read">{{ pyrHover }}</div>
+      </div>
+
       <!-- Population across the slider's span, with the current-year cursor -->
       <div class="cs-spark">
         <div class="cs-spark-cap">
@@ -191,7 +229,14 @@
 import { computed, reactive, watch, onBeforeUnmount, ref } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { useTimeTravel } from './useTimeTravel'
-import { buildCensus, censusAt, populationSeries, decadeSeries, groupSum } from './censusMath'
+import {
+  buildCensus,
+  censusAt,
+  populationSeries,
+  decadeSeries,
+  groupSum,
+  agePyramid
+} from './censusMath'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 
@@ -294,6 +339,54 @@ const genderTitle = computed(() => {
     male: fmtInt(g.male),
     female: fmtInt(g.female),
     other: fmtInt(g.other + g.unknown)
+  })
+})
+
+// ── Age pyramid (10-year bands, 90+ on top; O(living) per scrubbed year) ──────
+const pyramid = computed(() => agePyramid(index.value, censusYear.value))
+const pyrRows = computed(() => {
+  const P = pyramid.value
+  const gs = store.graphSettings
+  const n = P.bands.length
+  // "other" splits across both sides, so the scale covers the wider side
+  let peak = 1
+  for (const b of P.bands) peak = Math.max(peak, b.male + b.other / 2, b.female + b.other / 2)
+  const k = 96 / peak
+  const h = 50 / n
+  return P.bands.map((b, i) => ({
+    i,
+    y: (n - 1 - i) * h + 0.5,
+    h: Math.max(0.5, h - 1),
+    m: b.male * k,
+    f: b.female * k,
+    o: (b.other / 2) * k,
+    mc: gs.maleColor,
+    fc: gs.femaleColor
+  }))
+})
+const pyrRow = ref(-1)
+const pyrTopLabel = computed(() => {
+  const b = pyramid.value.bands
+  return t('census.bandOpen', { from: b[b.length - 1]?.from ?? 90 })
+})
+function onPyrHover(e) {
+  const r = e.currentTarget.getBoundingClientRect()
+  const n = pyramid.value.bands.length
+  const f = Math.min(0.999, Math.max(0, (e.clientY - r.top) / Math.max(1, r.height)))
+  pyrRow.value = n - 1 - Math.floor(f * n)
+}
+const pyrHover = computed(() => {
+  const b = pyramid.value.bands[pyrRow.value]
+  if (!b) return null
+  const band =
+    b.to == null
+      ? t('census.bandOpen', { from: b.from })
+      : t('census.band', { from: b.from, to: b.to })
+  return t('census.pyramidRow', {
+    band,
+    male: fmtInt(b.male),
+    female: fmtInt(b.female),
+    other: fmtInt(b.other)
   })
 })
 
@@ -641,6 +734,52 @@ function clearBarHover() {
 }
 .cs-svg-bars {
   height: 26px;
+}
+.cs-pyr-wrap {
+  display: flex;
+  gap: 6px;
+  align-items: stretch;
+}
+.cs-svg-pyr {
+  flex: 1;
+  min-width: 0;
+  height: 50px;
+  cursor: default;
+}
+.cs-pyr-read {
+  min-height: 14px;
+  font-size: 11px;
+  line-height: 14px;
+  font-variant-numeric: tabular-nums;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cs-pyr-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--t3);
+}
+.cs-pyr-axis {
+  stroke: var(--border-strong);
+  stroke-width: 1;
+}
+.cs-pyr-other {
+  fill: var(--t3);
+}
+.cs-svg-pyr g {
+  opacity: 0.88;
+}
+.cs-svg-pyr g.cs-pyr-hover {
+  opacity: 1;
+}
+.cs-svg-pyr:hover g:not(.cs-pyr-hover) {
+  opacity: 0.55;
 }
 .cs-area {
   fill: rgba(var(--accent-rgb), 0.16);

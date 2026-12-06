@@ -29,6 +29,10 @@
           <div v-if="sub" class="ic-sub">{{ sub }}</div>
           <span class="ic-stroke" aria-hidden="true"></span>
         </div>
+        <p v-if="tip" :key="tipIndex" class="tip ic-tip" aria-live="off">
+          <span class="tip-label">{{ t('loadingTips.label') }}</span
+          >{{ tip }}
+        </p>
       </div>
     </template>
     <template v-else>
@@ -40,70 +44,38 @@
       </div>
 
       <div class="stage">
-        <!-- Emblem: a family-tree constellation that assembles, orbited by a
-           conic loader ring. Doubles as the "still working" indicator. -->
+        <!-- The loading animation (Style Studio → Loading): the weave by
+             default, another motion, or one after another per loading screen. -->
         <div class="emblem">
-          <span class="ring ring-outer"></span>
-          <span class="ring ring-inner"></span>
-
-          <svg class="graph" viewBox="0 0 220 220" aria-hidden="true">
-            <!-- ring chords between neighbouring satellites -->
-            <line
-              v-for="(c, i) in chords"
-              :key="'c' + i"
-              class="chord"
-              :x1="nodes[c[0]].x"
-              :y1="nodes[c[0]].y"
-              :x2="nodes[c[1]].x"
-              :y2="nodes[c[1]].y"
-              :style="{ animationDelay: 0.35 + i * 0.07 + 's' }"
-            />
-            <!-- spokes from the heart out to each person -->
-            <line
-              v-for="(n, i) in nodes"
-              :key="'s' + i"
-              class="spoke"
-              x1="110"
-              y1="110"
-              :x2="n.x"
-              :y2="n.y"
-              :style="{ animationDelay: n.d + 's' }"
-            />
-            <!-- satellite people -->
-            <circle
-              v-for="(n, i) in nodes"
-              :key="'n' + i"
-              class="node"
-              :cx="n.x"
-              :cy="n.y"
-              :r="n.r"
-              :style="{ animationDelay: n.d + 0.1 + 's', '--tw': n.d + 's' }"
-            />
-            <!-- the heart -->
-            <circle class="core-glow" cx="110" cy="110" r="30" />
-            <circle class="core" cx="110" cy="110" r="20" />
-          </svg>
-
-          <span class="glyph"><UiIcon :name="glyph" :size="26" :stroke="2.2" /></span>
+          <LoaderMotion :motion="motion" :size="250" />
         </div>
 
         <div class="caption">
           <div class="label">{{ label }}</div>
           <div v-if="sub" class="sub">{{ sub }}</div>
-          <div class="shimmer"><span></span></div>
         </div>
+
+        <!-- a tip while you wait; aria-live off so readers aren't re-read
+             every rotation -->
+        <p v-if="tip" :key="tipIndex" class="tip" aria-live="off">
+          <span class="tip-label">{{ t('loadingTips.label') }}</span
+          >{{ tip }}
+        </p>
       </div>
     </template>
   </div>
 </template>
 
 <script setup>
-import { computed } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useMainStore } from '../store/index.js'
+import { useI18n } from '../i18n'
 import { inkBlotMaskUrl } from '../lib/inkArt'
-import UiIcon from './ui/UiIcon.js'
+import LoaderMotion from './loader/LoaderMotion.vue'
+import { nextTipIndex, pickLoaderMotion } from './loader/loaderMotions'
 
 const store = useMainStore()
+const { t } = useI18n()
 
 const props = defineProps({
   kind: { type: String, default: 'login' }, // login | logout | profile | switch
@@ -111,28 +83,49 @@ const props = defineProps({
   sub: { type: String, default: '' }
 })
 
-// Six satellites on a hexagon (r≈74 around the 110,110 centre), alternating
-// sizes, each with its own draw/pop delay for a staggered assemble.
-const nodes = [
-  { x: 184, y: 110, r: 12, d: 0.05 },
-  { x: 147, y: 174.1, r: 9, d: 0.14 },
-  { x: 73, y: 174.1, r: 12, d: 0.23 },
-  { x: 36, y: 110, r: 9, d: 0.32 },
-  { x: 73, y: 45.9, r: 12, d: 0.41 },
-  { x: 147, y: 45.9, r: 9, d: 0.5 }
-]
-// Faint ring around the outside, drawn between neighbours.
-const chords = [
-  [0, 1],
-  [1, 2],
-  [2, 3],
-  [3, 4],
-  [4, 5],
-  [5, 0]
-]
+// Per-device memory (never critical — private windows just start over).
+const TURN_KEY = 'familytree.loader.turn'
+const TIP_KEY = 'familytree.loader.tip'
+function readNum(key, fallback) {
+  try {
+    const v = parseInt(localStorage.getItem(key) ?? '', 10)
+    return Number.isFinite(v) ? v : fallback
+  } catch {
+    return fallback
+  }
+}
+function writeNum(key, v) {
+  try {
+    localStorage.setItem(key, String(v))
+  } catch {
+    /* storage blocked */
+  }
+}
 
-const GLYPHS = { login: 'tree-deciduous', logout: 'hand', profile: 'user', switch: 'folder-open' }
-const glyph = computed(() => GLYPHS[props.kind] || 'tree-deciduous')
+// 'rotate' plays the next motion each time a loading screen appears.
+const turn = readNum(TURN_KEY, 0)
+const motion = pickLoaderMotion(store.loaderMotion, turn)
+if (store.loaderMotion === 'rotate') writeNum(TURN_KEY, turn + 1)
+
+// Tips: one per loading screen (never the same twice running), and a fresh
+// one every few seconds if the wait is long. Not on the brief sign-out.
+const tips = computed(() => {
+  const list = t('loadingTips.list')
+  return Array.isArray(list) ? list : []
+})
+const tipIndex = ref(nextTipIndex(tips.value.length, readNum(TIP_KEY, -1)))
+writeNum(TIP_KEY, tipIndex.value)
+const tip = computed(() =>
+  store.loadingTips && props.kind !== 'logout' ? tips.value[tipIndex.value] || '' : ''
+)
+let tipTimer = 0
+onMounted(() => {
+  tipTimer = window.setInterval(() => {
+    tipIndex.value = nextTipIndex(tips.value.length, tipIndex.value)
+    writeNum(TIP_KEY, tipIndex.value)
+  }, 6000)
+})
+onBeforeUnmount(() => clearInterval(tipTimer))
 
 // Ink theme: the brushed character per kind — 家 home (signing in), 别
 // farewell, 吾 oneself (profile), 迁 moving house (switching project).
@@ -163,24 +156,20 @@ function blotUrl(seed) {
   /* per-kind accent drives every glow below */
   --cx: var(--accent);
 }
-.kind-login {
-  --cx: var(--accent);
-}
-.kind-profile {
-  --cx: #f06292;
-}
-.kind-switch {
-  --cx: #f5a623;
-}
+.kind-switch,
 .kind-logout {
-  --cx: #8b6cc5;
+  --cx: var(--brand-2);
 }
 
 /* ── Aurora backdrop ─────────────────────────────────────────────────────── */
+/* No `filter: blur()` here: a 60px blur over the whole screen, re-run every
+   frame as the blobs drift, cost the GPU most of the curtain's frame budget
+   exactly while the app loads behind it. The blobs are soft radial gradients
+   (with a longer falloff to match the old look), so the drift stays a pure
+   compositor transform. */
 .aurora {
   position: absolute;
   inset: 0;
-  filter: blur(60px);
   opacity: 0.55;
   pointer-events: none;
 }
@@ -194,13 +183,23 @@ function blotUrl(seed) {
 .blob-a {
   top: -14%;
   left: -10%;
-  background: radial-gradient(circle, var(--cx), transparent 62%);
+  background: radial-gradient(
+    circle,
+    var(--cx),
+    color-mix(in srgb, var(--cx) 35%, transparent) 34%,
+    transparent 70%
+  );
   animation: drift-a 24s ease-in-out infinite;
 }
 .blob-b {
   bottom: -18%;
   right: -12%;
-  background: radial-gradient(circle, var(--accent), transparent 62%);
+  background: radial-gradient(
+    circle,
+    var(--accent),
+    color-mix(in srgb, var(--accent) 35%, transparent) 34%,
+    transparent 70%
+  );
   animation: drift-b 30s ease-in-out infinite;
 }
 .blob-c {
@@ -208,7 +207,12 @@ function blotUrl(seed) {
   right: 20%;
   width: 32vmax;
   height: 32vmax;
-  background: radial-gradient(circle, var(--pink), transparent 60%);
+  background: radial-gradient(
+    circle,
+    var(--brand-2),
+    color-mix(in srgb, var(--brand-2) 35%, transparent) 33%,
+    transparent 68%
+  );
   opacity: 0.6;
   animation: drift-c 36s ease-in-out infinite;
 }
@@ -246,7 +250,7 @@ function blotUrl(seed) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 30px;
+  gap: 22px;
   animation: stage-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes stage-in {
@@ -255,177 +259,16 @@ function blotUrl(seed) {
     transform: translateY(14px) scale(0.96);
   }
 }
-
 .emblem {
-  position: relative;
-  width: 220px;
-  height: 220px;
   display: grid;
   place-items: center;
-}
-
-/* Conic loader rings orbiting the constellation */
-.ring {
-  position: absolute;
-  border-radius: 50%;
-  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 3px));
-}
-.ring-outer {
-  width: 210px;
-  height: 210px;
-  background: conic-gradient(from 0deg, transparent 0 55%, var(--cx) 90%, transparent);
-  animation: spin 1.6s linear infinite;
-  opacity: 0.9;
-}
-.ring-inner {
-  width: 176px;
-  height: 176px;
-  background: conic-gradient(from 180deg, transparent 0 62%, var(--accent) 92%, transparent);
-  animation: spin 2.4s linear infinite reverse;
-  opacity: 0.5;
-}
-@keyframes spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-/* The constellation itself, slowly turning */
-.graph {
-  position: absolute;
-  width: 220px;
-  height: 220px;
-  transform-box: view-box;
-  transform-origin: 110px 110px;
-  animation: turn 26s linear infinite;
-  overflow: visible;
-}
-.kind-logout .graph {
-  animation-direction: reverse;
-}
-@keyframes turn {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-.spoke {
-  stroke: var(--cx);
-  stroke-width: 1.6;
-  opacity: 0.5;
-  stroke-dasharray: 90;
-  stroke-dashoffset: 90;
-  animation: draw 0.7s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-.chord {
-  stroke: var(--cx);
-  stroke-width: 1;
-  opacity: 0.2;
-  stroke-dasharray: 80;
-  stroke-dashoffset: 80;
-  animation: draw 0.8s ease forwards;
-}
-@keyframes draw {
-  to {
-    stroke-dashoffset: 0;
-  }
-}
-
-.node {
-  fill: var(--surface);
-  stroke: var(--cx);
-  stroke-width: 2.5;
-  transform-box: fill-box;
-  transform-origin: center;
-  transform: scale(0);
-  animation:
-    pop 0.55s cubic-bezier(0.34, 1.56, 0.64, 1) forwards,
-    twinkle 2.6s ease-in-out infinite;
-  animation-delay: inherit, var(--tw);
-}
-@keyframes pop {
-  60% {
-    transform: scale(1.18);
-  }
-  100% {
-    transform: scale(1);
-  }
-}
-@keyframes twinkle {
-  0%,
-  100% {
-    opacity: 0.7;
-  }
-  50% {
-    opacity: 1;
-  }
-}
-
-.core-glow {
-  fill: var(--cx);
-  opacity: 0.35;
-  filter: blur(9px);
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: breathe 2.6s ease-in-out infinite;
-}
-.core {
-  fill: var(--cx);
-  filter: drop-shadow(0 0 10px var(--cx));
-}
-@keyframes breathe {
-  0%,
-  100% {
-    transform: scale(1);
-    opacity: 0.3;
-  }
-  50% {
-    transform: scale(1.35);
-    opacity: 0.55;
-  }
-}
-
-/* The icon sits dead-centre, held steady while the graph spins under it */
-.glyph {
-  position: absolute;
-  display: grid;
-  place-items: center;
-  color: var(--on-accent);
-  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.35));
-  animation: glyph-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-}
-.kind-logout .glyph {
-  transform-origin: 70% 80%;
-  animation:
-    glyph-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) both,
-    wave 2.2s ease-in-out 0.6s infinite;
-}
-@keyframes glyph-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.2);
-  }
-}
-@keyframes wave {
-  0%,
-  60%,
-  100% {
-    transform: rotate(0deg);
-  }
-  15%,
-  45% {
-    transform: rotate(16deg);
-  }
-  30% {
-    transform: rotate(-8deg);
-  }
+  filter: drop-shadow(0 10px 30px rgba(var(--accent-rgb), 0.18));
 }
 
 /* ── Caption ─────────────────────────────────────────────────────────────── */
 .caption {
   text-align: center;
-  max-width: 320px;
+  max-width: 340px;
 }
 .label {
   font-size: 19px;
@@ -447,52 +290,39 @@ function blotUrl(seed) {
   }
 }
 
-.shimmer {
-  position: relative;
-  width: 190px;
-  height: 3px;
-  margin: 16px auto 0;
-  border-radius: 3px;
-  background: var(--border);
-  overflow: hidden;
+/* ── Tip ─────────────────────────────────────────────────────────────────── */
+.tip {
+  max-width: 380px;
+  margin-top: 6px;
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  background: var(--glass-soft);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  color: var(--t2);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+  text-align: center;
+  animation: rise 0.5s 0.35s var(--ease-out) both;
 }
-.shimmer span {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  width: 40%;
-  border-radius: 3px;
-  background: linear-gradient(90deg, transparent, var(--cx), transparent);
-  animation: slide 1.3s ease-in-out infinite;
-}
-@keyframes slide {
-  0% {
-    transform: translateX(-120%);
-  }
-  100% {
-    transform: translateX(360%);
-  }
+.tip-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-text);
 }
 
-/* Respect reduced-motion: keep the piece legible, drop the spinning. */
+/* Respect reduced-motion: the loader holds still on its own (LoaderMotion). */
 @media (prefers-reduced-motion: reduce) {
   .aurora,
-  .ring-outer,
-  .ring-inner,
-  .graph,
-  .core-glow,
-  .node,
-  .glyph,
-  .shimmer span {
-    animation-duration: 0.001s !important;
-    animation-iteration-count: 1 !important;
-  }
-  .shimmer span {
-    animation: none;
-    width: 100%;
-    background: var(--cx);
-    opacity: 0.6;
+  .stage,
+  .label,
+  .sub,
+  .tip {
+    animation: none !important;
   }
 }
 
@@ -710,6 +540,12 @@ function blotUrl(seed) {
     clip-path: inset(0 0 0 0);
     opacity: 0;
   }
+}
+.ic-tip {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  font-style: italic;
 }
 @media (prefers-reduced-motion: reduce) {
   .ic-wash,

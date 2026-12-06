@@ -27,9 +27,9 @@ describe('accent color math', () => {
 
   it('derives the default token family exactly as global.css declares it', () => {
     const v = accentVars(DEFAULT_ACCENT)
-    expect(v['--accent']).toBe('#6c8ef5')
-    expect(v['--accent-rgb']).toBe('108, 142, 245')
-    expect(v['--adim']).toBe('rgba(108, 142, 245, 0.14)')
+    expect(v['--accent']).toBe('#a83221')
+    expect(v['--accent-rgb']).toBe('168, 50, 33')
+    expect(v['--adim']).toBe('rgba(168, 50, 33, 0.14)')
     expect(v['--on-accent']).toBe('#ffffff')
   })
 

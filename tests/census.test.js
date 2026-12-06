@@ -6,6 +6,7 @@ import {
   populationSeries,
   decadeSeries,
   groupSum,
+  agePyramid,
   CENSUS_MAX_AGE
 } from '../src/renderer/src/components/time/censusMath'
 import { yearDate } from '../src/shared/calendarMath'
@@ -212,6 +213,39 @@ describe('census — series', () => {
     expect(b.reduce((a, x) => a + x, 0)).toBe(v.reduce((a, x) => a + x, 0))
     expect(groupSum([1, 2, 3], 2)).toEqual([3, 3])
     expect(groupSum([1, 2], 1)).toEqual([1, 2])
+  })
+})
+
+describe('census — age pyramid', () => {
+  it('bins the living by age band and gender', () => {
+    const ps = [
+      P('a', 1900, 1990, 0), // 50 in 1950
+      P('b', 1905, 1990, 1), // 45
+      P('c', 1945, 2000, 0), // 5
+      P('d', 1948, 2000, 0.5), // 2 — other
+      P('e', 1849, 1960, 1), // 101 — the open top band
+      P('f', 1951, 2000, 1), // not born yet
+      P('g', 1900, 1949, 0) // already gone
+    ]
+    const pyr = agePyramid(buildCensus(ps, [], ROLES, { refYear: 2025 }), 1950.7)
+    expect(pyr.year).toBe(1950)
+    expect(pyr.bands).toHaveLength(10)
+    expect(pyr.bands[0]).toMatchObject({ from: 0, to: 9, male: 1, female: 0, other: 1 })
+    expect(pyr.bands[4]).toMatchObject({ from: 40, to: 49, male: 0, female: 1 })
+    expect(pyr.bands[5]).toMatchObject({ from: 50, male: 1 })
+    expect(pyr.bands[9]).toMatchObject({ from: 90, to: null, female: 1 })
+    expect(pyr.max).toBe(1)
+    const total = pyr.bands.reduce((s, b) => s + b.male + b.female + b.other, 0)
+    expect(total).toBe(at(ps, [], 1950).alive)
+  })
+
+  it('takes a band size and is empty outside the data', () => {
+    const idx = buildCensus([P('a', 1900, 1990, 0)], [], ROLES, { refYear: 2025 })
+    const pyr = agePyramid(idx, 1925, { band: 20, top: 80 })
+    expect(pyr.bands.map((b) => b.from)).toEqual([0, 20, 40, 60, 80])
+    expect(pyr.bands[1].male).toBe(1)
+    expect(agePyramid(idx, 1800).max).toBe(0)
+    expect(agePyramid(buildCensus([], [], ROLES), 1900).bands.every((b) => !b.male)).toBe(true)
   })
 })
 

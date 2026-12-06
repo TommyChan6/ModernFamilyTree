@@ -24,6 +24,17 @@ export function can(mode: ShareAccess | null | undefined, cap: Capability): bool
   return level >= CAPABILITIES.indexOf(cap)
 }
 
+/** May visitors OPEN the full tree — every view, read-only — rather than only
+ *  the preview? The owner's switch (`explore`, on unless set false). A mode
+ *  that lets visitors download the project implies it: they could open the
+ *  file themselves anyway. */
+export function canExplore(project: {
+  access?: ShareAccess | null
+  explore?: boolean | null
+}): boolean {
+  return project.explore !== false || can(project.access, 'export')
+}
+
 // ── Relationship DSL ─────────────────────────────────────────────────────────
 export interface ParsedRel {
   a: string

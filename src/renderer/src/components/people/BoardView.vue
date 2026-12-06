@@ -12,6 +12,11 @@
   >
     <!-- Cork: tiled procedural grain, moved/scaled with the camera by applyCam() -->
     <div ref="corkEl" class="cork" aria-hidden="true"></div>
+    <!-- Overview (far zoom over a big roster): every polaroid + string painted on
+         one canvas instead of thousands of DOM nodes; the hovered / selected /
+         carried polaroid and its strings stay live DOM on top. -->
+    <canvas v-show="overview" ref="farEl" class="far-cv" aria-hidden="true"></canvas>
+    <span ref="probeEl" class="far-probe" aria-hidden="true"></span>
 
     <div v-if="!persons.length" class="board-empty">
       <div class="board-empty-card">
@@ -80,6 +85,11 @@
     <!-- Lighting: a desk-lamp pool that trails the cursor, plus a vignette -->
     <div ref="lampEl" class="lamp" aria-hidden="true"></div>
     <div class="vignette" aria-hidden="true"></div>
+    <!-- Far zoom: the chips carry no text, so the hovered one gets a name tag
+         (screen space, so it stays readable whatever the zoom). -->
+    <div v-show="farTipName" ref="farTipEl" class="far-tip" aria-hidden="true">
+      {{ farTipName }}
+    </div>
 
     <template v-if="persons.length">
       <div class="board-tag" @pointerdown.stop>
@@ -166,7 +176,8 @@ import {
   fitCamera,
   zoomAt,
   markerPath,
-  sanitizePositions
+  sanitizePositions,
+  sagOf
 } from './boardLayout.js'
 
 // The Evidence Board: every person is a polaroid pinned to a corkboard, with
@@ -190,6 +201,9 @@ const worldEl = ref(null)
 const svgEl = ref(null)
 const lampEl = ref(null)
 const zoomText = ref(null)
+const farEl = ref(null)
+const farTipEl = ref(null)
+const probeEl = ref(null)
 
 const reduceMotion =
   typeof window !== 'undefined' &&
@@ -398,6 +412,10 @@ let swBucket = null
 
 const lod = ref('near')
 const cullRect = shallowRef(null)
+// Far zoom over a big roster = the canvas overview (see drawOverview). Below the
+// threshold the far chips stay DOM — few enough to be cheap.
+const OVERVIEW_MIN = 250
+const overview = computed(() => lod.value === 'far' && props.persons.length > OVERVIEW_MIN)
 
 function applyCam() {
   const w = worldEl.value
@@ -419,6 +437,8 @@ function applyCam() {
   if (lod.value === 'near' && cam.k < 0.3) lod.value = 'far'
   else if (lod.value === 'far' && cam.k > 0.34) lod.value = 'near'
   maybeRecull()
+  if (overview.value) drawOverview()
+  placeFarTip()
 }
 
 // Compositor hint only while moving — dropping it on settle re-rasterizes crisp.
@@ -608,6 +628,8 @@ function localXY(e) {
   return { sx: e.clientX - r.left, sy: e.clientY - r.top, r }
 }
 function onDown(e) {
+  // (A leaving board — mid out-in medium swap — still gets events, without refs.)
+  if (!rootEl.value) return
   if (e.pointerType === 'mouse' && e.button !== 0) return
   if (e.target.closest('.board-ui, .board-tag')) return
   e.preventDefault()
@@ -616,9 +638,11 @@ function onDown(e) {
   zoomTarget = null
   camTween = null
   const polEl = e.target.closest('.pol')
+  // In the overview the polaroids are painted, not elements: hit-test them.
+  const polId = polEl ? polEl.dataset.pid : overview.value ? hitAt(sx, sy) : null
   gesture = {
-    kind: polEl ? 'pol' : 'pan',
-    id: polEl ? polEl.dataset.pid : null,
+    kind: polId ? 'pol' : 'pan',
+    id: polId,
     x0: e.clientX,
     y0: e.clientY,
     cx: e.clientX,
@@ -633,7 +657,7 @@ function onDown(e) {
     offX: 0,
     offY: 0
   }
-  if (polEl) {
+  if (polId) {
     const b = posOf(gesture.id)
     const w = toWorld(sx, sy)
     gesture.offX = w.x - (b?.x || 0)
@@ -699,6 +723,7 @@ function onUp() {
 }
 
 function onWheel(e) {
+  if (!rootEl.value) return
   const { sx, sy } = localXY(e)
   const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1
   const dy = Math.max(-240, Math.min(240, e.deltaY * unit))
@@ -714,6 +739,10 @@ function onWheel(e) {
 function onHoverMove(e) {
   if (!rootEl.value) return
   const { sx, sy } = localXY(e)
+  if (overview.value && !gesture && !e.target.closest('.pol')) {
+    const id = hitAt(sx, sy)
+    if (id !== hoverId.value) hoverId.value = id
+  }
   lamp.tx = sx
   lamp.ty = sy
   if (!lamp.init) {
@@ -724,6 +753,7 @@ function onHoverMove(e) {
   kick()
 }
 function onBoardLeave() {
+  if (overview.value && !gesture) hoverId.value = null
   lamp.tx = viewW / 2
   lamp.ty = viewH * 0.42
   kick()
@@ -805,8 +835,11 @@ const visible = computed(() => {
   const r = cullRect.value
   if (!r) return []
   const dId = dragId.value
+  const ov = overview.value
+  const live = ov ? liveIds.value : null
   const out = []
   for (const p of props.persons) {
+    if (live && !live.has(p.id)) continue
     const b = basePos(p.id)
     if ((b && polaroidInRect(b.x, b.y, r)) || p.id === dId) out.push(p)
   }
@@ -834,8 +867,11 @@ const visibleEdges = computed(() => {
   // ranks) exist first so strings know to wait for both pins to land.
   void visible.value
   const dId = dragId.value
+  const live = overview.value ? liveIds.value : null
   const out = []
   for (const e of edges.value) {
+    if (live && e.a !== dId && e.b !== dId && e.a !== hoverId.value && e.b !== hoverId.value)
+      continue
     const a = basePos(e.a)
     const b = basePos(e.b)
     if (!a || !b) continue
@@ -928,6 +964,205 @@ const edgeViews = computed(() => {
     }
   })
 })
+
+// ── Overview canvas ─────────────────────────────────────────────────────────
+// The people drawn as live DOM while the overview is up (everyone else is paint).
+const liveIds = computed(() => {
+  const s = new Set()
+  if (hoverId.value) s.add(hoverId.value)
+  if (dragId.value) s.add(dragId.value)
+  if (store.selectedPersonId) s.add(store.selectedPersonId)
+  return s
+})
+
+// Theme colours resolved to rgb() once per theme (canvas can't read var()).
+let palette = null
+function resolveColor(css) {
+  const el = probeEl.value
+  if (!el) return '#888'
+  el.style.color = ''
+  el.style.color = css
+  return getComputedStyle(el).color || '#888'
+}
+function overviewPalette() {
+  if (!palette) {
+    palette = {
+      paper: resolveColor('var(--paper)'),
+      shade: resolveColor('var(--shade)'),
+      photo: resolveColor('#26242b'),
+      colors: new Map()
+    }
+  }
+  return palette
+}
+function edgeColor(c) {
+  const pal = overviewPalette()
+  let v = pal.colors.get(c)
+  if (!v) pal.colors.set(c, (v = resolveColor(c)))
+  return v
+}
+
+let overviewRaf = 0
+function scheduleOverview() {
+  if (overviewRaf || !overview.value) return
+  overviewRaf = requestAnimationFrame(() => {
+    overviewRaf = 0
+    if (overview.value) drawOverview()
+  })
+}
+
+function drawOverview() {
+  const cv = farEl.value
+  if (!cv || !(viewW > 0) || !(viewH > 0)) return
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const W = Math.round(viewW * dpr)
+  const H = Math.round(viewH * dpr)
+  if (cv.width !== W || cv.height !== H) {
+    cv.width = W
+    cv.height = H
+    cv.style.width = viewW + 'px'
+    cv.style.height = viewH + 'px'
+  }
+  const c = cv.getContext('2d')
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.clearRect(0, 0, W, H)
+  c.setTransform(dpr * cam.k, 0, 0, dpr * cam.k, dpr * cam.x, dpr * cam.y)
+  const pal = overviewPalette()
+  const r = worldRect(cam, viewW, viewH, 60)
+  const live = liveIds.value
+  const hot = hotSet.value
+  const k = Math.pow(2, Math.round(Math.log2(cam.k) * 2) / 2)
+  const sw = Math.max(1, Math.pow(0.85 / k, 0.8))
+
+  // Strings, batched per colour (and per dim/ended alpha).
+  const batches = new Map()
+  for (const e of edges.value) {
+    if (live.has(e.a) && (e.a === hoverId.value || e.a === dragId.value)) continue
+    if (live.has(e.b) && (e.b === hoverId.value || e.b === dragId.value)) continue
+    const a = posOf(e.a)
+    const b = posOf(e.b)
+    if (!a || !b) continue
+    const ay = a.y + PIN_DY
+    const by = b.y + PIN_DY
+    if (!rectsOverlap(yarnBox(a.x, ay, b.x, by, e.slack), r)) continue
+    const alpha = (hot ? 0.22 : 1) * (e.ended ? 0.5 : 1)
+    const key = e.color + '|' + alpha + '|' + (e.role === 'horizontal' ? 1 : 0)
+    let list = batches.get(key)
+    if (!list)
+      batches.set(key, (list = { color: e.color, alpha, h: e.role === 'horizontal', segs: [] }))
+    const s = sagOf(Math.hypot(b.x - a.x, by - ay)) * e.slack
+    list.segs.push(a.x, ay, (a.x + b.x) / 2, (ay + by) / 2 + 2 * s, b.x, by)
+  }
+  c.lineCap = 'round'
+  for (const bt of batches.values()) {
+    c.globalAlpha = bt.alpha
+    c.strokeStyle = edgeColor(bt.color)
+    c.lineWidth = (bt.h ? 2.8 : 3.1) * sw
+    c.beginPath()
+    const g = bt.segs
+    for (let i = 0; i < g.length; i += 6) {
+      c.moveTo(g[i], g[i + 1])
+      c.quadraticCurveTo(g[i + 2], g[i + 3], g[i + 4], g[i + 5])
+    }
+    c.stroke()
+  }
+
+  // Polaroids: paper chip + dark photo window + gender pin (the far LOD look).
+  // Each chip is drawn in its own frame (centre at 0,0) rotated about the
+  // pushpin like .pol-in's transform-origin; one setTransform per chip (no
+  // save/restore) keeps 2–3k chips at a few ms.
+  const hw = POL_W / 2
+  const hh = POL_H / 2
+  const sc = dpr * cam.k
+  const ox = dpr * cam.x
+  const oy = dpr * cam.y
+  const pinY = -hh + 8
+  const colors = {
+    male: store.graphSettings.maleColor,
+    female: store.graphSettings.femaleColor,
+    other: store.graphSettings.unknownColor
+  }
+  for (const p of props.persons) {
+    if (live.has(p.id)) continue
+    const b = posOf(p.id)
+    if (!b || !polaroidInRect(b.x, b.y, r)) continue
+    const a = hot && !hot.has(p.id) ? 0.5 : 1
+    const rot = (rotationOf(p.id) * Math.PI) / 180
+    const cos = Math.cos(rot)
+    const sin = Math.sin(rot)
+    // world point = R·(q − pin) + pin + centre, then the camera scale/offset
+    const tx = b.x + sin * pinY
+    const ty = b.y + pinY - cos * pinY
+    c.setTransform(sc * cos, sc * sin, -sc * sin, sc * cos, sc * tx + ox, sc * ty + oy)
+    c.globalAlpha = a
+    c.fillStyle = pal.shade
+    c.fillRect(-hw + 2, -hh + 6, POL_W, POL_H)
+    c.fillStyle = pal.paper
+    c.fillRect(-hw, -hh, POL_W, POL_H)
+    c.fillStyle = pal.photo
+    c.fillRect(-hw + 10, -hh + 10, POL_W - 20, 128)
+    c.fillStyle =
+      p.gender === 'male' ? colors.male : p.gender === 'female' ? colors.female : colors.other
+    c.globalAlpha = a * 0.55
+    c.fillRect(-hw + 10, -hh + 10, POL_W - 20, 128)
+    c.globalAlpha = a
+    c.beginPath()
+    c.arc(0, -hh + 9, 15, 0, Math.PI * 2)
+    c.fill()
+  }
+  c.setTransform(1, 0, 0, 1, 0, 0)
+  c.globalAlpha = 1
+}
+
+// Name tag over the hovered chip at far zoom.
+const farTipName = computed(() => {
+  const id = hoverId.value
+  if (lod.value !== 'far' || !id || dragId.value) return ''
+  const p = props.persons[indexOfId.value.get(id)]
+  return p ? p.name || t('directory.board.unnamed') : ''
+})
+function placeFarTip() {
+  const el = farTipEl.value
+  const id = hoverId.value
+  if (!el || !farTipName.value || !id) return
+  const b = posOf(id)
+  if (!b) return
+  const sx = b.x * cam.k + cam.x
+  const sy = (b.y - POL_H / 2) * cam.k + cam.y
+  el.style.transform = `translate(${sx.toFixed(1)}px, ${(sy - 10).toFixed(1)}px) translate(-50%, -100%)`
+}
+watch(farTipName, () => nextTick(placeFarTip))
+
+// Topmost painted polaroid under a screen point (overview only; rotation ignored —
+// the chips are a few pixels wide out here).
+function hitAt(sx, sy) {
+  const w = toWorld(sx, sy)
+  const hw = POL_W / 2
+  const hh = POL_H / 2
+  let best = null
+  let bestZ = -Infinity
+  for (const p of props.persons) {
+    const b = posOf(p.id)
+    if (!b || Math.abs(w.x - b.x) > hw || Math.abs(w.y - b.y) > hh) continue
+    const z = overrides.value[p.id]?.z || 0
+    if (z >= bestZ) {
+      bestZ = z
+      best = p.id
+    }
+  }
+  return best
+}
+
+watch([overview, () => props.persons, edges, auto, overrides, glideT, hotSet, liveIds], () =>
+  scheduleOverview()
+)
+watch(
+  () => [store.theme, store.graphSettings.maleColor, store.graphSettings.femaleColor],
+  () => {
+    palette = null
+    scheduleOverview()
+  }
+)
 
 // ── Selection marker + hover case-file card ────────────────────────────────
 const MARK_PAD = 30
@@ -1037,6 +1272,7 @@ onMounted(() => {
 onBeforeUnmount(() => {
   ro?.disconnect()
   if (raf) cancelAnimationFrame(raf)
+  if (overviewRaf) cancelAnimationFrame(overviewRaf)
   clearTimeout(enterTimer)
   clearTimeout(hintTimer)
   clearTimeout(movingTimer)
@@ -1116,6 +1352,41 @@ onBeforeUnmount(() => {
 }
 .board.light .cork {
   filter: saturate(0.95);
+}
+
+/* Overview canvas (screen space, under the live DOM world) */
+.far-cv {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  pointer-events: none;
+}
+.far-tip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  max-width: 220px;
+  padding: 4px 10px 5px;
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--hand);
+  font-size: 14px;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 16px -6px var(--shade);
+  pointer-events: none;
+}
+.far-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
 }
 
 /* ── World ──────────────────────────────────────────────────────────────── */

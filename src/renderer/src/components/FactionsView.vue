@@ -22,7 +22,7 @@
             <UiIcon :name="s.icon" :size="14" />{{ t(`groups.style.${s.id}`) }}
           </button>
         </div>
-        <button class="btn btn-sm" @click="store.openForm()">
+        <button v-if="!store.readOnly" class="btn btn-sm" @click="store.openForm()">
           <UiIcon name="plus" :size="14" />{{ nounLabel(store.noun) }}
         </button>
         <button
@@ -33,10 +33,15 @@
         >
           <UiIcon name="sparkles" :size="14" />{{ t('groups.arrange') }}
         </button>
-        <button class="btn btn-sm" :title="t('groups.manage.open')" @click="manageOpen = true">
+        <button
+          v-if="!store.readOnly"
+          class="btn btn-sm"
+          :title="t('groups.manage.open')"
+          @click="manageOpen = true"
+        >
           <UiIcon name="tags" :size="14" />{{ t('groups.manage.button') }}
         </button>
-        <button class="btn btn-primary btn-sm" @click="handleCreateFaction">
+        <button v-if="!store.readOnly" class="btn btn-primary btn-sm" @click="handleCreateFaction">
           <UiIcon name="plus" :size="14" />{{ t('groups.newGroup') }}
         </button>
         <CanvasToggles
@@ -247,7 +252,7 @@
 
       <!-- Unassigned tray -->
       <div
-        v-if="unassigned.length && activeFactions.length"
+        v-if="unassigned.length && activeFactions.length && !store.readOnly"
         class="fx-tray"
         @wheel.stop
         @click.stop
@@ -366,6 +371,7 @@
               <span class="fx-mdot" aria-hidden="true" :style="{ background: f.color }"></span>
               {{ defaultNameLabel(f.name) }}
               <button
+                v-if="!store.readOnly"
                 type="button"
                 class="fx-fchip-x"
                 :title="t('groups.removeFromGroup')"
@@ -380,7 +386,7 @@
             }}</span>
           </div>
           <!-- Choose, then press Add: a bare @change would add on the first arrow key -->
-          <div v-if="pPopAddable.length" class="fx-add-row">
+          <div v-if="pPopAddable.length && !store.readOnly" class="fx-add-row">
             <select v-model="popAddId" class="fx-select" :aria-label="t('groups.addToGroup')">
               <option value="" disabled>{{ t('groups.addToGroup') }}</option>
               <option v-for="f in pPopAddable" :key="f.id" :value="f.id">
@@ -412,7 +418,11 @@
             })
           }}
         </p>
-        <form v-if="activeFactions.length" class="fx-alt-add" @submit.prevent="altAddToGroup">
+        <form
+          v-if="activeFactions.length && !store.readOnly"
+          class="fx-alt-add"
+          @submit.prevent="altAddToGroup"
+        >
           <AppField v-slot="{ id }" :label="t('a11y.groups.addPerson')">
             <select :id="id" v-model="altPerson" class="fx-select">
               <option value="" disabled>{{ t('a11y.groups.choosePerson') }}</option>
@@ -579,7 +589,7 @@ function syncCam() {
 const minimapRef = ref(null)
 const minimapAdapter = {
   getBounds: () => {
-    const zones = zonesData()
+    const zones = zonesData(false)
     if (!zones.length && !simNodes.length) return null
     let minX = Infinity,
       minY = Infinity,
@@ -606,7 +616,7 @@ const minimapAdapter = {
     h: stageH.value / k.value
   }),
   drawContent: (g, proj, colors) => {
-    for (const z of zonesData()) {
+    for (const z of zonesData(false)) {
       const mx = z.x * proj.sx + proj.ox
       const my = z.y * proj.sy + proj.oy
       const mr = Math.max(2, z.r * proj.sx)
@@ -713,8 +723,38 @@ function refreshShapes() {
   }
   zoneShapes = next
 }
-function shapeOf(fid) {
-  if (shapesDirty) refreshShapes()
+// refresh = false reads the outlines as last built (the minimap and the drop
+// hit test — a frame-old membrane is invisible there): only the renderer's
+// frame rebuilds them, so a sim tick + a glide step + the minimap no longer
+// cost two or three full membrane passes per frame.
+//
+// Budget: while everything moves at once (Arrange, a scene switch, the
+// Venn swell) every member sits outside its gliding ring and a full pass
+// can cost ~15 ms at 2000 people. Then the outlines refresh only once the
+// time since the last pass is twice what that pass cost (≤ ~⅓ of the frame
+// time goes to membranes), the frames in between reuse them, and a trailing
+// refresh lands the final shape once things settle. At rest it's every frame.
+let shapeCost = 0
+let shapeAt = 0
+let shapeTrail = 0
+function shapeOf(fid, refresh = true) {
+  if (shapesDirty && refresh && zoneShapes.size) {
+    const now = performance.now()
+    if (shapeCost > 6 && now - shapeAt < shapeCost * 2) {
+      if (!shapeTrail)
+        shapeTrail = requestAnimationFrame(() => {
+          shapeTrail = 0
+          if (shapesDirty) repaint()
+        })
+      refresh = false
+    }
+  }
+  if (shapesDirty && refresh) {
+    const t0 = performance.now()
+    refreshShapes()
+    shapeAt = performance.now()
+    shapeCost = shapeAt - t0
+  }
   return zoneShapes.get(fid) || null
 }
 
@@ -747,7 +787,17 @@ function repaint() {
   shapesDirty = true
   renderer?.markGeomDirty()
   renderer?.requestRedraw()
-  minimapRef.value?.redraw()
+  if (props.active) minimapRef.value?.redraw()
+}
+
+// Heat the simulation. While the view is hidden (it stays mounted behind the
+// other views) the sim only stores the heat and stays stopped — a 2000-person
+// collide + charge pass per tick used to run behind the graph after every
+// project switch or membership edit. Showing the view resumes it.
+function simKick(alpha) {
+  if (!sim) return
+  sim.alpha(Math.max(sim.alpha(), alpha))
+  if (props.active) sim.restart()
 }
 
 function startZoneTweens(entries) {
@@ -756,7 +806,7 @@ function startZoneTweens(entries) {
     zoneTweens.set(e.id, { from: { ...e.from }, to: { ...e.to } })
   }
   glideT0 = performance.now()
-  sim?.alpha(0.6).restart() // members chase the moving rings
+  simKick(0.6) // members chase the moving rings
   if (!glideRaf) glideRaf = requestAnimationFrame(glideStep)
 }
 
@@ -801,8 +851,31 @@ function vennDiscs() {
   })
 }
 
+// Targets depend only on the groups (membership, visibility) and where their
+// rings are — not on the people — so the per-tick attract force reuses them
+// until a ring moves (glide / drag) or the groups change: rebuilding a target
+// for every person on every tick was a steady cost while the sim ran.
+let targetsCache = null // { factions, venn, pos: number[], targets }
 function currentTargets() {
-  return isVenn.value ? vennTargets(vennDiscs()) : computeTargets(activeFactions.value, getZonePos)
+  const factions = activeFactions.value
+  const venn = isVenn.value
+  const pos = []
+  for (const f of factions) {
+    const p = getZonePos(f)
+    pos.push(p.x, p.y)
+  }
+  const c = targetsCache
+  if (
+    c &&
+    c.factions === factions &&
+    c.venn === venn &&
+    c.pos.length === pos.length &&
+    c.pos.every((v, i) => v === pos[i])
+  )
+    return c.targets
+  const targets = venn ? vennTargets(vennDiscs()) : computeTargets(factions, getZonePos)
+  targetsCache = { factions, venn, pos, targets }
+  return targets
 }
 
 function forceAttract(alpha) {
@@ -817,11 +890,19 @@ function forceAttract(alpha) {
 
 // Venn only: ease people out of the discs of groups they don't belong to, so
 // position alone tells you someone's memberships.
+// One member Set per group, rebuilt only when its member list changes (the
+// exclude force used to build every group's Set on every tick).
+const memberSets = new WeakMap() // member_ids array -> Set
+function memberSetOf(ids) {
+  let set = memberSets.get(ids)
+  if (!set) memberSets.set(ids, (set = new Set(ids)))
+  return set
+}
 function forceExclude(alpha) {
   if (!isVenn.value) return
   const discs = vennDiscs()
   if (discs.length < 2) return
-  const sets = discs.map((d) => new Set(d.member_ids))
+  const sets = discs.map((d) => memberSetOf(d.member_ids))
   for (const n of simNodes) {
     if (n.fx != null) continue
     for (let i = 0; i < discs.length; i++) {
@@ -865,7 +946,7 @@ function rebuildNodes() {
   nodeById = nextMap
   if (sim) {
     sim.nodes(simNodes)
-    sim.alpha(0.7).restart()
+    simKick(0.7)
   }
   renderer?.noteDataChange()
 }
@@ -958,7 +1039,7 @@ function textUnits(s) {
   return u
 }
 
-function zonesData() {
+function zonesData(refresh = true) {
   return visibleFactions.value.map((f) => {
     const p = getZonePos(f)
     const count = (f.member_ids || []).length
@@ -968,7 +1049,7 @@ function zonesData() {
       x: p.x,
       y: p.y,
       r: factionRadius(count),
-      shape: shapesWanted() ? shapeOf(f.id) : null,
+      shape: shapesWanted() ? shapeOf(f.id, refresh) : null,
       color: f.color,
       icon: f.icon,
       label,
@@ -985,11 +1066,25 @@ const personById = computed(() => {
   return m
 })
 
+// person id → visible-faction ids (active scene), built once per membership
+// change. factionIdsOf used to scan every group's member list per call — and
+// the hover dimming called it once per person per style sync (O(people ×
+// memberships), ~4M comparisons at 2000 people).
+const factionIdsByPerson = computed(() => {
+  const m = new Map()
+  for (const f of visibleFactions.value) {
+    for (const pid of f.member_ids || []) {
+      const list = m.get(pid)
+      if (list) list.push(f.id)
+      else m.set(pid, [f.id])
+    }
+  }
+  return m
+})
+const NO_IDS = Object.freeze([])
 /** Visible-faction ids for a person (active scenario) */
 function factionIdsOf(personId) {
-  return visibleFactions.value
-    .filter((f) => (f.member_ids || []).includes(personId))
-    .map((f) => f.id)
+  return factionIdsByPerson.value.get(personId) || NO_IDS
 }
 
 // Static per-person display data — recomputed on membership changes only,
@@ -1047,7 +1142,7 @@ const activePersonId = computed(() => dragNode.value?.id || ghost.value?.id || h
 function personDimmed(id, factionIds) {
   if (activePersonId.value) {
     if (id === activePersonId.value) return false
-    const mine = new Set(factionIdsOf(activePersonId.value))
+    const mine = activeMemberZones.value
     return !factionIds.some((fid) => mine.has(fid))
   }
   if (hoverFactionId.value) {
@@ -1105,8 +1200,12 @@ function zoneLit(fid) {
   return fid === hoverFactionId.value || (activePersonId.value && isActiveMemberZone(fid))
 }
 
+// The hovered / dragged person's groups (one Set per change, not per lookup).
+const activeMemberZones = computed(
+  () => new Set(activePersonId.value ? factionIdsOf(activePersonId.value) : NO_IDS)
+)
 function isActiveMemberZone(fid) {
-  return activePersonId.value ? factionIdsOf(activePersonId.value).includes(fid) : false
+  return activeMemberZones.value.has(fid)
 }
 
 // ── Per-item visual targets consumed (and tweened) by the renderer ──────────
@@ -1116,10 +1215,14 @@ function personVisual(id) {
   const grabbed = dragNode.value?.id === id
   const hovered = hoverPersonId.value === id
   const lit = hoverFactionId.value ? factionIds.includes(hoverFactionId.value) : false
+  // The app-wide selection (profile, Directory, search…) rings here too, so
+  // switching to Groups shows where the person you were looking at sits.
+  const selected = store.selectedPersonId === id
   return {
     opacity: dimmed ? 0.22 : 1,
-    scale: hovered || grabbed ? 1.12 : lit ? 1.08 : 1,
+    scale: hovered || grabbed ? 1.12 : lit || selected ? 1.08 : 1,
     grabbed,
+    selected,
     lit,
     tetherOp: dimmed ? 0.15 : 1
   }
@@ -1173,7 +1276,7 @@ function toScreen(e) {
  *  (in Venn, "containing" means inside the membrane, lobes included). */
 function zoneAt(w) {
   let best = null
-  for (const z of zonesData()) {
+  for (const z of zonesData(false)) {
     const inside = z.shape
       ? pointInShape(z.shape, z.x, z.y, w.x, w.y)
       : Math.hypot(z.x - w.x, z.y - w.y) <= z.r
@@ -1491,7 +1594,7 @@ function onZoneUp(e) {
       store.recordGroupMoves([f.id]) // Ctrl+Z glides the ring back
       store.moveGroup(f.id, Math.round(p.x), Math.round(p.y))
     }
-  } else {
+  } else if (!store.readOnly) {
     openFactionEdit(f.id, e)
   }
 }
@@ -1538,6 +1641,7 @@ function onNodeUp(e) {
   n.fx = null
   n.fy = null
   sim?.alphaTarget(0)
+  if (store.readOnly) return // visiting: people spring back, nothing is written
   if (z && !memberships.includes(z.id)) {
     // Dropped into a new camp — join it (existing memberships are kept;
     // remove via the person popup)
@@ -1652,7 +1756,7 @@ function onSidebarDrop(e) {
   ghost.value = null
   const target = dropTargetId.value
   dropTargetId.value = null
-  if (!pid || !target || !stageEl.value) return
+  if (!pid || !target || !stageEl.value || store.readOnly) return
   const f = factionById.value.get(target)
   if (!f || (f.member_ids || []).includes(pid)) return
   const w = toWorld(e)
@@ -1961,7 +2065,7 @@ onMounted(() => {
     hooks: {
       getNodes: () => simNodes,
       getMeta: () => nodeMeta.value,
-      getZones: zonesData,
+      getZones: () => zonesData(true),
       getActiveLinks: activeLinksData,
       getGhost: () => ghost.value,
       personVisual,
@@ -2008,8 +2112,14 @@ onMounted(() => {
 
   watch(
     () => props.active,
-    (on) => renderer?.setHidden(!on)
+    (on) => {
+      renderer?.setHidden(!on)
+      if (!sim) return
+      if (!on) sim.stop()
+      else if (sim.alpha() > sim.alphaMin()) sim.restart()
+    }
   )
+  if (!props.active) sim.stop()
 
   // Coming back into view: fit once (first reveal), otherwise keep the user's
   // pan/zoom and just re-sync to the current stage size.
@@ -2040,7 +2150,8 @@ watch(
     dragNode,
     ghost,
     focusGender,
-    focusLife
+    focusLife,
+    () => store.selectedPersonId
   ],
   () => renderer?.markStylesDirty()
 )
@@ -2052,7 +2163,7 @@ watch(
     renderer?.setZoneStyle(style, { lens: lens ? 1 : 0, animate: props.active })
     if (old && style !== old[0]) {
       shapesDirty = true
-      sim?.alpha(0.8).restart()
+      simKick(0.8)
       renderer?.markStylesDirty()
     }
   }
@@ -2086,6 +2197,7 @@ onBeforeUnmount(() => {
     cancelAnimationFrame(glideRaf)
     glideRaf = 0
   }
+  if (shapeTrail) cancelAnimationFrame(shapeTrail)
   zoneTweens.clear()
   window.removeEventListener('pointermove', onPanMove)
   window.removeEventListener('pointerup', onPanUp)
@@ -2176,6 +2288,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  /* a pan that starts over a pane mustn't paint a text selection across the stage */
+  user-select: none;
 }
 /* 水墨: the stage is a sheet of rice paper (the canvases are transparent) */
 :root[data-theme='ink'] .fx-view {

@@ -3,6 +3,7 @@
     ref="el"
     class="mcm"
     role="menu"
+    tabindex="-1"
     :aria-label="title || t('a11y.map.contextMenu')"
     :style="{ left: pos.x + 'px', top: pos.y + 'px' }"
     @pointerdown.stop
@@ -47,7 +48,13 @@ const props = defineProps({
   /** Stage size, so the menu flips to stay on screen. */
   bounds: { type: Object, required: true }
 })
-const emit = defineEmits(['pick'])
+const emit = defineEmits(['pick', 'close'])
+// a press anywhere outside closes the menu (the canvas closes it itself; this
+// covers the inspector, toolbar, time bar and header)
+function onOutside(e) {
+  if (el.value && !el.value.contains(e.target)) emit('close')
+}
+window.addEventListener('pointerdown', onOutside, true)
 
 // Arrow-key navigation (menu pattern) + focus hand-back to wherever the
 // right-click came from. Esc is handled by MapView's own key layer.
@@ -66,6 +73,7 @@ function onKey(e) {
   stops[to].focus()
 }
 onBeforeUnmount(() => {
+  window.removeEventListener('pointerdown', onOutside, true)
   const a = document.activeElement
   if (opener?.isConnected && (!a || a === document.body || el.value?.contains(a))) opener.focus()
 })

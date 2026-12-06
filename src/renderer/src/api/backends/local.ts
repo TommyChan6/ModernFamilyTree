@@ -56,20 +56,6 @@ async function idbGet(key: string): Promise<unknown> {
   }
 }
 
-async function idbPut(key: string, value: unknown): Promise<void> {
-  const idb = await openIDB()
-  try {
-    await new Promise<void>((resolve, reject) => {
-      const tx = idb.transaction(IDB_STORE, 'readwrite')
-      tx.objectStore(IDB_STORE).put(value, key)
-      tx.oncomplete = () => resolve()
-      tx.onerror = () => reject(tx.error)
-    })
-  } finally {
-    idb.close()
-  }
-}
-
 // ── The in-memory DB, loaded once and written back after every mutation ─────
 const env: Env = {
   uuid: () => crypto.randomUUID(),
@@ -123,14 +109,102 @@ function getLocalDB(): Promise<DB> {
   return dbPromise
 }
 
-// Writes are chained so snapshots reach IndexedDB in mutation order.
+// Writes are COALESCED: the whole DB is one record, and serializing it is the
+// expensive part (at a few thousand people + inline photos, tens of ms of main
+// thread per write — and it used to happen twice per write: a structuredClone
+// snapshot, then IndexedDB's own clone). A burst of writes (a graph drag's
+// autosave, a Sheet paste, typing in a form) now lands as ONE put a moment
+// after the burst settles. `put()` clones synchronously when called, so the
+// record is the state at flush time and no extra snapshot is needed. Pending
+// state is flushed right away when the page is hidden or unloads.
+const PERSIST_DELAY = 250 // ms of quiet before writing
+const PERSIST_MAX_WAIT = 1500 // never hold a dirty DB longer than this
+let pendingDb: DB | null = null
+let persistTimer: ReturnType<typeof setTimeout> | null = null
+let firstPendingAt = 0
 let writeChain: Promise<void> = Promise.resolve()
-function persist(db: DB): Promise<void> {
-  const snapshot = structuredClone(db) // decouple from ongoing mutations
+let idbHandle: Promise<IDBDatabase> | null = null
+
+function getIDB(): Promise<IDBDatabase> {
+  if (!idbHandle) {
+    idbHandle = openIDB().then((idb) => {
+      // Another tab upgrading the store closes us; reopen on the next write.
+      idb.onversionchange = () => {
+        idb.close()
+        idbHandle = null
+      }
+      return idb
+    })
+    idbHandle.catch(() => (idbHandle = null))
+  }
+  return idbHandle
+}
+
+function writeNow(db: DB): Promise<void> {
   writeChain = writeChain
-    .then(() => idbPut(IDB_KEY, snapshot))
-    .catch((err) => console.error('Local DB persist failed:', err))
+    .then(() => getIDB())
+    .then(
+      (idb) =>
+        new Promise<void>((resolve, reject) => {
+          const tx = idb.transaction(IDB_STORE, 'readwrite')
+          tx.objectStore(IDB_STORE).put(db, IDB_KEY) // cloned here, synchronously
+          tx.oncomplete = () => resolve()
+          tx.onerror = () => reject(tx.error)
+          tx.onabort = () => reject(tx.error)
+        })
+    )
+    .catch((err) => {
+      idbHandle = null
+      console.error('Local DB persist failed:', err)
+    })
   return writeChain
+}
+
+function flushPersist(): Promise<void> {
+  if (persistTimer) clearTimeout(persistTimer)
+  persistTimer = null
+  const db = pendingDb
+  pendingDb = null
+  return db ? writeNow(db) : writeChain
+}
+
+// While the page is hidden or unloading, writes go straight through: the
+// store flushes its own coalesced setting writes from pagehide /
+// visibilitychange too, and those reach this backend a few microtasks AFTER
+// the event (api.invoke is async) — whichever listener runs first, a timer
+// set then might never fire.
+let writeThrough = false
+
+function persist(db: DB): void {
+  if (writeThrough) {
+    pendingDb = db
+    void flushPersist()
+    return
+  }
+  const now = Date.now()
+  if (!pendingDb) firstPendingAt = now
+  pendingDb = db
+  if (persistTimer) clearTimeout(persistTimer)
+  const wait = Math.max(0, Math.min(PERSIST_DELAY, firstPendingAt + PERSIST_MAX_WAIT - now))
+  persistTimer = setTimeout(flushPersist, wait)
+}
+
+if (typeof window !== 'undefined') {
+  const hide = () => {
+    writeThrough = true
+    if (pendingDb) void flushPersist()
+  }
+  window.addEventListener('pagehide', hide)
+  window.addEventListener('pageshow', () => (writeThrough = false))
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') hide()
+    else writeThrough = false
+  })
+}
+
+/** Write any pending local changes now (tests, explicit saves). */
+export function flushLocalDB(): Promise<void> {
+  return flushPersist()
 }
 
 // ── Platform channels (the desktop uses a native dialog / fs for these) ─────

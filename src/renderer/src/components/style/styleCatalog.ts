@@ -58,6 +58,8 @@ export const APP_CHAPTERS: StyleChapter[] = [
       'dynamicsCold'
     ]
   },
+  { id: 'icons', icon: 'shapes', labelKey: 'styleStudio.chapters.icons' },
+  { id: 'loading', icon: 'spool', labelKey: 'styleStudio.chapters.loading' },
   { id: 'profiles', icon: 'id-card', labelKey: 'styleStudio.chapters.profiles' },
   { id: 'auras', icon: 'sparkles', labelKey: 'styleStudio.chapters.auras' }
 ]
@@ -90,6 +92,7 @@ export const VIEW_CHAPTERS: Record<string, StyleChapter[]> = {
       source: 'graph',
       keys: [
         'linkRoute',
+        'lineLooks',
         'linkOpacity',
         'lineCurvature',
         'parentChildWidth',
@@ -284,6 +287,27 @@ export const STYLE_ENTRIES: StyleEntry[] = [
   },
   {
     scope: 'app',
+    chapter: 'icons',
+    key: 'iconStyle',
+    labelKey: 'styleStudio.icons.title',
+    words: 'icon family brush ink seal paper cut stitch gold gilded neon duotone tile line knot'
+  },
+  {
+    scope: 'app',
+    chapter: 'loading',
+    key: 'loaderMotion',
+    labelKey: 'styleStudio.loading.title',
+    words: 'loading loader animation weave heartbeat ripple lantern knot spinner wait rotate'
+  },
+  {
+    scope: 'app',
+    chapter: 'loading',
+    key: 'loadingTips',
+    labelKey: 'styleStudio.loading.tips',
+    words: 'tips hints loading screen help'
+  },
+  {
+    scope: 'app',
     chapter: 'profiles',
     key: 'profileStyle',
     labelKey: 'styleStudio.profile.title',
@@ -341,8 +365,15 @@ export const STYLE_ENTRIES: StyleEntry[] = [
     scope: 'graph',
     chapter: 'lines',
     key: 'linkRoute',
+    labelKey: G + 'lineType',
+    words: 'route path curve elbow trident bezier straight'
+  },
+  {
+    scope: 'graph',
+    chapter: 'lines',
+    key: 'lineLooks',
     labelKey: G + 'lineStyle',
-    words: 'route curve elbow trident'
+    words: 'arrow arrowhead start end cap dash dotted double glow taper fade brush relationship'
   },
   { scope: 'graph', chapter: 'lines', key: 'linkOpacity', labelKey: G + 'lineOpacity' },
   { scope: 'graph', chapter: 'lines', key: 'lineCurvature', labelKey: G + 'lineCurvature' },

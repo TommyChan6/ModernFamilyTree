@@ -91,8 +91,13 @@ defineExpose({
 </script>
 
 <style scoped>
+/* Height follows the shared control scale (md = --ctl-md, 32px; sm = --ctl-sm;
+   lg = --ctl-lg) so a search box matches the buttons in its row. A host can
+   set --sf-h on the field itself or on any ancestor; it wins over the size
+   default because the default lives in its own variable (--sf-h-def). */
 .search-field {
-  --sf-h: 34px;
+  --sf-h-def: var(--ctl-md);
+  --sf-hh: var(--sf-h, var(--sf-h-def));
   --sf-pad: 11px;
   position: relative;
   display: flex;
@@ -100,11 +105,11 @@ defineExpose({
   min-width: 0;
 }
 .sf-sm {
-  --sf-h: 28px;
+  --sf-h-def: var(--ctl-sm);
   --sf-pad: 9px;
 }
 .sf-lg {
-  --sf-h: 42px;
+  --sf-h-def: var(--ctl-lg);
   --sf-pad: 14px;
 }
 .sf-icon {
@@ -121,10 +126,13 @@ defineExpose({
 }
 .sf-input {
   width: 100%;
-  min-height: var(--sf-h);
+  /* border-box height (the global input rule adds a 1px border and 8px block
+     padding; a line-height of the full height on top made md 34px+) */
+  height: var(--sf-hh);
+  min-height: 0;
   padding: 0 calc(var(--sf-pad) + 4px) 0 calc(var(--sf-pad) + 25px);
   font-size: 13.5px;
-  line-height: var(--sf-h);
+  line-height: normal;
   border-radius: var(--r-md);
 }
 .sf-sm .sf-input {
@@ -138,7 +146,7 @@ defineExpose({
   border-radius: var(--r-lg);
 }
 .has-value .sf-input {
-  padding-right: calc(var(--sf-h) - 2px);
+  padding-right: calc(var(--sf-hh) - 2px);
 }
 .sf-input::-webkit-search-cancel-button {
   display: none;
@@ -148,8 +156,8 @@ defineExpose({
   right: 4px;
   top: 50%;
   transform: translateY(-50%);
-  width: max(24px, calc(var(--sf-h) - 10px));
-  height: max(24px, calc(var(--sf-h) - 10px));
+  width: max(24px, calc(var(--sf-hh) - 10px));
+  height: max(24px, calc(var(--sf-hh) - 10px));
   display: inline-flex;
   align-items: center;
   justify-content: center;

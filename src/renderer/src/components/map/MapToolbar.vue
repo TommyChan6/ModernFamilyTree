@@ -4,9 +4,15 @@
     :aria-label="t('a11y.map.toolsLabel')"
     @pointerdown.stop
     @wheel.stop
-    @keydown.esc="openGroup = null"
+    @keydown.esc="onEsc"
   >
-    <div v-for="g in TOOL_GROUPS" :key="g.id" class="mtb-group" @mouseleave="closeSoon(g.id)">
+    <div
+      v-for="g in TOOL_GROUPS"
+      :key="g.id"
+      class="mtb-group"
+      @mouseleave="closeSoon(g.id)"
+      @focusout="onFocusOut($event, g.id)"
+    >
       <button
         class="mtb-btn"
         :class="{ active: groupOf(tool) === g.id, open: openGroup === g.id }"
@@ -17,6 +23,8 @@
         :aria-expanded="g.tools.length > 1 ? openGroup === g.id : undefined"
         @click="onGroupClick(g)"
         @mouseenter="hoverOpen(g)"
+        @focus="onGroupFocus(g)"
+        @keydown.down.prevent="openAndFocus(g, $event)"
       >
         <UiIcon :name="face(g).icon" :size="18" />
         <span v-if="g.tools.length > 1" class="mtb-more" aria-hidden="true"></span>
@@ -26,6 +34,8 @@
           v-if="openGroup === g.id && g.tools.length > 1"
           class="mtb-fly"
           @mouseenter="cancelClose"
+          @focusin="cancelClose"
+          @keydown="onFlyKey"
         >
           <div class="mtb-fly-title">{{ t('map.groups.' + g.id) }}</div>
           <div class="mtb-fly-grid" :class="{ wide: g.tools.length > 6 }">
@@ -61,7 +71,7 @@
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { nextTick, ref, reactive } from 'vue'
 import { useI18n } from '../../i18n'
 import { TOOL_GROUPS } from './mapKinds'
 import UiIcon from '../ui/UiIcon.js'
@@ -127,6 +137,42 @@ function closeSoon(id) {
 }
 function cancelClose() {
   clearTimeout(closeTimer)
+}
+// Keyboard parity for the hover flyouts: focusing another group closes an open
+// flyout, tabbing out of a group closes its own, and ↓ opens one and steps in.
+function onEsc(e) {
+  // closing a flyout from inside it hands focus back to its group button
+  const fly = e.target?.closest?.('.mtb-fly')
+  if (fly) fly.parentElement?.querySelector('.mtb-btn')?.focus()
+  openGroup.value = null
+}
+function onGroupFocus(g) {
+  cancelClose()
+  if (openGroup.value && openGroup.value !== g.id) openGroup.value = null
+}
+function onFocusOut(e, id) {
+  const next = e.relatedTarget
+  if (next && e.currentTarget.contains(next)) return
+  if (openGroup.value === id) openGroup.value = null
+}
+function openAndFocus(g, e) {
+  if (g.tools.length < 2) return
+  const group = e.currentTarget.parentElement
+  openGroup.value = g.id
+  nextTick(() => group?.querySelector('.mtb-tool')?.focus())
+}
+function onFlyKey(e) {
+  const stops = [...e.currentTarget.querySelectorAll('.mtb-tool')]
+  const i = stops.indexOf(document.activeElement)
+  let to = -1
+  if (e.key === 'ArrowDown') to = (i + 1) % stops.length
+  else if (e.key === 'ArrowUp') to = (i - 1 + stops.length) % stops.length
+  else if (e.key === 'Home') to = 0
+  else if (e.key === 'End') to = stops.length - 1
+  if (to < 0 || !stops.length) return
+  e.preventDefault()
+  e.stopPropagation()
+  stops[to].focus()
 }
 /** Remember a hotkey-picked tool as its group's face too. */
 function remember(toolId) {

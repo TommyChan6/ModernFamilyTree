@@ -38,7 +38,7 @@
             @dragstart="onDragStart(row.p, $event)"
             @dragend="store.draggingPersonId = null"
           >
-            <span class="avatar" :style="{ background: avatarGradient(row.p.gender, row.p.id) }">
+            <span class="avatar" :style="{ background: avatarGradient(row.p) }">
               <img
                 v-if="row.p.primary_image && imageUrl(row.p.primary_image)"
                 class="avatar-img"
@@ -65,7 +65,7 @@
                 <span class="person-location-text">{{ row.p.location }}</span>
               </span>
             </span>
-            <span class="gender-dot" :style="{ background: genderColor(row.p.gender) }"></span>
+            <span class="gender-dot" :style="{ background: genderColor(row.p) }"></span>
           </button>
         </div>
       </div>
@@ -93,7 +93,12 @@
           <option v-for="g in groupChoices" :key="g.id" :value="g.id">{{ g.name }}</option>
         </select>
       </div>
-      <button type="button" class="btn btn-primary sidebar-add" @click="store.openForm()">
+      <button
+        v-if="!store.readOnly"
+        type="button"
+        class="btn btn-primary sidebar-add"
+        @click="store.openForm()"
+      >
         <UiIcon name="plus" :size="16" />
         {{ t('dock.addNoun', { noun: nounLabel(store.noun).toLowerCase() }) }}
       </button>
@@ -109,6 +114,7 @@ import { nounLabel } from '../lib/dataLabels'
 import { api } from '../api'
 import { inkAvatarBg } from './ui/inkChrome'
 import { medievalAvatarBg } from '../lib/medievalArt'
+import { nodeColor } from './graph/linkHelpers.js'
 import UiIcon from './ui/UiIcon.js'
 import SearchField from './ui/SearchField.vue'
 
@@ -227,20 +233,19 @@ onBeforeUnmount(() => {
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
 })
 
-function genderColor(gender) {
+// Roster colours follow the Style Studio's shared gender palette (and the
+// gender slot's gradient position), like the graph's nodes — not a fixed blue/pink.
+function genderColor(p) {
   if (store.isInk)
-    return gender === 'male' ? '#3d5a73' : gender === 'female' ? '#a2496a' : '#6e6a61'
-  if (gender === 'male') return '#3a7bd5'
-  if (gender === 'female') return '#c95fa0'
-  return '#5c6bc0'
+    return p.gender === 'male' ? '#3d5a73' : p.gender === 'female' ? '#a2496a' : '#6e6a61'
+  return nodeColor(p.gender, store.graphSettings, p.gender_t)
 }
 
-function avatarGradient(gender, id) {
-  if (store.isInk) return inkAvatarBg(gender)
-  if (store.isMedieval) return medievalAvatarBg(gender, id) // their coat of arms
-  if (gender === 'male') return 'linear-gradient(135deg, #3a7bd5, #2351a0)'
-  if (gender === 'female') return 'linear-gradient(135deg, #c95fa0, #923075)'
-  return 'linear-gradient(135deg, #5c6bc0, #3c4a9e)'
+function avatarGradient(p) {
+  if (store.isInk) return inkAvatarBg(p.gender)
+  if (store.isMedieval) return medievalAvatarBg(p.gender, p.id) // their coat of arms
+  const c = nodeColor(p.gender, store.graphSettings, p.gender_t)
+  return `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 68%, #000))`
 }
 </script>
 

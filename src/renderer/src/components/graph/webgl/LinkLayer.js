@@ -1,39 +1,42 @@
 import * as THREE from 'three'
-import { createLinkMaterial, createArrowMaterial, BRUSH_HEADROOM } from './LinkMaterial.js'
-import { routePoints } from '../linkRouting.js'
+import { createLinkMaterial, BRUSH_HEADROOM } from './LinkMaterial.js'
+import { routePoints, LINK_SEGMENTS } from '../linkRouting.js'
+import { trimEnds, resampleRange } from '../linkEnds.js'
+import { capGeom, bodyExtent, BODY_SHADER_ID, CAP_SHADER_ID } from '../lineLooks'
 
-const SEG = 18 // tessellation segments (enough for the rounded trident/elbow fillets)
+const SEG = LINK_SEGMENTS // tessellation segments (enough for the rounded trident/elbow fillets)
 const VPL = (SEG + 1) * 2 // vertices per link (ribbon: 2 per sample point)
 const IPL = SEG * 6 // indices per link
 
-// Arrowhead template triangle pointing +x (tip at origin, body trailing behind).
-const ARROW_TEMPLATE = [0, 0, 0, -1, -0.55, 0, -1, 0.55, 0]
+// World-unit breathing room between a styled line end and its node's rim.
+const END_GAP = 1.5
+const NO_CAP = { len: 0, half: 0, bodyEnd: 0 }
 
+// Every link is ONE ribbon: its start, its main line and its end (lineLooks.ts) are
+// all cut out of it by the fragment shader, so the ends share the line's colour and
+// opacity and bend with the curve.
 export class LinkLayer {
   constructor() {
     this.capacity = 0
     this.count = 0
     this.material = createLinkMaterial()
-    this.arrowMaterial = createArrowMaterial()
     this.mesh = new THREE.Mesh()
     this.mesh.frustumCulled = false
     this.mesh.renderOrder = 1
-    this.arrowMesh = new THREE.Mesh()
-    this.arrowMesh.frustumCulled = false
-    this.arrowMesh.renderOrder = 1
     this._a = {}
-    this._arr = {}
-    // 水墨 brush mode (set by the renderer): the ribbon is laid out wider than the
-    // visible stroke so the fragment shader can taper / swell it inside.
+    // 水墨 brush mode (set by the renderer): every line is a brush stroke, laid out
+    // wider than the visible stroke so the fragment shader can taper / swell it.
     this.brush = false
+    // Per-link scratch (allocation-free per frame): the routed samples in draw
+    // space, and the same curve cut at the node rims.
+    this._sp = Array.from({ length: SEG + 1 }, () => ({ x: 0, y: 0 }))
+    this._rp = Array.from({ length: SEG + 1 }, () => ({ x: 0, y: 0 }))
+    this._rt = Array.from({ length: SEG + 1 }, () => ({ x: 0, y: 0 })) // routed samples
     this._allocate(16) // ensure geometry/attributes always exist (empty tree, first frame)
   }
 
   get object3d() {
     return this.mesh
-  }
-  get arrowObject3d() {
-    return this.arrowMesh
   }
 
   _allocate(capacity) {
@@ -56,6 +59,11 @@ export class LinkLayer {
     this.len = mk('aLen', 1)
     this.meta = mk('aMeta', 2)
     this.fx = mk('aFx', 3) // (effect id, core fraction, padded half-width)
+    // Line look (lineLooks.ts): each end = (cap id, length, half-width, where the
+    // main line stops); the body = (body id, line half-width, 1 = style reversed).
+    this.capS = mk('aCapS', 4)
+    this.capE = mk('aCapE', 4)
+    this.body = mk('aBody', 3)
     // Static across-ribbon coordinate: even verts are the left rim (+1), odd the right (-1).
     const side = mk('aSide', 1)
     for (let v = 0; v < capacity * VPL; v++) side[v] = v & 1 ? -1 : 1
@@ -81,29 +89,7 @@ export class LinkLayer {
     this.mesh.geometry = g
     this.mesh.material = this.material
     this.geometry = g
-
-    // Arrowheads: instanced triangle.
-    this.arrowMesh.geometry?.dispose()
-    const ag = new THREE.InstancedBufferGeometry()
-    ag.setAttribute('position', new THREE.Float32BufferAttribute(ARROW_TEMPLATE, 3))
-    ag.setIndex([0, 1, 2])
-    const amk = (name, size) => {
-      const arr = new Float32Array(capacity * size)
-      const a = new THREE.InstancedBufferAttribute(arr, size)
-      a.setUsage(THREE.DynamicDrawUsage)
-      ag.setAttribute(name, a)
-      this._arr[name] = a
-      return arr
-    }
-    this.aPos = amk('iPos', 2)
-    this.aAngle = amk('iAngle', 1)
-    this.aScale = amk('iScale', 1)
-    this.aColor = amk('iColor', 3)
-    this.arrowGeometry = ag
-    this.arrowMesh.geometry = ag
-    this.arrowMesh.material = this.arrowMaterial
     this.geometry.setDrawRange(0, this.count * IPL)
-    ag.instanceCount = this.count
     this.capacity = capacity
   }
 
@@ -111,38 +97,75 @@ export class LinkLayer {
     if (links.length > this.capacity) this._allocate(Math.ceil(links.length * 1.3) + 8)
     this.count = links.length
     this.geometry.setDrawRange(0, links.length * IPL)
-    this.arrowGeometry.instanceCount = links.length
   }
 
   // Per-frame: recompute ribbon vertex positions + arc length from current node positions.
-  // `visual(d)` returns { width, arrowColorRGB:[r,g,b]|null, arrowSize } (already tweened).
+  // `visual(d)` returns { width, body?, startCap?, endCap?, capSize?, sourceR?, targetR?,
+  // fx?, fxPad? } (already tweened; body/caps are lineLooks ids, resolved — no 'auto').
   // `sx`/`sy` are the view stretch (default 1): the centreline is stretched with the
   // layout while the ribbon half-width stays uniform, so strokes never fatten by angle.
-  updateGeometry(links, gs, visual, sx = 1, sy = 1) {
+  //
+  // A styled end is cut at its node's rim (linkEnds.js), so the cap sits where the
+  // curve leaves the node; a plain end keeps running to the node's centre underneath.
+  //
+  // `only` (optional): indices of the links to rewrite — the rest keep what is
+  // uploaded, and only their vertex ranges go to the GPU (a hovered bond swelling
+  // must not re-tessellate thousands of others).
+  updateGeometry(links, gs, visual, sx = 1, sy = 1, only = null) {
     if (!this._a.position || !links.length) return // nothing allocated / no links yet
-    for (let j = 0; j < links.length; j++) {
+    const sp = this._sp
+    const nodeR = gs.nodeRadius || 22
+    const count = only ? only.length : links.length
+    for (let q = 0; q < count; q++) {
+      const j = only ? only[q] : q
       const d = links[j]
-      const vis = visual(d)
-      const { points, control } = routePoints(d, gs, SEG)
-      // Headroom around the visible line: brush strokes swell inside it, line
-      // effects (lineFx.js) glow / spark / twist inside it.
-      const pad = this.brush ? BRUSH_HEADROOM : vis.fxPad || 1
-      const halfW = (vis.width / 2) * pad
+      const vis = visual(d, j)
+      const { points } = routePoints(d, gs, SEG, this._rt)
+      for (let i = 0; i <= SEG; i++) {
+        sp[i].x = points[i].x * sx
+        sp[i].y = points[i].y * sy
+      }
+      const lw = vis.width / 2
+      const body = this.brush ? 'brush' : vis.body || 'solid'
+      let sCap = vis.startCap || 'none',
+        eCap = vis.endCap || 'none'
+      let gS = sCap === 'none' ? NO_CAP : capGeom(sCap, vis.capSize || 0, lw)
+      let gE = eCap === 'none' ? NO_CAP : capGeom(eCap, vis.capSize || 0, lw)
+      let pts = sp
+      if (gS.len > 0 || gE.len > 0) {
+        const r0 = gS.len > 0 ? (vis.sourceR > 0 ? vis.sourceR : nodeR) + END_GAP : 0
+        const r1 = gE.len > 0 ? (vis.targetR > 0 ? vis.targetR : nodeR) + END_GAP : 0
+        const span = trimEnds(sp, r0, r1)
+        if (span && span.len > gS.len + gE.len + 2) {
+          pts = resampleRange(sp, span.s0, span.s1, this._rp)
+        } else {
+          // No room between the two rims for the ends: a plain line.
+          sCap = eCap = 'none'
+          gS = gE = NO_CAP
+        }
+      }
+      if (gS.len <= 0) sCap = 'none'
+      if (gE.len <= 0) eCap = 'none'
+
+      // Headroom around the visible line: the widest of the body (glow, double rails,
+      // brush swell, a line effect's sparks) and the two ends, plus an AA rim.
+      const extent = vis.fx ? lw * (vis.fxPad || 1) : bodyExtent(body, lw, BRUSH_HEADROOM)
+      const halfW = Math.max(extent, gS.half, gE.half, lw) * 1.08 + 0.75
       const base = j * VPL
       let acc = 0
       for (let i = 0; i <= SEG; i++) {
-        const px = points[i].x * sx,
-          py = points[i].y * sy
-        const prev = points[Math.max(0, i - 1)],
-          next = points[Math.min(SEG, i + 1)]
-        let tx = (next.x - prev.x) * sx,
-          ty = (next.y - prev.y) * sy
+        const px = pts[i].x,
+          py = pts[i].y
+        const prev = pts[Math.max(0, i - 1)],
+          next = pts[Math.min(SEG, i + 1)]
+        let tx = next.x - prev.x,
+          ty = next.y - prev.y
         const tl = Math.hypot(tx, ty) || 1
         tx /= tl
         ty /= tl
         const nx = -ty,
           ny = tx
-        if (i > 0) acc += Math.hypot(px - points[i - 1].x * sx, py - points[i - 1].y * sy)
+        if (i > 0) acc += Math.hypot(px - pts[i - 1].x, py - pts[i - 1].y)
         const li = (base + i * 2) * 3,
           ri = (base + i * 2 + 1) * 3
         this.position[li] = px + nx * halfW
@@ -154,38 +177,52 @@ export class LinkLayer {
         this.arc[base + i * 2] = acc
         this.arc[base + i * 2 + 1] = acc
       }
+      const sId = CAP_SHADER_ID[sCap] || 0,
+        eId = CAP_SHADER_ID[eCap] || 0
+      const bId = BODY_SHADER_ID[body] || 1
+      const rev = vis.bodyReverse ? 1 : 0
       for (let v = 0; v < VPL; v++) {
-        this.len[base + v] = acc
-        this.fx[(base + v) * 3 + 2] = halfW
-      }
-
-      // Arrowhead at the target end, pulled back by the node radius, along the end tangent.
-      if (vis.arrowColorRGB) {
-        const Tx = points[SEG].x * sx,
-          Ty = points[SEG].y * sy
-        let dx = Tx - control.x * sx,
-          dy = Ty - control.y * sy
-        const dl = Math.hypot(dx, dy) || 1
-        dx /= dl
-        dy /= dl
-        const r = gs.nodeRadius
-        this.aPos[j * 2] = Tx - dx * (r + 1)
-        this.aPos[j * 2 + 1] = Ty - dy * (r + 1)
-        this.aAngle[j] = Math.atan2(dy, dx)
-        this.aScale[j] = vis.arrowSize
-        const col = vis.arrowColorRGB
-        this.aColor[j * 3] = col[0]
-        this.aColor[j * 3 + 1] = col[1]
-        this.aColor[j * 3 + 2] = col[2]
-      } else {
-        this.aScale[j] = 0
+        const vi = base + v
+        this.len[vi] = acc
+        this.fx[vi * 3 + 2] = halfW
+        const c = vi * 4
+        this.capS[c] = sId
+        this.capS[c + 1] = gS.len
+        this.capS[c + 2] = gS.half
+        this.capS[c + 3] = gS.bodyEnd
+        this.capE[c] = eId
+        this.capE[c + 1] = gE.len
+        this.capE[c + 2] = gE.half
+        this.capE[c + 3] = gE.bodyEnd
+        this.body[vi * 3] = bId
+        this.body[vi * 3 + 1] = lw
+        this.body[vi * 3 + 2] = rev
       }
     }
-    this._a.position.needsUpdate = true
-    this._a.aArc.needsUpdate = true
-    this._a.aLen.needsUpdate = true
-    this._a.aFx.needsUpdate = true
-    for (const k of ['iPos', 'iAngle', 'iScale', 'iColor']) this._arr[k].needsUpdate = true
+    this._flag(['position', 'aArc', 'aLen', 'aFx', 'aCapS', 'aCapE', 'aBody'], only)
+  }
+
+  /** Called once per live frame before any update (scopes _flag's bookkeeping). */
+  beginFrame() {
+    this._fno = (this._fno || 0) + 1
+  }
+
+  // Mark attributes for upload: whole buffers, or just the vertex ranges of
+  // the links in `only`. aFx is written by both updates, so a buffer already
+  // flagged whole this frame stays whole (three clears the ranges on upload).
+  _flag(names, only) {
+    // Many scattered ranges cost more to merge + upload than one whole buffer.
+    if (only && only.length > this.count / 4) only = null
+    for (const k of names) {
+      const a = this._a[k]
+      if (!only) {
+        a.clearUpdateRanges()
+        a._wholeFrame = this._fno
+      } else if (a._wholeFrame !== this._fno) {
+        for (const j of only) a.addUpdateRange(j * VPL * a.itemSize, VPL * a.itemSize)
+      }
+      a.needsUpdate = true
+    }
   }
 
   // On style change: per-link colour / opacity / dash pattern (same value on all its verts).
@@ -193,11 +230,13 @@ export class LinkLayer {
   // born?, seed? } — born/seed drive the brush write-on + per-stroke texture.
   // (already tweened). `fadeTo` (0..1) ramps opacity along the curve toward the target —
   // the "longing gradient" on one-way likes; `flow` drifts the dashes (see LinkMaterial).
-  updateStyles(links, visual) {
+  updateStyles(links, visual, only = null) {
     if (!this._a.aColor || !links.length) return
-    for (let j = 0; j < links.length; j++) {
+    const count = only ? only.length : links.length
+    for (let q = 0; q < count; q++) {
+      const j = only ? only[q] : q
       const d = links[j]
-      const vis = visual(d)
+      const vis = visual(d, j)
       const col = vis.color
       const op = vis.opacity
       const dl = vis.dashLen || 0,
@@ -227,18 +266,11 @@ export class LinkLayer {
         this.fx[vi * 3 + 1] = fxCore
       }
     }
-    this._a.aColor.needsUpdate = true
-    this._a.aOpacity.needsUpdate = true
-    this._a.aDash.needsUpdate = true
-    this._a.aFlow.needsUpdate = true
-    this._a.aMeta.needsUpdate = true
-    this._a.aFx.needsUpdate = true
+    this._flag(['aColor', 'aOpacity', 'aDash', 'aFlow', 'aMeta', 'aFx'], only)
   }
 
   dispose() {
     this.geometry?.dispose()
-    this.arrowGeometry?.dispose()
     this.material?.dispose()
-    this.arrowMaterial?.dispose()
   }
 }

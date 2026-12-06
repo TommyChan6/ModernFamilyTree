@@ -86,15 +86,25 @@ export class NodeLayer {
     this.slotOf = slotOf
   }
 
+  /** Write a node's position; returns true when it differs from what the buffer
+   *  already holds (the renderer only re-uploads positions — and re-tessellates the
+   *  links — on frames where something actually moved). */
   setPosition(i, x, y) {
     if (this.slotOf) i = this.slotOf[i]
-    this.pos[i * 2] = x
-    this.pos[i * 2 + 1] = y
+    const p = this.pos,
+      o = i * 2
+    // The buffer is Float32: compare at its precision or every frame "moves".
+    if (p[o] === Math.fround(x) && p[o + 1] === Math.fround(y)) return false
+    p[o] = x
+    p[o + 1] = y
+    return true
   }
 
   // s: { radius, fill:[r,g,b], border:[r,g,b], borderPx, opacity, selected, glow, avatar,
-  //      auraId?, auraK?, auraBorn?, auraRGB?:[r,g,b], starK?, starTwinkle? }
-  //      — auraId 0/absent = no aura; starK null/absent = not a star
+  //      auraId?, auraK?, auraBorn?, auraRGB?:[r,g,b], auraPieceRGB?:[r,g,b],
+  //      auraPieceK?, starK?, starTwinkle? }
+  //      — auraId (packAuraId: ornament + crest + sides) 0/absent = no aura;
+  //        starK null/absent = not a star
   setStyle(i, s) {
     if (this.slotOf) i = this.slotOf[i]
     this.radius[i] = s.radius
@@ -113,7 +123,11 @@ export class NodeLayer {
     this.state[i * 4 + 2] = s.born == null ? -1e4 : s.born
     this.state[i * 4 + 3] = s.pop == null ? -1e4 : s.pop
     this.aura[i * 4] = s.auraId || 0
-    this.aura[i * 4 + 1] = s.auraK == null ? 1 : s.auraK
+    this.aura[i * 4 + 1] = packAuraK(
+      s.auraK == null ? 1 : s.auraK,
+      s.auraPieceK == null ? 1 : s.auraPieceK,
+      s.auraPieceRGB || s.auraRGB
+    )
     this.aura[i * 4 + 2] = s.auraBorn == null ? -1e4 : s.auraBorn
     this.aura[i * 4 + 3] = packRGB(s.auraRGB)
   }
@@ -204,6 +218,16 @@ export class NodeLayer {
     this.geometry?.dispose()
     this.material?.dispose()
   }
+}
+
+/** iAura.y: ornament strength and piece size (4 bits each, 0..1) plus the
+ *  crest / sides colour at 5 bits a channel — 23 bits, exact in float32. */
+export function packAuraK(k, pieceK, pieceRGB) {
+  const q4 = (v) => Math.max(0, Math.min(15, Math.round((Number.isFinite(v) ? v : 1) * 15)))
+  const c = pieceRGB || [1, 1, 1]
+  const b5 = (v) => Math.max(0, Math.min(31, Math.round(v * 31)))
+  const rgb555 = b5(c[0]) * 1024 + b5(c[1]) * 32 + b5(c[2])
+  return q4(k) + 16 * q4(pieceK) + 256 * rgb555
 }
 
 /** [r,g,b] (0..1) → one integer 0..0xffffff; the vertex shader unpacks it. */

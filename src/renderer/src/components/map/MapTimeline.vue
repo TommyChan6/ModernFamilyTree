@@ -27,7 +27,20 @@
     </button>
 
     <label class="mt-year" :title="t('map.time.typeYear')">
-      <span class="mt-year-cap">{{ t('map.time.year') }}</span>
+      <!-- the chronicle era this year belongs to, else the plain caption -->
+      <Transition name="mt-era" mode="out-in">
+        <span
+          v-if="era"
+          :key="era.id"
+          class="mt-era"
+          :style="{ '--ec': era.color }"
+          :title="t('map.time.era', { name: era.name })"
+        >
+          <UiIcon class="mt-era-ic" :name="era.icon" :size="10" />
+          <span class="mt-era-name">{{ era.name }}</span>
+        </span>
+        <span v-else class="mt-year-cap">{{ t('map.time.year') }}</span>
+      </Transition>
       <input
         class="mt-year-input"
         type="number"
@@ -70,27 +83,43 @@
         @keydown="onTrackKey"
       >
         <div class="mt-rail"></div>
-        <!-- feature windows: faint spans on the lower lane -->
-        <div
-          v-for="(s, i) in spans"
-          :key="'s' + i"
-          class="mt-span"
-          :style="{
-            left: pct(s.from) + '%',
-            width: Math.max(0.6, pct(s.to + 1) - pct(s.from)) + '%',
-            background: s.color
-          }"
-        ></div>
+        <!-- chronicle eras: thin stripes just under the rail -->
+        <div v-memo="[eras]" class="mt-layer">
+          <div
+            v-for="e in eras"
+            :key="e.id"
+            class="mt-era-stripe"
+            :style="{ left: e.left + '%', width: e.width + '%', '--ec': e.color, '--lane': e.lane }"
+            :title="e.name"
+          ></div>
+        </div>
+        <!-- feature windows: faint spans on the lower lane. The two layers are
+             memoised: playback moves `year` every frame, and re-patching
+             hundreds of ticks per frame was most of the bar's cost. -->
+        <div v-memo="[spans, range.min, range.max]" class="mt-layer">
+          <div
+            v-for="(s, i) in spans"
+            :key="'s' + i"
+            class="mt-span"
+            :style="{
+              left: pct(s.from) + '%',
+              width: Math.max(0.6, pct(s.to + 1) - pct(s.from)) + '%',
+              background: s.color
+            }"
+          ></div>
+        </div>
         <div class="mt-fill" :style="{ width: pct(year) + '%' }"></div>
         <!-- journey stops + events: ticks above the rail -->
-        <div
-          v-for="(m, i) in markers"
-          :key="'m' + i"
-          class="mt-mark"
-          :class="m.type"
-          :style="{ left: pct(m.t) + '%', '--c': m.color }"
-          :title="m.label"
-        ></div>
+        <div v-memo="[markers, range.min, range.max]" class="mt-layer">
+          <div
+            v-for="(m, i) in markers"
+            :key="'m' + i"
+            class="mt-mark"
+            :class="m.type"
+            :style="{ left: pct(m.t) + '%', '--c': m.color }"
+            :title="m.label"
+          ></div>
+        </div>
         <div class="mt-head" :class="{ grabbed: dragging }" :style="{ left: pct(year) + '%' }">
           <div class="mt-head-core"></div>
         </div>
@@ -123,7 +152,11 @@ const props = defineProps({
   playing: { type: Boolean, default: false },
   speedLabel: { type: String, default: '1×' },
   markers: { type: Array, default: () => [] },
-  spans: { type: Array, default: () => [] }
+  spans: { type: Array, default: () => [] },
+  /** Chronicle era stripes: [{ id, name, color, lane, left %, width % }]. */
+  eras: { type: Array, default: () => [] },
+  /** The era the current year sits in: { id, name, color, icon } | null. */
+  era: { type: Object, default: null }
 })
 const emit = defineEmits(['scrub', 'toggle-play', 'step', 'jump', 'cycle-speed', 'scrub-end'])
 const { t } = useI18n()
@@ -344,6 +377,66 @@ function onYearInput(e) {
   margin-top: -2px;
   border-radius: 2px;
   background: linear-gradient(90deg, var(--adim), var(--accent));
+}
+.mt-layer {
+  position: absolute;
+  inset: 0;
+}
+/* ── the chronicle: era stripes + the current era over the year ── */
+.mt-era-stripe {
+  --ec: var(--accent);
+  position: absolute;
+  top: calc(50% + 9px + var(--lane) * 3px);
+  height: 2px;
+  border-radius: 1px;
+  background: var(--ec);
+  opacity: 0.8;
+}
+.mt-era {
+  --ec: var(--accent);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 74px;
+  padding: 0 5px;
+  border-radius: var(--r-pill);
+  background: color-mix(in srgb, var(--ec) 20%, transparent);
+  border: 1px solid color-mix(in srgb, var(--ec) 55%, transparent);
+  line-height: 14px;
+}
+.mt-era-ic {
+  flex-shrink: 0;
+  color: var(--ec);
+}
+.mt-era-name {
+  font-size: var(--fs-xs);
+  font-weight: 750;
+  color: var(--t1);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mt-era-enter-active,
+.mt-era-leave-active {
+  transition:
+    opacity 0.18s ease,
+    transform 0.24s var(--ease-spring);
+}
+.mt-era-enter-from {
+  opacity: 0;
+  transform: translateY(4px) scale(0.9);
+}
+.mt-era-leave-to {
+  opacity: 0;
+  transform: translateY(-4px) scale(0.9);
+}
+.mt-mark.chronicle {
+  width: 9px;
+  height: 9px;
+  margin-left: -4.5px;
+  top: calc(50% - 13.5px);
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2.5px var(--c);
 }
 .mt-span {
   position: absolute;

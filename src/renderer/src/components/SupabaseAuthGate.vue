@@ -16,8 +16,10 @@
         {{ t('auth.back') }}
       </button>
       <div class="brand">
-        <UiIcon class="brand-mark" name="tree-deciduous" :size="22" />
-        <span class="brand-name">Family Tree</span>
+        <KithMark class="brand-mark" :size="28" />
+        <span class="brand-name"
+          >{{ APP_NAME }} <span class="brand-zh">{{ appNameZh(locale) }}</span></span
+        >
       </div>
 
       <h1 class="title">{{ isSignUp ? t('auth.sb.createTitle') : t('auth.sb.welcomeTitle') }}</h1>
@@ -79,6 +81,8 @@ import { ref } from 'vue'
 import { useMainStore } from '../store/index.js'
 import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
+import { APP_NAME, appNameZh } from '../lib/appInfo'
+import KithMark from './ui/KithMark.vue'
 
 // Same contract as the native AuthGate: the homepage's CTAs pick the starting
 // mode, and Back returns to the homepage.
@@ -86,7 +90,7 @@ const props = defineProps({ initialMode: { type: String, default: 'login' } })
 const emit = defineEmits(['back'])
 
 const store = useMainStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const isSignUp = ref(props.initialMode === 'register')
 const email = ref('')
@@ -133,8 +137,11 @@ async function submit() {
   inset: 0;
   z-index: 200;
   display: grid;
-  place-items: center;
+  /* safe: on a short phone the card scrolls instead of losing its top */
+  align-items: safe center;
+  justify-items: center;
   padding: 24px;
+  overflow-y: auto;
   background: radial-gradient(1200px 600px at 50% -10%, var(--adim), transparent 70%), var(--bg);
 }
 
@@ -186,6 +193,12 @@ async function submit() {
   font-weight: 700;
   color: var(--t1);
   letter-spacing: 0.2px;
+}
+.brand-zh {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--t2);
+  margin-left: 2px;
 }
 
 .title {

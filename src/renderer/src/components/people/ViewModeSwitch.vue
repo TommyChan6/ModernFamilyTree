@@ -108,7 +108,10 @@
       <svg v-if="activeShowcase" viewBox="0 0 16 16" aria-hidden="true">
         <ShowcaseGlyph :id="activeShowcase.id" />
       </svg>
-      <UiIcon v-else class="vms-spark" name="sparkles" :size="16" />
+      <!-- The twinkle animates this HTML box, not the <svg>: Chrome never runs an
+           animation on an SVG element on the compositor, so it repainted and
+           re-layerized the whole page every frame the Directory was open. -->
+      <span v-else class="vms-spark"><UiIcon name="sparkles" :size="16" /></span>
     </button>
 
     <Transition name="vms-gal">
@@ -413,6 +416,7 @@ const thumbX = computed(() => {
 
 /* ── ✦ Showcase button + gallery ── */
 .vms-spark {
+  display: inline-flex;
   color: var(--amber);
   animation: vms-spark 3.2s ease-in-out infinite;
 }

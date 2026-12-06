@@ -1,5 +1,5 @@
 <template>
-  <div class="showcase" :class="'mode-' + active">
+  <div ref="rootRef" class="showcase" :class="'mode-' + active">
     <!-- View picker -->
     <div class="tabs">
       <div v-tablist class="tabs-list" role="tablist" :aria-label="t('a11y.home.viewTabs')">
@@ -37,7 +37,13 @@
     </div>
 
     <!-- The stage: one family, morphing between five layouts -->
-    <div class="stage-frame" aria-hidden="true" @mousemove="stageTilt" @mouseleave="stageLeave">
+    <div
+      class="stage-frame"
+      aria-hidden="true"
+      @mousemove="stageTilt"
+      @mouseleave="stageLeave"
+      @focusout="stageLeave"
+    >
       <div class="stage-stars" aria-hidden="true"></div>
       <span class="live-chip"><span class="live-dot"></span> {{ t('home.showcase.live') }}</span>
       <div class="stage-hover">
@@ -199,9 +205,25 @@ function stageLeave(e) {
 }
 
 let timer = 0
+let io = null
+const rootRef = ref(null)
 function stopAutoplay() {
   autoplay.value = false
   clearInterval(timer)
+  timer = 0
+}
+// The demo only cycles while it is on screen: off-screen it would keep
+// re-laying out the stage (and the countdown) for nobody.
+function runAutoplay(on) {
+  clearInterval(timer)
+  timer = 0
+  if (!on || !autoplay.value) return
+  cycle.value++ // restart the countdown sweep in step with the timer
+  timer = setInterval(() => {
+    const idx = VIEWS.findIndex((v) => v.id === active.value)
+    active.value = VIEWS[(idx + 1) % VIEWS.length].id
+    cycle.value++
+  }, 4600)
 }
 function pick(id) {
   // A human touched the tabs — hand them the wheel for good.
@@ -215,13 +237,13 @@ onMounted(() => {
     autoplay.value = false
     return
   }
-  timer = setInterval(() => {
-    const idx = VIEWS.findIndex((v) => v.id === active.value)
-    active.value = VIEWS[(idx + 1) % VIEWS.length].id
-    cycle.value++
-  }, 4600)
+  io = new IntersectionObserver((entries) => runAutoplay(entries[0]?.isIntersecting))
+  if (rootRef.value) io.observe(rootRef.value)
 })
-onUnmounted(() => clearInterval(timer))
+onUnmounted(() => {
+  clearInterval(timer)
+  io?.disconnect()
+})
 
 // ── Layout math (design units → CSS percentages) ─────────────────────────────
 
@@ -375,18 +397,20 @@ function yearStyle(year) {
   position: absolute;
   left: 0;
   bottom: 0;
+  right: 0;
   height: 2px;
   background: var(--accent);
+  transform-origin: left;
   animation: tab-progress 4.6s linear forwards;
   opacity: 0.8;
 }
 
 @keyframes tab-progress {
   from {
-    width: 0;
+    transform: scaleX(0);
   }
   to {
-    width: 100%;
+    transform: scaleX(1);
   }
 }
 

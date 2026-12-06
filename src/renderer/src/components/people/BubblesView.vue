@@ -10,6 +10,8 @@
     @wheel.prevent="onWheel"
     @pointerover="onOver"
     @pointerout="onOut"
+    @pointermove="onDotHover"
+    @pointerleave="onDotLeave"
   >
     <div v-if="!persons.length" class="bb-empty">
       <div class="bb-empty-icon">
@@ -88,6 +90,12 @@
           </div>
         </div>
       </div>
+
+      <!-- Dot layer: with hundreds of people tiny on screen, the dot-tier bubbles
+           are painted on one canvas instead of one element each (the selected
+           one stays a live bubble). Hover/click hit-test it. -->
+      <canvas v-show="dotPaint" ref="dotEl" class="bb-dots-cv" aria-hidden="true"></canvas>
+      <span ref="probeEl" class="bb-probe" aria-hidden="true"></span>
 
       <!-- Group labels, arced over each group's rim (screen space, crisp) -->
       <svg ref="labelsEl" class="bb-labels" :class="{ relabel }" aria-hidden="true">
@@ -275,6 +283,8 @@ const rootEl = ref(null)
 const worldEl = ref(null)
 const layerEl = ref(null)
 const labelsEl = ref(null)
+const dotEl = ref(null)
+const probeEl = ref(null)
 const uid = 'bbl' + (getCurrentInstance()?.uid ?? Math.floor(Math.random() * 1e6))
 
 const reduceMotion =
@@ -695,6 +705,7 @@ function cull(t) {
   let count = 0
   const keep = []
   const moving = !!rootEl.value && 'moving' in rootEl.value.dataset
+  let dots = 0
   for (const n of lay.nodes.values()) {
     i++
     let on = circleOnScreen(n.x, n.y, n.r, t, W, H, pad)
@@ -709,9 +720,29 @@ function cull(t) {
     const tier = (moving && prevTiers.get(n.id)) || tierOf(2 * n.r * t.k)
     sig = (Math.imul(sig, 31) + i * 5 + TIER_N[tier]) | 0
     count++
+    if (tier === 'dot') dots++
     keep.push(n, tier)
   }
-  sig = (sig + count * 131) | 0
+  // Many dots and no layout transition in flight → the dots go to the canvas.
+  const paint = !active && dots > DOT_CANVAS_MIN
+  const sel = store.selectedPersonId
+  const painted = []
+  if (paint) {
+    let w = 0
+    for (let j = 0; j < keep.length; j += 2) {
+      if (keep[j + 1] === 'dot' && keep[j].id !== sel) painted.push(keep[j])
+      else {
+        keep[w++] = keep[j]
+        keep[w++] = keep[j + 1]
+      }
+    }
+    keep.length = w
+  }
+  paintNodes = painted
+  if (dotPaint.value !== paint) dotPaint.value = paint
+  drawDots(t)
+  sig = (sig + count * 131 + (paint ? 7 : 0)) | 0
+  if (paint) sig = (Math.imul(sig, 17) + keep.length) | 0
   if (sig === lastSig) return
   lastSig = sig
   const out = new Array(keep.length / 2)
@@ -730,6 +761,127 @@ function cull(t) {
   }
   visible.value = out
 }
+
+// ── Dot canvas ──────────────────────────────────────────────────────────────
+const DOT_CANVAS_MIN = 300
+const dotPaint = ref(false)
+let paintNodes = [] // layout nodes painted on the canvas this frame
+let dotHover = null // id of the painted dot under the pointer
+let palette = null
+function resolveColor(css) {
+  const el = probeEl.value
+  if (!el) return '#888'
+  el.style.color = ''
+  el.style.color = css
+  return getComputedStyle(el).color || '#888'
+}
+function dotPalette() {
+  if (!palette) palette = { surface: resolveColor('var(--surface)'), colors: new Map() }
+  return palette
+}
+function dotColor(c) {
+  const pal = dotPalette()
+  let v = pal.colors.get(c)
+  if (!v) pal.colors.set(c, (v = resolveColor(c)))
+  return v
+}
+function drawDots(t) {
+  const cv = dotEl.value
+  if (!cv) return
+  const ctx = cv.getContext('2d')
+  if (!paintNodes.length) {
+    if (cv.width) ctx.clearRect(0, 0, cv.width, cv.height)
+    return
+  }
+  const dpr = Math.min(2, window.devicePixelRatio || 1)
+  const cw = Math.round(W * dpr)
+  const ch = Math.round(H * dpr)
+  if (cv.width !== cw || cv.height !== ch) {
+    cv.width = cw
+    cv.height = ch
+    cv.style.width = W + 'px'
+    cv.style.height = H + 'px'
+  }
+  ctx.setTransform(1, 0, 0, 1, 0, 0)
+  ctx.clearRect(0, 0, cw, ch)
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const pal = dotPalette()
+  for (const n of paintNodes) {
+    const m = meta.get(n.id)
+    const x = n.x * t.k + t.tx
+    const y = n.y * t.k + t.ty
+    const hot = n.id === dotHover
+    const r = Math.max(0.8, n.r * t.k * (hot ? 1.35 : 1))
+    const col = dotColor(m?.color || 'var(--accent)')
+    ctx.globalAlpha = m?.dead ? 0.6 : 1
+    // Like .bb-dot: a tinted disc inside a ring of the person's colour.
+    ctx.beginPath()
+    ctx.arc(x, y, r, 0, Math.PI * 2)
+    ctx.fillStyle = pal.surface
+    ctx.fill()
+    ctx.fillStyle = col
+    ctx.globalAlpha *= 0.42
+    ctx.fill()
+    ctx.globalAlpha = m?.dead ? 0.6 : 1
+    if (r > 2.2) {
+      ctx.lineWidth = r * 0.22
+      ctx.strokeStyle = col
+      ctx.beginPath()
+      ctx.arc(x, y, r * 0.89, 0, Math.PI * 2)
+      ctx.stroke()
+    } else {
+      ctx.fill()
+    }
+  }
+  ctx.globalAlpha = 1
+}
+// The painted dot under a screen point (bubbles are packed, so at most one).
+function dotAt(clientX, clientY) {
+  if (!dotPaint.value || !paintNodes.length || !rootEl.value) return null
+  const rect = rootEl.value.getBoundingClientRect()
+  const t = viewToTransform(view, W, H)
+  const wx = (clientX - rect.left - t.tx) / t.k
+  const wy = (clientY - rect.top - t.ty) / t.k
+  const slop = 3 / t.k // a few screen px of forgiveness on tiny dots
+  for (const n of paintNodes) {
+    const dx = wx - n.x
+    const dy = wy - n.y
+    const rr = n.r + slop
+    if (dx * dx + dy * dy <= rr * rr) return n.id
+  }
+  return null
+}
+function onDotHover(e) {
+  if (!dotPaint.value || down?.moved || camAnim) return
+  if (e.target instanceof Element && e.target.closest('.bb, .bb-bar')) return
+  const id = dotAt(e.clientX, e.clientY)
+  if (id === dotHover) return
+  dotHover = id
+  if (id) setHover(id)
+  else if (hoverId && !elById.has(hoverId)) hideTip()
+  if (W) drawDots(viewToTransform(view, W, H))
+}
+function onDotLeave() {
+  if (!dotHover) return
+  dotHover = null
+  if (hoverId && !elById.has(hoverId)) hideTip()
+  if (W) drawDots(viewToTransform(view, W, H))
+}
+watch(
+  () => store.selectedPersonId,
+  () => {
+    lastSig = null
+    requestFrame()
+  }
+)
+watch(
+  () => store.theme,
+  () => {
+    palette = null
+    lastSig = null
+    requestFrame()
+  }
+)
 
 // Labels / rings are counter-scaled so text stays ~12px on screen whatever the
 // zoom: --ls = local px per screen px, written only on labeled bubbles.
@@ -815,7 +967,12 @@ function applyTransforms() {
   const flips = []
   elById.clear()
   labeledEls = []
-  for (const el of layer.children) {
+  // Each bubble sits inside its list-item wrapper (.a11y-li, display: contents);
+  // iterating the wrappers themselves found no data-id, so no bubble was ever
+  // positioned and every DOM bubble stacked at the world origin.
+  for (const li of layer.children) {
+    const el = li.classList.contains('a11y-li') ? li.firstElementChild : li
+    if (!el) continue
     const id = el.dataset.id
     elById.set(id, el)
     if (el.classList.contains('md') || el.classList.contains('lg')) labeledEls.push(el)
@@ -911,6 +1068,11 @@ function onUp() {
   const bb = target?.closest('.bb')
   if (bb) {
     store.selectPerson(bb.dataset.id)
+    return
+  }
+  const dotId = dotAt(d.x, d.y)
+  if (dotId) {
+    store.selectPerson(dotId)
     return
   }
   const g = target?.closest('.bgrp')
@@ -1138,6 +1300,19 @@ watch(
   cursor: grabbing;
 }
 
+.bb-dots-cv {
+  position: absolute;
+  left: 0;
+  top: 0;
+  pointer-events: none;
+}
+.bb-probe {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
 .bb-glow {
   position: absolute;
   inset: 0;
@@ -1163,6 +1338,12 @@ watch(
   width: 0;
   height: 0;
   transform-origin: 0 0;
+}
+/* While the camera moves, let the compositor scale the last raster instead of
+   re-rasterizing every bubble each frame (it re-rasters crisp on settle, when
+   data-moving drops) — same trick as the Evidence Board's world. */
+.bubbles[data-moving] .bb-world {
+  will-change: transform;
 }
 .bb-groups,
 .bb-layer {

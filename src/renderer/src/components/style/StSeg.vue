@@ -1,7 +1,8 @@
 <template>
   <div class="st-row" :data-skey="skey || undefined">
     <span class="st-label">{{ label }}</span>
-    <div class="seg st-seg" role="radiogroup" :aria-label="label" @keydown="onKey">
+    <!-- tabindex -1: the group itself is no tab stop (the checked radio is) -->
+    <div class="seg st-seg" role="radiogroup" :aria-label="label" tabindex="-1" @keydown="onKey">
       <button
         v-for="o in options"
         :key="String(o.id)"

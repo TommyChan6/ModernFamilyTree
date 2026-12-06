@@ -80,6 +80,7 @@
    inline on <html> by store.setAccent(), and the codex is defined by its
    lapis and gold. */
 :root[data-theme='medieval'] {
+  --brand-2: var(--med-gold);
   --bg: #e7d5ae;
   --surface: #f2e5c6;
   --glass-strong: rgba(242, 229, 198, 0.9);

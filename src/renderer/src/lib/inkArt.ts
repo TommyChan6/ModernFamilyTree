@@ -996,7 +996,7 @@ export function installInkAssets(): void {
   set('--ink-landscape', landscapeDataUrl(1400, 280, 21))
   // the seal carves glyphs from the calligraphy font — wait for it
   inkFontsReady().then(() =>
-    set('--ink-seal', sealDataUrl('家譜', { size: 120, mode: 'yin', seed: 41 }))
+    set('--ink-seal', sealDataUrl('千丝', { size: 120, mode: 'yin', seed: 41 }))
   )
 }
 

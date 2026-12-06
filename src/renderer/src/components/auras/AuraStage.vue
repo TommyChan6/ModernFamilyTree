@@ -8,6 +8,7 @@
     :aria-label="t('auras.preview.sample', { noun: noun })"
   >
     <canvas v-show="gl" ref="canvasEl" class="as-gl" aria-hidden="true"></canvas>
+    <canvas v-show="gl" ref="nameEl" class="as-gl" aria-hidden="true"></canvas>
     <div v-if="!gl" class="as-fallback" aria-hidden="true">
       <span class="as-fb-node"><UiIcon :name="ornIcon" :size="26" /></span>
       <i class="as-fb-line"></i>
@@ -40,15 +41,23 @@ import { useMainStore } from '../../store/index.js'
 import { useI18n } from '../../i18n'
 import UiIcon from '../ui/UiIcon.js'
 import { NodeLayer } from '../graph/webgl/NodeLayer.js'
-import { auraShaderId, nodeShapeId } from '../graph/webgl/NodeMaterial.js'
+import {
+  auraShaderId,
+  crestShaderId,
+  nodeShapeId,
+  packAuraId,
+  sidesShaderId
+} from '../graph/webgl/NodeMaterial.js'
 import { shapeAnchor } from '../graph/webgl/nodeShapes.js'
 import { lineFxSpec } from '../graph/webgl/lineFx.js'
 import { LifelineLayer, lifelineStyleInfo } from '../timeline/LifelineLayer.js'
 import { nounLabel } from '../../lib/dataLabels'
 import { hexToRgb01, lookOf, ornamentMeta } from './auraCatalog.js'
+import { drawUnderline } from './underlineDraw.js'
+import { secondColor } from '../../../../shared/auras'
 
 const props = defineProps({
-  /** { ornament, color, line, tint } */
+  /** { ornament, color, line, tint, crest?, sides?, underline?, color2? } */
   aura: { type: Object, required: true },
   /** Ornament strength 0..1 (scaled trait rules). */
   strength: { type: Number, default: 1 },
@@ -60,6 +69,7 @@ const { t } = useI18n()
 
 const rootEl = ref(null)
 const canvasEl = ref(null)
+const nameEl = ref(null)
 const gl = ref(true)
 const reduced = ref(!!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
 const look = computed(() => lookOf(props.aura))
@@ -80,6 +90,9 @@ let silhouette = null
 let raf = 0
 let onScreen = true
 let width = 0
+let nameCtx = null
+let nameDpr = 1
+let nodeY = 0
 let born = -1e4
 let igniteTimer = 0
 let io = null
@@ -176,6 +189,13 @@ function resize() {
   width = Math.max(1, rootEl.value.clientWidth)
   const h = props.height
   renderer.setSize(width, h, false)
+  const nc = nameEl.value
+  if (nc) {
+    nameDpr = Math.min(window.devicePixelRatio || 1, 2)
+    nc.width = Math.round(width * nameDpr)
+    nc.height = Math.round(h * nameDpr)
+    nameCtx = nc.getContext('2d')
+  }
   camera.left = 0
   camera.right = width
   camera.top = 0
@@ -194,7 +214,10 @@ function writeScene() {
   const shape = gs.nodeShape || 'circle'
   const lift = shapeAnchor(shape).lift || 0
   const cx = width / 2
-  const cy = h * 0.42 + (lift > 0 ? NODE_R * 0.9 : 0)
+  // A crest needs headroom; with side pieces the node sits a touch lower too.
+  const up = a.crest ? 0.08 : 0
+  const cy = h * (0.42 + up) + (lift > 0 ? NODE_R * 0.9 : 0)
+  nodeY = cy
 
   nodes.material.uniforms.uShape.value = nodeShapeId(shape)
   nodes.setView(width, h, 1, lift, 0)
@@ -214,10 +237,16 @@ function writeScene() {
     selected: false,
     glow: 0,
     avatar: 0,
-    auraId: auraShaderId(a.ornament),
+    auraId: packAuraId(
+      auraShaderId(a.ornament),
+      crestShaderId(a.crest || 'none'),
+      sidesShaderId(a.sides || 'none')
+    ),
     auraK: Math.max(0.05, Math.min(1, props.strength)),
+    auraPieceK: Math.max(0.05, Math.min(1, props.strength)),
     auraBorn: reduced.value ? -1e4 : born,
-    auraRGB
+    auraRGB,
+    auraPieceRGB: auraRGB
   })
   nodes.commitPositions()
   nodes.commitStyles()
@@ -245,7 +274,36 @@ function frame() {
   u.uDecorTime.value = time
   lines.setTime(time)
   renderer.render(scene, camera)
+  drawName(time)
   if (!reduced.value && onScreen && !document.hidden) raf = requestAnimationFrame(frame)
+}
+
+/** The sample's name under the node, wearing the underline (2D canvas over
+ *  the GL one — the same painter the Graph and Timeline labels use). */
+function drawName(time) {
+  const g = nameCtx
+  if (!g) return
+  g.setTransform(nameDpr, 0, 0, nameDpr, 0, 0)
+  g.clearRect(0, 0, width, props.height)
+  const a = look.value
+  if (!a.underline) return
+  const name = t('auras.preview.name')
+  const px = 13
+  const lift = shapeAnchor(store.graphSettings.nodeShape || 'circle').lift || 0
+  const y = nodeY + (lift > 0 ? 14 : NODE_R + 20)
+  g.font = `600 ${px}px system-ui, sans-serif`
+  g.textAlign = 'center'
+  g.textBaseline = 'alphabetic'
+  const w = g.measureText(name).width
+  const ul = { style: a.underline, c1: a.color, c2: secondColor(a) }
+  drawUnderline(g, ul, width / 2 - w / 2, width / 2 + w / 2, y, px, reduced.value ? 0 : time, 1)
+  g.globalAlpha = 1
+  g.lineJoin = 'round'
+  g.lineWidth = 3
+  g.strokeStyle = getComputedStyle(rootEl.value).getPropertyValue('--surface').trim() || '#181c27'
+  g.strokeText(name, width / 2, y)
+  g.fillStyle = getComputedStyle(rootEl.value).getPropertyValue('--t1').trim() || '#fff'
+  g.fillText(name, width / 2, y)
 }
 
 function kick() {
@@ -270,7 +328,7 @@ function replay() {
 // A new ornament ignites at once; a colour being dragged re-ignites once it
 // settles (the colour itself follows the drag live).
 watch(
-  () => look.value.ornament,
+  () => [look.value.ornament, look.value.crest, look.value.sides, look.value.underline],
   () => ignite()
 )
 watch(
@@ -282,7 +340,7 @@ watch(
   }
 )
 watch(
-  () => [look.value.line, look.value.tint, props.strength, props.height],
+  () => [look.value.line, look.value.tint, props.strength, props.height, look.value.color2],
   (now, before) => (now[3] !== before?.[3] ? resize() : writeScene())
 )
 // Theme / palette / node shape changes repaint the sample (tokens are read
@@ -334,7 +392,7 @@ onBeforeUnmount(() => {
     // Release the context now, not at GC: cards expand/collapse freely.
     renderer.forceContextLoss()
   }
-  renderer = scene = camera = nodes = lines = silhouette = null
+  renderer = scene = camera = nodes = lines = silhouette = nameCtx = null
 })
 
 defineExpose({ replay })

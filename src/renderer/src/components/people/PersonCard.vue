@@ -16,9 +16,12 @@
   >
     <!-- Shared hover ambience (pointer-none, clipped by the card):
          · edge — a rotating conic accent that rims the card
-         · spot — a soft light that tracks the cursor -->
-    <div class="pcard-edge"></div>
-    <div class="pcard-spot"></div>
+         · spot — a soft light that tracks the cursor
+         (The ink objects — scroll, moon fan — have no box to rim.) -->
+    <template v-if="cardStyle !== 'scroll' && cardStyle !== 'moonfan'">
+      <div class="pcard-edge"></div>
+      <div class="pcard-spot"></div>
+    </template>
 
     <!-- ═══════════════ Classic — the original directory card ═══════════════ -->
     <template v-if="cardStyle === 'classic'">
@@ -293,8 +296,19 @@
   </button>
 </template>
 
+<script>
+// Module scope (a plain <script> runs once, <script setup> runs per card).
+// One media query for every card (a matchMedia per mounted card showed up in
+// scroll profiles); `.matches` stays live if the preference changes.
+const REDUCE_MOTION =
+  typeof window !== 'undefined' && window.matchMedia
+    ? window.matchMedia('(prefers-reduced-motion: reduce)')
+    : { matches: false }
+</script>
+
 <script setup>
 import { computed, reactive, ref, onBeforeUnmount } from 'vue'
+import { useMainStore } from '../../store/index.js'
 import { ageOf, isDeceased, genderIcon } from './peopleLayout.js'
 import { useI18n } from '../../i18n'
 import { genderLabel as dataGenderLabel, defaultNameLabel } from '../../lib/dataLabels'
@@ -324,6 +338,15 @@ const props = defineProps({
 defineEmits(['select'])
 
 const { t } = useI18n()
+const store = useMainStore()
+
+// The card's accent follows the shared Style Studio palette (gender colours),
+// like the graph and the profile — not fixed blues and pinks.
+const genderColor = computed(() => {
+  const gs = store.graphSettings
+  const g = props.person.gender
+  return (g === 'male' ? gs.maleColor : g === 'female' ? gs.femaleColor : gs.unknownColor) || ''
+})
 
 /** The card's type line: Male / Female (translated), else the generic 'Person'. */
 function genderText(g) {
@@ -337,13 +360,9 @@ const cardEl = ref(null)
 // mx/my seed to the card centre so the first pre-move frame is neutral.
 const fx = reactive({ rx: 0, ry: 0, mx: 105, my: 148 })
 let moveRaf = 0
-const reduceMotion =
-  typeof window !== 'undefined' &&
-  window.matchMedia &&
-  window.matchMedia('(prefers-reduced-motion: reduce)').matches
 function onPointerMove(e) {
   const el = cardEl.value
-  if (reduceMotion || !el || moveRaf) return
+  if (REDUCE_MOTION.matches || !el || moveRaf) return
   const relX = e.clientX,
     relY = e.clientY
   moveRaf = requestAnimationFrame(() => {
@@ -377,6 +396,7 @@ const fxStyle = computed(() => {
     '--pc-my': fx.my + 'px'
   }
   if (props.entering) s['--i'] = props.stagger
+  if (genderColor.value) s['--accent-c'] = genderColor.value
   return s
 })
 
@@ -485,12 +505,12 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   overflow: hidden;
   font-family: var(--font);
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.18);
-  /* One composed transform driven by CSS vars: lift + scale come from :hover,
-     the rotateX/rotateY tilt is written per-frame from the cursor (see script).
-     The short transition lets the tilt trail the cursor for a smooth, premium
-     feel and eases the card back to rest on leave. */
-  transform: perspective(760px) translate3d(0, var(--pc-lift, 0px), 0) rotateX(var(--pc-rx, 0deg))
-    rotateY(var(--pc-ry, 0deg)) scale(var(--pc-sc, 1));
+  /* At rest a card has NO transform: a 3D one (even an identity perspective)
+     gives every mounted card its own compositor layer. The hover rule below adds
+     the composed transform (lift + scale + the cursor tilt written per-frame from
+     the script); the short transition lets the tilt trail the cursor and eases
+     the card back to rest on leave (none ↔ the list interpolates as identity). */
+  transform: none;
   transform-origin: center center;
   transition:
     transform 0.26s cubic-bezier(0.22, 1, 0.36, 1),
@@ -510,6 +530,8 @@ const numeral = computed(() => roman(age.value ?? props.kin))
 .pcard:hover {
   --pc-lift: -10px;
   --pc-sc: 1.03;
+  transform: perspective(760px) translate3d(0, var(--pc-lift, 0px), 0) rotateX(var(--pc-rx, 0deg))
+    rotateY(var(--pc-ry, 0deg)) scale(var(--pc-sc, 1));
   /* Promote only the hovered card so the per-frame cursor tilt stays smooth. */
   will-change: transform;
   box-shadow:
@@ -614,6 +636,10 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   pointer-events: none;
   border-radius: 16px;
   padding: 1.6px;
+  /* Out of the paint tree at rest (display: none) — an invisible layer on every
+     mounted card still cost paint + layerization work on each scrolled row. It
+     fades in/out via @starting-style + a discrete display transition. */
+  display: none;
   opacity: 0;
   background: conic-gradient(
     from var(--pc-angle),
@@ -629,11 +655,19 @@ const numeral = computed(() => roman(age.value ?? props.kin))
     linear-gradient(#000 0 0);
   -webkit-mask-composite: xor;
   mask-composite: exclude;
-  transition: opacity 0.4s ease;
+  transition:
+    opacity 0.4s ease,
+    display 0.4s allow-discrete;
 }
 .pcard:hover .pcard-edge {
+  display: block;
   opacity: 1;
   animation: pcard-edge-spin 4s linear infinite;
+}
+@starting-style {
+  .pcard:hover .pcard-edge {
+    opacity: 0;
+  }
 }
 @keyframes pcard-edge-spin {
   to {
@@ -647,6 +681,7 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   inset: 0;
   z-index: -1; /* above the surface + edge glow, still behind the content */
   pointer-events: none;
+  display: none; /* hover-only, see .pcard-edge */
   opacity: 0;
   background: radial-gradient(
     120% 80% at 50% 118%,
@@ -656,11 +691,19 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   transform: translateY(14px);
   transition:
     opacity 0.5s ease,
-    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+    transform 0.5s cubic-bezier(0.22, 1, 0.36, 1),
+    display 0.5s allow-discrete;
 }
 .pcard:hover .pcard-aura {
+  display: block;
   opacity: 1;
   transform: translateY(0);
+}
+@starting-style {
+  .pcard:hover .pcard-aura {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }
 
 /* A soft light that tracks the cursor (position from --pc-mx/--pc-my). Snaps to
@@ -675,13 +718,22 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   z-index: 5;
   pointer-events: none;
   border-radius: 50%;
+  display: none; /* hover-only, see .pcard-edge */
   opacity: 0;
   background: radial-gradient(circle, rgba(255, 255, 255, 0.14), transparent 62%);
   transform: translate(var(--pc-mx, 50%), var(--pc-my, 50%));
-  transition: opacity 0.35s ease;
+  transition:
+    opacity 0.35s ease,
+    display 0.35s allow-discrete;
 }
 .pcard:hover .pcard-spot {
+  display: block;
   opacity: 1;
+}
+@starting-style {
+  .pcard:hover .pcard-spot {
+    opacity: 0;
+  }
 }
 
 /* ════════════════════════════ Classic face ════════════════════════════════ */
@@ -800,14 +852,23 @@ const numeral = computed(() => roman(age.value ?? props.kin))
     var(--accent-c)
   );
   filter: blur(7px);
+  display: none; /* hover-only (a blur filter on every card), see .pcard-edge */
   opacity: 0;
   z-index: -1;
   pointer-events: none;
-  transition: opacity 0.4s ease;
+  transition:
+    opacity 0.4s ease,
+    display 0.4s allow-discrete;
 }
 .pcard:hover .pcard-avatar-wrap::before {
+  display: block;
   opacity: 0.8;
   animation: pcard-halo-spin 4s linear infinite;
+}
+@starting-style {
+  .pcard:hover .pcard-avatar-wrap::before {
+    opacity: 0;
+  }
 }
 @keyframes pcard-halo-spin {
   from {
@@ -1108,8 +1169,9 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   min-height: 20px;
   padding: 3px 8px;
   border-radius: 14px;
-  background: rgba(8, 10, 16, 0.55);
-  backdrop-filter: blur(5px);
+  /* A denser tint instead of a backdrop blur: each blurred chip (three per card)
+     needed its own GPU render surface, which halved the scroll frame rate. */
+  background: rgba(8, 10, 16, 0.68);
   border: 1px solid rgba(255, 255, 255, 0.14);
   color: rgba(255, 255, 255, 0.92);
   font-size: 11px;
@@ -2051,22 +2113,16 @@ const numeral = computed(() => roman(age.value ?? props.kin))
   box-shadow: none;
   padding: 0;
   overflow: visible;
-  transform: translate3d(0, var(--pc-lift, 0px), 0);
+  transform: none;
 }
 .st-scroll:hover,
 .st-moonfan:hover {
-  --pc-lift: -3px;
+  transform: translateY(-3px);
   box-shadow: none;
 }
 .st-scroll.selected,
 .st-moonfan.selected {
   box-shadow: none;
-}
-.st-scroll .pcard-edge,
-.st-scroll .pcard-spot,
-.st-moonfan .pcard-edge,
-.st-moonfan .pcard-spot {
-  display: none;
 }
 .pcard.st-scroll.pcard-enter,
 .pcard.st-moonfan.pcard-enter {

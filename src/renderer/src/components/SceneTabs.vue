@@ -291,7 +291,10 @@ defineExpose({ startRename })
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: all 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s,
+    border-color 0.15s;
 }
 .st-add:hover {
   background: var(--hover);
@@ -312,10 +315,14 @@ defineExpose({ startRename })
 
 /* Chip enter/leave */
 .stpill-enter-active {
-  transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  transition:
+    opacity 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
 }
 .stpill-leave-active {
-  transition: all 0.18s ease;
+  transition:
+    opacity 0.18s ease,
+    transform 0.18s ease;
 }
 .stpill-enter-from {
   opacity: 0;

@@ -17,7 +17,9 @@
             :placeholder="t('commands.searchPh')"
             @keydown.down.prevent="move(1)"
             @keydown.up.prevent="move(-1)"
-            @keydown.enter.prevent="pick(results[cursor])"
+            @keydown.page-down.prevent="move(8)"
+            @keydown.page-up.prevent="move(-8)"
+            @keydown.enter.prevent="pick(flat[cursor], $event)"
             @keydown.escape="close"
           />
           <kbd class="cp-kbd">Esc</kbd>
@@ -29,31 +31,53 @@
           role="listbox"
           :aria-label="t('a11y.palette.results')"
         >
-          <div
-            v-for="(p, i) in results"
-            :id="optId(p)"
-            :key="p.id"
-            class="cp-item"
-            :class="{ active: i === cursor }"
-            role="option"
-            :aria-selected="i === cursor"
-            @mouseenter="cursor = i"
-            @click="pick(p)"
-          >
-            <span class="cp-dot" :style="{ background: genderColor(p.gender) }"></span>
-            <span class="cp-name">{{ p.name || t('commands.unnamed') }}</span>
-            <span class="cp-meta">
-              <template v-if="p.birth?.year">{{
-                t('commands.born', { year: p.birth.year })
-              }}</template>
-              <template v-if="p.birth?.year && p.occupation"> · </template>
-              {{ p.occupation }}
-            </span>
-          </div>
-          <div v-if="!results.length" class="cp-empty">{{ t('commands.noMatches') }}</div>
+          <template v-for="sec in sections" :key="sec.id">
+            <div v-if="sec.items.length" class="cp-section" role="presentation">
+              {{ sec.title }}
+            </div>
+            <div
+              v-for="item in sec.items"
+              :id="optId(item)"
+              :key="item.key"
+              class="cp-item"
+              :class="{ active: item.index === cursor, 'cp-cmd': item.kind === 'cmd' }"
+              role="option"
+              tabindex="-1"
+              :aria-selected="item.index === cursor"
+              @mousedown.prevent
+              @mouseenter="cursor = item.index"
+              @focus="cursor = item.index"
+              @click="pick(item, $event)"
+            >
+              <template v-if="item.kind === 'cmd'">
+                <span class="cp-cmd-icon" aria-hidden="true">
+                  <UiIcon :name="item.cmd.icon" :size="15" />
+                </span>
+                <span class="cp-name">{{ item.cmd.label }}</span>
+                <kbd v-if="item.cmd.keys" class="cp-keys">{{ item.cmd.keys }}</kbd>
+              </template>
+              <template v-else>
+                <span class="cp-dot" :style="{ background: personColor(item.person) }"></span>
+                <span class="cp-name">{{ item.person.name || t('commands.unnamed') }}</span>
+                <span class="cp-meta">
+                  <template v-if="item.person.birth?.year">{{
+                    t('commands.born', { year: item.person.birth.year })
+                  }}</template>
+                  <template v-if="item.person.birth?.year && item.person.occupation"> · </template>
+                  {{ item.person.occupation }}
+                </span>
+              </template>
+            </div>
+          </template>
+          <div v-if="!flat.length" class="cp-empty">{{ t('commands.noMatches') }}</div>
+        </div>
+        <div class="cp-foot" aria-hidden="true">
+          <span><kbd>↑</kbd><kbd>↓</kbd> {{ t('commands.footMove') }}</span>
+          <span><kbd>Enter</kbd> {{ t('commands.footOpen') }}</span>
+          <span><kbd>Shift</kbd>+<kbd>Enter</kbd> {{ t('commands.footSelect') }}</span>
         </div>
         <div class="sr-only" role="status" aria-live="polite">
-          {{ t('a11y.palette.count', { n: results.length }) }}
+          {{ t('a11y.palette.count', { n: flat.length }) }}
         </div>
       </div>
     </div>
@@ -65,10 +89,23 @@ import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
 import SearchField from './ui/SearchField.vue'
+import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
+import { rankPeople, rankCommands } from '../lib/paletteSearch'
+import { nodeColor } from './graph/linkHelpers.js'
 
-// ⌘K / Ctrl+K command palette: fuzzy-ish jump to any entity. Picking one
-// selects it (opening the profile) wherever you are.
+// ⌘K / Ctrl+K command palette: jump to anyone, or run a command (switch view,
+// add a person, theme, undo/redo, save…) without hunting for its button —
+// every command shows its own shortcut, so the palette doubles as the app's
+// keyboard cheat sheet. Picking a person opens their profile (Shift+Enter
+// only selects them). App.vue hands in the actions it owns (save, undo…).
+const props = defineProps({
+  /** { save, undo, redo, exportImage, projects, browse, home } — all optional. */
+  actions: { type: Object, default: () => ({}) },
+  /** Hotkey gate from App.vue (overlays / auth / curtain) — true = blocked. */
+  blocked: { type: Function, default: null }
+})
+
 const store = useMainStore()
 const { t } = useI18n()
 
@@ -79,11 +116,12 @@ const inputRef = ref(null)
 const listEl = ref(null)
 const panelRef = ref(null)
 const LIST_ID = 'cp-listbox'
+const MOD = /Mac|iPhone|iPad/i.test(navigator.platform || navigator.userAgent) ? '⌘' : 'Ctrl'
 
 // Esc is handled on the search input itself, so no onClose here.
 useModalA11y(panelRef)
 
-const optId = (p) => `cp-opt-${p.id}`
+const optId = (item) => `cp-opt-${item.key}`
 
 // The shared SearchField pins role="searchbox"; this palette is a combobox over
 // a listbox, so the input is re-roled and wired to the active option here.
@@ -93,43 +131,192 @@ function syncCombobox() {
   input.setAttribute('role', 'combobox')
   input.setAttribute('aria-autocomplete', 'list')
   input.setAttribute('aria-haspopup', 'listbox')
-  input.setAttribute('aria-expanded', results.value.length ? 'true' : 'false')
+  input.setAttribute('aria-expanded', flat.value.length ? 'true' : 'false')
   input.setAttribute('aria-controls', LIST_ID)
-  const active = results.value[cursor.value]
+  const active = flat.value[cursor.value]
   if (active) input.setAttribute('aria-activedescendant', optId(active))
   else input.removeAttribute('aria-activedescendant')
 }
 
-const results = computed(() => {
-  const q = query.value.toLowerCase().trim()
-  const list = q
-    ? store.persons.filter(
-        (p) =>
-          (p.name || '').toLowerCase().includes(q) ||
-          (p.occupation || '').toLowerCase().includes(q) ||
-          (p.location || '').toLowerCase().includes(q)
-      )
-    : store.persons
-  return list.slice(0, 50)
+// ── The command catalog (rebuilt only while the palette is open) ───────────
+const VIEW_ORDER = ['graph', 'directory', 'relationships', 'timeline', 'groups', 'map', 'character']
+
+const commands = computed(() => {
+  if (!open.value) return []
+  const a = props.actions
+  const list = []
+  const views = VIEW_ORDER.filter((v) => store.caps.views.includes(v))
+  views.forEach((v, i) => {
+    if (v === store.activeView) return
+    list.push({
+      id: 'view:' + v,
+      icon: v,
+      label: t('commands.goTo', { view: t('rail.' + v) }),
+      keywords: [t('rail.' + v)],
+      keys: i < 9 ? `Alt+${i + 1}` : '',
+      run: () => (store.activeView = v)
+    })
+  })
+  if (!store.readOnly) {
+    list.push({
+      id: 'add',
+      icon: 'add',
+      label: t('rail.addPerson'),
+      keywords: [store.noun],
+      keys: 'Alt+N',
+      run: () => store.openForm()
+    })
+  }
+  if (!store.readOnly && a.undo && store.historyStatus.canUndo) {
+    list.push({
+      id: 'undo',
+      icon: 'undo-2',
+      label: t('topbar.undo'),
+      keys: `${MOD}+Z`,
+      run: a.undo
+    })
+  }
+  if (!store.readOnly && a.redo && store.historyStatus.canRedo) {
+    list.push({
+      id: 'redo',
+      icon: 'redo-2',
+      label: t('topbar.redo'),
+      keys: `${MOD}+Y`,
+      run: a.redo
+    })
+  }
+  if (!store.readOnly && a.save) {
+    list.push({
+      id: 'save',
+      icon: 'save',
+      label: t('projectMenu.save'),
+      keywords: [t('projectMenu.saveHint')],
+      keys: `${MOD}+S`,
+      run: a.save
+    })
+  }
+  if (store.caps.style !== 'none') {
+    list.push({
+      id: 'style',
+      icon: 'style',
+      label: t('commands.openStyle'),
+      keywords: [t('rail.style')],
+      run: () => store.toggleSettings(true)
+    })
+  }
+  list.push({
+    id: 'theme',
+    icon: store.isLightTheme ? 'moon' : 'sun',
+    label: store.isLightTheme ? t('topbar.darkMode') : t('topbar.lightMode'),
+    keywords: [t('commands.theme')],
+    run: () => store.setTheme(store.isLightTheme ? 'dark' : 'light')
+  })
+  list.push({
+    id: 'ink',
+    icon: 'brush',
+    label: store.isInk ? t('topbar.inkOff') : t('topbar.inkOn'),
+    keywords: [t('commands.theme')],
+    run: () => store.toggleInk()
+  })
+  list.push({
+    id: 'medieval',
+    icon: 'castle',
+    label: store.isMedieval ? t('topbar.medievalOff') : t('topbar.medievalOn'),
+    keywords: [t('commands.theme')],
+    run: () => store.toggleMedieval()
+  })
+  if (a.projects) {
+    list.push({
+      id: 'projects',
+      icon: 'folder',
+      label: t('topbar.projectsHint'),
+      keywords: [t('topbar.projects')],
+      run: a.projects
+    })
+  }
+  if (a.browse && !store.readOnly) {
+    list.push({
+      id: 'browse',
+      icon: 'browse',
+      label: t('browse.buttonHint'),
+      keywords: [t('browse.button')],
+      run: a.browse
+    })
+  }
+  if (a.exportImage && (!store.readOnly || store.visiting?.canExport)) {
+    list.push({
+      id: 'export',
+      icon: 'image',
+      label: t('topbar.exportImage'),
+      keywords: [t('topbar.export')],
+      run: a.exportImage
+    })
+  }
+  list.push({
+    id: 'settings',
+    icon: 'settings',
+    label: t('topbar.settingsHint'),
+    keywords: [t('topbar.settings')],
+    run: () => store.openAppSettings('general')
+  })
+  list.push({
+    id: 'shortcuts',
+    icon: 'keyboard',
+    label: t('help.shortcuts.title'),
+    keywords: [t('commands.help')],
+    keys: '?',
+    run: () => store.openAppSettings('help')
+  })
+  return list
 })
 
-watch(results, () => {
+// ── Results: commands + people, one flat keyboard order ────────────────────
+const sections = computed(() => {
+  const q = query.value
+  // With no query the palette opens on a few view jumps + everyone; typing
+  // narrows both lists.
+  const cmds = rankCommands(commands.value, q, q.trim() ? 6 : 5)
+  const people = rankPeople(store.persons, q, 50)
+  let index = 0
+  const cmdItems = cmds.map((cmd) => ({ kind: 'cmd', key: 'c-' + cmd.id, cmd, index: index++ }))
+  const personItems = people.map((person) => ({
+    kind: 'person',
+    key: 'p-' + person.id,
+    person,
+    index: index++
+  }))
+  return [
+    { id: 'cmds', title: t('commands.sectionActions'), items: cmdItems },
+    { id: 'people', title: t('commands.sectionPeople'), items: personItems }
+  ]
+})
+const flat = computed(() => sections.value.flatMap((s) => s.items))
+
+watch(query, () => {
   cursor.value = 0
 })
-watch([open, results, cursor], () => nextTick(syncCombobox), { flush: 'post' })
+watch([open, flat, cursor], () => nextTick(syncCombobox), { flush: 'post' })
 
 function move(delta) {
-  if (!results.value.length) return
-  cursor.value = (cursor.value + delta + results.value.length) % results.value.length
+  const n = flat.value.length
+  if (!n) return
+  // Arrows wrap; page jumps clamp at the ends.
+  if (Math.abs(delta) === 1) cursor.value = (cursor.value + delta + n) % n
+  else cursor.value = Math.max(0, Math.min(n - 1, cursor.value + delta))
   nextTick(() => {
     listEl.value?.querySelector('.cp-item.active')?.scrollIntoView({ block: 'nearest' })
   })
 }
 
-function pick(person) {
-  if (!person) return
+function pick(item, e) {
+  if (!item) return
   close()
-  store.selectPerson(person.id)
+  if (item.kind === 'cmd') {
+    item.cmd.run()
+    return
+  }
+  // Shift+Enter / Shift+click: just select (the views centre on it) — no profile.
+  store.selectPerson(item.person.id, { modal: !e?.shiftKey })
 }
 
 function show() {
@@ -143,15 +330,11 @@ function close() {
   open.value = false
 }
 
-function genderColor(g) {
-  const gs = store.graphSettings
-  if (g === 'male') return gs.maleColor
-  if (g === 'female') return gs.femaleColor
-  return gs.unknownColor
-}
+const personColor = (p) => nodeColor(p.gender, store.graphSettings, p.gender_t)
 
 function onKeydown(e) {
-  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'k') {
+    if (!open.value && props.blocked?.()) return
     e.preventDefault()
     open.value ? close() : show()
   }
@@ -175,8 +358,8 @@ defineExpose({ show })
 }
 
 .cp-panel {
-  width: min(520px, calc(100vw - 32px));
-  max-height: 60vh;
+  width: min(560px, calc(100vw - 32px));
+  max-height: 64vh;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -207,8 +390,20 @@ defineExpose({ show })
 }
 
 .cp-results {
+  flex: 1 1 auto;
+  min-height: 0;
   overflow-y: auto;
   padding: 6px;
+}
+
+.cp-section {
+  padding: 8px 10px 4px;
+  font-size: var(--fs-xs);
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+  user-select: none;
 }
 
 .cp-item {
@@ -216,7 +411,8 @@ defineExpose({ show })
   align-items: center;
   gap: 9px;
   width: 100%;
-  padding: 8px 10px;
+  min-height: 34px;
+  padding: 6px 10px;
   border: none;
   border-radius: 8px;
   background: transparent;
@@ -232,9 +428,28 @@ defineExpose({ show })
   color: var(--t1);
 }
 
+.cp-cmd-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  flex-shrink: 0;
+  border-radius: 6px;
+  color: var(--accent-text);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+
+.cp-keys {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: var(--fs-xs);
+  color: var(--t3);
+}
+
 .cp-dot {
   width: 8px;
   height: 8px;
+  margin: 0 7px;
   border-radius: 50%;
   flex-shrink: 0;
 }
@@ -263,14 +478,42 @@ defineExpose({ show })
   color: var(--t3);
 }
 
+/* Key legend along the bottom edge */
+.cp-foot {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-xs);
+  color: var(--t3);
+  user-select: none;
+}
+.cp-foot kbd {
+  margin: 0 2px;
+  font-size: var(--fs-xs);
+}
+
 .cp-enter-active,
 .cp-leave-active {
   transition: opacity 0.15s ease;
+}
+.cp-enter-active .cp-panel {
+  transition: transform 0.22s var(--ease-out);
 }
 
 .cp-enter-from,
 .cp-leave-to {
   opacity: 0;
+}
+.cp-enter-from .cp-panel {
+  transform: translateY(-8px) scale(0.985);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cp-enter-from .cp-panel {
+    transform: none;
+  }
 }
 
 /* ── 水墨 ink theme: a small hanging scroll unrolls to search on; the row
@@ -296,6 +539,13 @@ defineExpose({ show })
   font-variant: small-caps;
   border-radius: 2px;
   border-color: rgba(48, 36, 20, 0.25);
+}
+:root[data-theme='ink'] .cp-section {
+  font-family: var(--font-ink-label);
+  font-variant: small-caps;
+  text-transform: lowercase;
+  letter-spacing: 0.12em;
+  font-size: 12.5px;
 }
 :root[data-theme='ink'] .cp-item {
   position: relative;
@@ -323,6 +573,11 @@ defineExpose({ show })
 :root[data-theme='ink'] .cp-item.active::before {
   transform: scaleY(1);
 }
+:root[data-theme='ink'] .cp-cmd-icon {
+  border-radius: 3px 4px 2px 5px;
+  background: transparent;
+  box-shadow: inset 0 0 0 1px rgba(179, 53, 42, 0.45);
+}
 :root[data-theme='ink'] .cp-dot {
   border-radius: 46% 54% 40% 60% / 55% 42% 58% 45%;
 }
@@ -332,6 +587,11 @@ defineExpose({ show })
   font-weight: 400;
   letter-spacing: 0.01em;
 }
+:root[data-theme='ink'] .cp-cmd .cp-name {
+  font-family: var(--font-ink-label);
+  font-size: 14px;
+  font-weight: 600;
+}
 :root[data-theme='ink'] .cp-meta {
   font-size: 12.5px;
   font-style: italic;
@@ -339,5 +599,20 @@ defineExpose({ show })
 :root[data-theme='ink'] .cp-empty {
   font-family: var(--font-brush);
   font-size: 16px;
+}
+:root[data-theme='ink'] .cp-foot {
+  border-top-color: rgba(48, 36, 20, 0.14);
+  font-style: italic;
+}
+
+/* ── Medieval codex: rubricated section heads, lapis command glyphs ─────── */
+:root[data-theme='medieval'] .cp-section {
+  font-family: var(--font-caps);
+  letter-spacing: 0.1em;
+  color: var(--med-vermilion, var(--t3));
+}
+:root[data-theme='medieval'] .cp-cmd-icon {
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.35);
 }
 </style>

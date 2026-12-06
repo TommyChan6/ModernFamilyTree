@@ -5,9 +5,14 @@ mesh's own frame (decimetres, +y up, +z forward; eyes at y≈7.28, nose tip
 z≈1.68, mouth y≈6.61, chin y≈6.07, crown y≈8.49). Masks are topological — they
 ride every morph — and the runtime subdivides them like positions.
 
-  scalp      hair-root region (hairline with temples, sideburns, nape)
-  browU      0 inner … 1 outer along each eyebrow (0 off-brow)
-  browV      across the brow: 0.5 on the brow's centre line, ±0.25 dm → 0/1
+  scalp      hair-root region (hairline with temples, sideburns, nape); a
+             narrow (~7 mm) soft edge — the hair system grows finer clumps
+             and baby hairs where it is < 1
+  browU      0 at the brow head (above the inner canthus) … 1 at the tail end
+             (on the line from the alar base through the outer canthus)
+  browV      across the brow: 0.5 on the anatomical centre line (rising from
+             the head to the arch peak above the outer limbus, tail slightly
+             higher than the head), ±0.25 dm → 0/1
   brow       soft eyebrow band (where brow strands may root)
   beard      full beard area (cheeks, jaw, chin, upper lip, under-jaw)
   mustache   upper lip band
@@ -80,21 +85,32 @@ def compute_masks(ctx):
     # ── Scalp ────────────────────────────────────────────────────────────────
     cz = 0.42
     theta = np.degrees(np.arctan2(ax, z - cz))  # 0 = front, 180 = back
-    # hairline height by azimuth: forehead, temple dip, sideburn, behind ear, nape
-    keys_t = np.array([0, 22, 40, 62, 78, 96, 112, 135, 180])
-    keys_y = np.array([7.93, 7.91, 7.80, 7.66, 7.05, 7.30, 7.10, 6.86, 6.70])
+    # hairline height by azimuth: forehead, frontal corner, the temple coming
+    # forward to its temporal point (beside the brow tail, ~2 cm behind the
+    # lateral orbit — not a bare triangle down to the ear), sideburn in front
+    # of the ear to tragus height, behind the ear, nape
+    keys_t = np.array([0, 22, 34, 44, 52, 60, 70, 80, 96, 112, 135, 160, 180])
+    keys_y = np.array([7.95, 7.93, 7.87, 7.70, 7.50, 7.36, 7.20, 7.06, 7.30, 7.08, 6.84, 6.70, 6.66])
     yh = np.interp(theta, keys_t, keys_y)
-    scalp = smoothstep(yh - 0.05, yh + 0.07, y) * (y > 6.4)
+    # a narrow soft edge (the hair system thins clumps + adds baby hairs here)
+    scalp = smoothstep(yh - 0.03, yh + 0.045, y) * (y > 6.4)
     scalp *= 1 - ear
     scalp *= smoothstep(0.55, 0.85, head + (y > 7.6))
-    out['scalp'] = smooth(scalp, 2) * is_body
+    out['scalp'] = smooth(scalp, 1) * is_body
 
     # ── Eyebrows ─────────────────────────────────────────────────────────────
-    t = (ax - 0.08) / (0.66 - 0.08)  # inner → outer
-    yc = 7.455 + 0.06 * np.sin(np.clip(t, 0, 1) * np.pi * 0.85) - 0.05 * np.clip(t - 0.75, 0, 1) * 4
+    # head at ax 0.15 (above the inner canthus, 0.18), arch peak at t 0.6
+    # (above the outer limbus ~0.37 … two-thirds along), tail end at ax 0.59
+    # (the alar-base → outer-canthus line). Centre line: head 7.455, peak
+    # 7.515 (mid-pupil upper margin ≈ 2.4 cm above the pupil), tail 7.465.
+    t = (ax - 0.15) / 0.44  # head → tail
+    tc = np.clip(t, 0, 1)
+    rise = np.where(tc <= 0.6, np.sin(np.clip(tc / 0.6, 0, 1) * np.pi / 2),
+                    1 - (np.clip((tc - 0.6) / 0.4, 0, 1) ** 1.5) * (0.05 / 0.06))
+    yc = 7.455 + 0.06 * rise
     v = (y - yc)
     front = smoothstep(0.85, 1.15, z)
-    band = (1 - smoothstep(0.05, 0.11, np.abs(v))) * smoothstep(-0.12, 0.02, t) * (1 - smoothstep(0.98, 1.12, t))
+    band = (1 - smoothstep(0.06, 0.1, np.abs(v))) * smoothstep(-0.16, -0.02, t) * (1 - smoothstep(1.0, 1.12, t))
     brow = band * front * is_body
     out['brow'] = brow
     out['browU'] = np.clip(t, 0, 1) * (brow > 0.01)

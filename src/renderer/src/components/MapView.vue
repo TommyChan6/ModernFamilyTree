@@ -436,6 +436,8 @@
           :speed-label="SPEEDS[speedIdx].label"
           :markers="timelineMarkers"
           :spans="timelineSpans"
+          :eras="eraStripes"
+          :era="currentEra"
           @scrub="scrubTo"
           @scrub-end="onScrubEnd"
           @toggle-play="togglePlay"
@@ -465,6 +467,7 @@
           :items="ctxMenu.items"
           :bounds="viewSize"
           @pick="onCtxPick"
+          @close="ctxMenu = null"
         />
 
         <MapShortcuts v-if="keysOpen" @close="keysOpen = false" />
@@ -540,6 +543,8 @@ import {
   lerpCamera,
   lifeAlpha,
   mapTimeRange,
+  matchPlace,
+  mergeMarkers,
   niceLength,
   pointAlong,
   polygonArea,
@@ -556,6 +561,8 @@ import {
 } from './map/mapMath'
 import { computeTimeRange } from './time/timeMath'
 import { toOrdinal } from '../../../shared/calendarMath'
+import { eraLanes, erasAt, eventKind } from '../../../shared/chronicle'
+import { hasIcon } from './ui/icons.js'
 import { confirmDialog } from '../lib/dialogs.js'
 
 // The Map view: user-drawn maps (terrain, realms, roads, rails, places,
@@ -568,6 +575,10 @@ import { confirmDialog } from '../lib/dialogs.js'
 const props = defineProps({ active: { type: Boolean, default: true } })
 const store = useMainStore()
 const { t, locale } = useI18n()
+
+/** Static-layer overscan per side (CSS px): a pan re-renders the map only
+ *  after travelling this far (see MapRenderer). */
+const STATIC_PAD = 280
 
 const SPEEDS = [
   { label: '½×', yps: 1 },
@@ -943,15 +954,20 @@ async function flushSave() {
 let lastCoalesce = null
 let lastCoalesceAt = 0
 
+// Snapshots share structure: every edit REPLACES the feature / token objects
+// it changes (never mutates them in place — the renderer's caches rely on
+// that too), so a snapshot only needs shallow copies of the two arrays.
+// (It used to JSON.stringify the whole doc per step: ~5 ms and ~1 MB per undo
+// step on a big map, ×80 steps.)
 function snapshot() {
   const d = draft.value
-  return JSON.stringify({
-    features: d.features,
-    tokens: d.tokens,
+  return {
+    features: d.features.slice(),
+    tokens: d.tokens.slice(),
     style: d.style,
     base: d.base,
     name: d.name
-  })
+  }
 }
 function pushUndo(coalesce) {
   if (!draft.value) return
@@ -967,9 +983,9 @@ function pushUndo(coalesce) {
   redoStack.length = 0
   syncHist()
 }
-function restore(json) {
-  const s = JSON.parse(json)
-  Object.assign(draft.value, s)
+function restore(s) {
+  // fresh arrays: the stacks keep theirs untouched for later steps
+  Object.assign(draft.value, s, { features: s.features.slice(), tokens: s.tokens.slice() })
   if (
     selectedFeatureId.value &&
     !draft.value.features.some((f) => f.id === selectedFeatureId.value)
@@ -1106,16 +1122,77 @@ const autoPlaceable = computed(() => {
   if (!places.length) return []
   const out = []
   for (const p of store.persons) {
-    if (placedIds.value.has(p.id)) continue
-    const loc = (p.location || '').trim().toLowerCase()
-    if (!loc) continue
-    const hit = places.find((f) => {
-      const n = f.name.toLowerCase()
-      return n === loc || loc.includes(n) || n.includes(loc)
-    })
+    if (placedIds.value.has(p.id) || !p.location) continue
+    const hit = matchPlace(places, p.location)
     if (hit) out.push({ person: p, feature: hit })
   }
   return out
+})
+
+// ── the chronicle on the map ─────────────────────────────────────────────────
+// Story events whose "where" names a place on this map mark the time bar,
+// count as moments to jump to, and flare at that place as the playhead
+// crosses them; the project's eras stripe the time bar like the Time slider.
+const chronicleHere = computed(() => {
+  version.value
+  const d = draft.value
+  if (!d || !store.events.length) return []
+  const places = d.features.filter((f) => (f.kind === 'place' || f.kind === 'territory') && f.name)
+  if (!places.length) return []
+  const out = []
+  for (const ev of store.events) {
+    const y = toOrdinal(ev.date)
+    if (y == null || !ev.place) continue
+    const f = matchPlace(places, ev.place)
+    if (!f) continue
+    const [x, py] = f.kind === 'territory' ? polygonCentroid(f.pts) : f.pts
+    const k = eventKind(ev.kind)
+    out.push({
+      id: ev.id,
+      t: Math.floor(y),
+      title: defaultNameLabel(ev.title) || t('data.defaults.untitledEvent'),
+      color: ev.color || k.color,
+      icon: hasIcon(ev.icon) ? ev.icon : k.icon,
+      place: f.name,
+      x,
+      y: py
+    })
+  }
+  return out
+})
+const eraStripes = computed(() => {
+  const { min, max } = range.value
+  const span = Math.max(1, max - min)
+  const { lane } = eraLanes(store.eras)
+  const out = []
+  for (const e of store.eras) {
+    const a = Math.max(min, toOrdinal(e.start) ?? min)
+    const b = Math.min(max + 1, toOrdinal(e.end) ?? max + 1)
+    if (b <= a) continue
+    out.push({
+      id: e.id,
+      name: defaultNameLabel(e.name),
+      color: e.color,
+      lane: Math.min(2, lane.get(e.id) || 0),
+      left: ((a - min) / span) * 100,
+      width: ((b - a) / span) * 100
+    })
+  }
+  return out
+})
+const currentEra = computed(() => {
+  const hits = erasAt(store.eras, yearInt.value)
+  const e = hits.sort(
+    (a, b) => (toOrdinal(b.start) ?? -Infinity) - (toOrdinal(a.start) ?? -Infinity)
+  )[0]
+  return e
+    ? {
+        id: e.id,
+        name: defaultNameLabel(e.name),
+        color: e.color,
+        icon: hasIcon(e.icon) ? e.icon : 'diamond'
+      }
+    : null
 })
 
 // ── selection ────────────────────────────────────────────────────────────────
@@ -1329,11 +1406,11 @@ const range = computed(() => {
 
 const timelineMarkers = computed(() => {
   version.value
-  const out = []
+  const raw = []
   for (const tk of tokenBase.value) {
     if (tk.keys.length < 2) continue
     for (const k of tk.keys)
-      out.push({
+      raw.push({
         t: k.t,
         color: tk.color,
         type: 'stop',
@@ -1342,14 +1419,23 @@ const timelineMarkers = computed(() => {
   }
   for (const f of draft.value?.features || []) {
     if (!LIVE_KINDS.has(f.kind) || f.from == null) continue
-    out.push({
+    raw.push({
       t: f.from,
       color: f.color || style.value.accent,
       type: 'event',
       label: `${f.name || t('map.kinds.' + f.kind)} · ${f.from}`
     })
   }
-  return out
+  for (const ev of chronicleHere.value)
+    raw.push({
+      t: ev.t,
+      color: ev.color,
+      type: 'chronicle',
+      label: `${ev.title} · ${ev.place} · ${ev.t}`
+    })
+  // one tick per bar position: hundreds of travellers stopping in the same
+  // years would otherwise stack thousands of identical dots on the track
+  return mergeMarkers(raw, range.value, (n) => t('map.time.more', { n }))
 })
 const timelineSpans = computed(() => {
   version.value
@@ -1376,6 +1462,7 @@ const moments = computed(() => {
     if (f.from != null) s.add(f.from)
     if (f.to != null) s.add(f.to + 1)
   }
+  for (const ev of chronicleHere.value) s.add(ev.t)
   return [...s].sort((a, b) => a - b)
 })
 
@@ -1398,6 +1485,12 @@ function jumpEvent(dir) {
   if (next == null) return toast(t(dir > 0 ? 'map.toast.noLater' : 'map.toast.noEarlier'))
   scrubTo(next)
   onScrubEnd()
+  // landing on a chronicle event: flare it where it happened
+  for (const ev of chronicleHere.value) {
+    if (ev.t !== next) continue
+    burst(ev.x, ev.y, ev.color)
+    toast(`${ev.title} · ${ev.place} · ${ev.t}`, ev.color, ev.icon)
+  }
 }
 function togglePlay() {
   if (playing.value) {
@@ -1431,6 +1524,12 @@ function checkEvents(prev, cur) {
           ? TOOL_BY_ID.get('event:' + (f.icon || 'star'))?.icon
           : TOOL_BY_ID.get(f.kind)?.icon) || 'sparkles'
       toast(`${f.name || t('map.kinds.' + f.kind)} · ${f.from}`, f.color, icon)
+    }
+  }
+  for (const ev of chronicleHere.value) {
+    if (prev < ev.t && cur >= ev.t) {
+      burst(ev.x, ev.y, ev.color)
+      toast(`${ev.title} · ${ev.place} · ${ev.t}`, ev.color, ev.icon)
     }
   }
 }
@@ -1636,7 +1735,8 @@ function frame(now) {
     reducedMotion: reducedMotion.value,
     snap: snapHit,
     measure: measureView(),
-    hoverHandle
+    hoverHandle,
+    zooming: !!camTarget || gesture?.type === 'pinch' || !!flight
   })
 }
 
@@ -2408,7 +2508,7 @@ function openContextMenu(sx, sy) {
           id: 'deleteVertex',
           icon: 'circle-minus',
           label: t('map.ctx.deletePoint'),
-          kbd: 'Alt+click'
+          kbd: t('map.ctx.altClick')
         }
       ]
     }
@@ -2976,7 +3076,8 @@ function measure() {
   // keep the world point at the centre steady through a resize
   const [cx, cy] = prev.w > 1 ? toWorld(cam, prev.w / 2, prev.h / 2) : [null, null]
   viewSize.value = { w, h }
-  renderer.resize(w, h, Math.min(2, window.devicePixelRatio || 1))
+  // overscan the static layer so pans blit it offset instead of re-rendering
+  renderer.resize(w, h, Math.min(2, window.devicePixelRatio || 1), STATIC_PAD)
   needsFrame = true // resizing wiped the canvas
   if (cx != null) cam = centerOn(cx, cy, cam.k, w, h)
   else fitView(false)

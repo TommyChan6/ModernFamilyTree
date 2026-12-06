@@ -1,0 +1,208 @@
+/* ── Icon families ──────────────────────────────────────────────────────────
+   Style Studio → Whole app → Icons (store.iconStyle → <html data-icon-style>,
+   ids in lib/iconStyles.ts). One set of drawings, rendered ten ways:
+     every UiIcon  — the stroke treatments: line · knot accent · duotone ·
+                     stitched · ink brush · gilded · neon
+     the icon rail — also the tile treatments: soft tile · seal · paper-cut
+                     (elsewhere those three fall back to the knot accent, so
+                     icons in buttons and menus never sprout backgrounds).
+   The app icons (components/ui/icons.js) carry `.ui-knot` (the person, THE
+   knot), `.ui-dot` (other people) and `.ui-faint` (secondary strokes); Lucide
+   icons have none, so the knot rules only touch the app's own icons. The SVG
+   paint servers (#kith-brush, #kith-gilt, #kith-gilt-deep) live in index.html.
+
+   Every rule has two selectors: the global one (skipping `.ipv` preview tiles)
+   and a preview one (`.ipv-<style>`), so the Style Studio can show all ten
+   families side by side whatever the current choice. `.ipv-rail` marks the
+   preview icon that gets the rail's tile treatment. */
+
+/* Knot accent — the person glows; also the base of tile / seal / paper away from the rail */
+:root[data-icon-style='knot'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-knot .ui-icon .ui-knot,
+:root[data-icon-style='tile'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-tile .ui-icon .ui-knot,
+:root[data-icon-style='seal'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-seal .ui-icon .ui-knot,
+:root[data-icon-style='paper'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-paper .ui-icon .ui-knot,
+:root[data-icon-style='duo'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-duo .ui-icon .ui-knot,
+:root[data-icon-style='stitch'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-stitch .ui-icon .ui-knot,
+:root[data-icon-style='brush'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-brush .ui-icon .ui-knot {
+  fill: var(--accent);
+}
+:root[data-icon-style='knot'] .ui-icon .ui-faint:not(.ipv *),
+.ipv-knot .ui-icon .ui-faint,
+:root[data-icon-style='tile'] .ui-icon .ui-faint:not(.ipv *),
+.ipv-tile .ui-icon .ui-faint,
+:root[data-icon-style='seal'] .ui-icon .ui-faint:not(.ipv *),
+.ipv-seal .ui-icon .ui-faint,
+:root[data-icon-style='paper'] .ui-icon .ui-faint:not(.ipv *),
+.ipv-paper .ui-icon .ui-faint {
+  stroke: var(--accent);
+  opacity: 0.9;
+}
+
+/* Duotone — closed shapes hold a soft accent wash */
+:root[data-icon-style='duo'] .ui-icon rect:not(.ipv *),
+.ipv-duo .ui-icon rect,
+:root[data-icon-style='duo'] .ui-icon circle:not(.ui-dot):not(.ui-knot):not(.ipv *),
+.ipv-duo .ui-icon circle:not(.ui-dot):not(.ui-knot),
+:root[data-icon-style='duo'] .ui-icon path[d$='Z']:not(.ipv *),
+.ipv-duo .ui-icon path[d$='Z'],
+:root[data-icon-style='duo'] .ui-icon path[d$='z']:not(.ipv *),
+.ipv-duo .ui-icon path[d$='z'] {
+  fill: rgba(var(--accent-rgb), 0.22);
+}
+
+/* Stitched — embroidered in running stitch */
+:root[data-icon-style='stitch'] .ui-icon path:not(.ipv *),
+.ipv-stitch .ui-icon path,
+:root[data-icon-style='stitch'] .ui-icon rect:not(.ipv *),
+.ipv-stitch .ui-icon rect,
+:root[data-icon-style='stitch'] .ui-icon line:not(.ipv *),
+.ipv-stitch .ui-icon line,
+:root[data-icon-style='stitch'] .ui-icon polyline:not(.ipv *),
+.ipv-stitch .ui-icon polyline,
+:root[data-icon-style='stitch'] .ui-icon polygon:not(.ipv *),
+.ipv-stitch .ui-icon polygon,
+:root[data-icon-style='stitch'] .ui-icon ellipse:not(.ipv *),
+.ipv-stitch .ui-icon ellipse,
+:root[data-icon-style='stitch'] .ui-icon circle:not(.ui-dot):not(.ui-knot):not(.ipv *),
+.ipv-stitch .ui-icon circle:not(.ui-dot):not(.ui-knot) {
+  stroke-dasharray: 2.6 2;
+}
+
+/* Ink brush — a rough, inked edge (tiny icons stay crisp so they stay legible) */
+:root[data-icon-style='brush'] svg.ui-icon:not(.ipv *),
+.ipv-brush svg.ui-icon {
+  filter: url(#kith-brush);
+}
+:root[data-icon-style='brush'] svg.ui-icon[width='10']:not(.ipv *),
+.ipv-brush svg.ui-icon[width='10'],
+:root[data-icon-style='brush'] svg.ui-icon[width='11']:not(.ipv *),
+.ipv-brush svg.ui-icon[width='11'],
+:root[data-icon-style='brush'] svg.ui-icon[width='12']:not(.ipv *),
+.ipv-brush svg.ui-icon[width='12'],
+:root[data-icon-style='brush'] svg.ui-icon[width='13']:not(.ipv *),
+.ipv-brush svg.ui-icon[width='13'] {
+  filter: none;
+}
+
+/* Gilded — gold leaf (a deeper gold on the paper themes) */
+:root[data-icon-style='gilt'] .ui-icon path:not(.ipv *),
+.ipv-gilt .ui-icon path,
+:root[data-icon-style='gilt'] .ui-icon rect:not(.ipv *),
+.ipv-gilt .ui-icon rect,
+:root[data-icon-style='gilt'] .ui-icon line:not(.ipv *),
+.ipv-gilt .ui-icon line,
+:root[data-icon-style='gilt'] .ui-icon polyline:not(.ipv *),
+.ipv-gilt .ui-icon polyline,
+:root[data-icon-style='gilt'] .ui-icon polygon:not(.ipv *),
+.ipv-gilt .ui-icon polygon,
+:root[data-icon-style='gilt'] .ui-icon ellipse:not(.ipv *),
+.ipv-gilt .ui-icon ellipse,
+:root[data-icon-style='gilt'] .ui-icon circle:not(.ui-dot):not(.ui-knot):not(.ipv *),
+.ipv-gilt .ui-icon circle:not(.ui-dot):not(.ui-knot) {
+  stroke: url(#kith-gilt);
+}
+:root[data-icon-style='gilt'] .ui-icon .ui-dot:not(.ipv *),
+.ipv-gilt .ui-icon .ui-dot {
+  fill: url(#kith-gilt);
+}
+:root[data-icon-style='gilt'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-gilt .ui-icon .ui-knot {
+  fill: var(--accent);
+}
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon path:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon path,
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon rect:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon rect,
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon line:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon line,
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon polyline:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon polyline,
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon polygon:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon polygon,
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon ellipse:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon ellipse,
+:root[data-icon-style='gilt']:not([data-theme='dark'])
+  .ui-icon
+  circle:not(.ui-dot):not(.ui-knot):not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon circle:not(.ui-dot):not(.ui-knot) {
+  stroke: url(#kith-gilt-deep);
+}
+:root[data-icon-style='gilt']:not([data-theme='dark']) .ui-icon .ui-dot:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-gilt .ui-icon .ui-dot {
+  fill: url(#kith-gilt-deep);
+}
+
+/* Neon — a glow in the icon's own colour, haloed in the accent */
+:root[data-icon-style='neon'] svg.ui-icon:not(.ipv *),
+.ipv-neon svg.ui-icon {
+  filter: drop-shadow(0 0 1.5px currentColor) drop-shadow(0 0 5px rgba(var(--accent-rgb), 0.55));
+}
+:root[data-icon-style='neon'] .ui-icon .ui-knot:not(.ipv *),
+.ipv-neon .ui-icon .ui-knot {
+  fill: var(--brand-2);
+}
+
+/* ── Rail tiles: soft tile · seal · paper-cut ── */
+:root[data-icon-style='tile'] .icon-rail .rail-icon,
+.ipv-tile .ipv-rail svg.ui-icon,
+:root[data-icon-style='seal'] .icon-rail .rail-icon,
+.ipv-seal .ipv-rail svg.ui-icon,
+:root[data-icon-style='paper'] .icon-rail .rail-icon,
+.ipv-paper .ipv-rail svg.ui-icon {
+  box-sizing: content-box;
+  padding: 6px;
+}
+:root[data-icon-style='tile'] .icon-rail .rail-icon,
+.ipv-tile .ipv-rail svg.ui-icon {
+  border-radius: 9px;
+  color: var(--accent-text);
+  background: rgba(var(--accent-rgb), 0.14);
+}
+:root[data-icon-style='tile'] .icon-rail .rail-icon .ui-knot,
+.ipv-tile .ipv-rail svg.ui-icon .ui-knot {
+  fill: var(--brand-2);
+}
+:root[data-icon-style='seal'] .icon-rail .rail-icon,
+.ipv-seal .ipv-rail svg.ui-icon {
+  border-radius: 4px;
+  color: var(--on-accent);
+  background: var(--accent-strong);
+  box-shadow:
+    inset 0 0 0 1.5px var(--accent-strong),
+    inset 0 0 0 2.5px rgba(255, 255, 255, 0.55);
+}
+:root[data-icon-style='paper'] .icon-rail .rail-icon,
+.ipv-paper .ipv-rail svg.ui-icon {
+  border-radius: 50%;
+  color: var(--on-accent);
+  background: var(--accent-strong);
+  outline: 1px dashed rgba(255, 255, 255, 0.6);
+  outline-offset: -4px;
+}
+
+/* on a red seal / paper the knot and faint strokes take the label colour */
+:root[data-icon-style='seal'] .icon-rail .rail-icon .ui-knot,
+.ipv-seal .ipv-rail svg.ui-icon .ui-knot,
+:root[data-icon-style='paper'] .icon-rail .rail-icon .ui-knot,
+.ipv-paper .ipv-rail svg.ui-icon .ui-knot {
+  fill: currentColor;
+}
+:root[data-icon-style='seal'] .icon-rail .rail-icon .ui-faint,
+.ipv-seal .ipv-rail svg.ui-icon .ui-faint,
+:root[data-icon-style='paper'] .icon-rail .rail-icon .ui-faint,
+.ipv-paper .ipv-rail svg.ui-icon .ui-faint {
+  stroke: currentColor;
+}
+
+/* on the paper themes neon keeps only the accent halo (a dark glow smudges) */
+:root[data-icon-style='neon']:not([data-theme='dark']) svg.ui-icon:not(.ipv *),
+:root:not([data-theme='dark']) .ipv-neon svg.ui-icon {
+  filter: drop-shadow(0 0 3px rgba(var(--accent-rgb), 0.6));
+}

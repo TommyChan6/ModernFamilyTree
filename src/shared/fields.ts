@@ -341,6 +341,33 @@ export function valuesForPerson(db: DB, personId: string): FieldValue[] {
   return Object.values(db.field_values || {}).filter((v) => v.person_id === personId)
 }
 
+/**
+ * A (person, field) → rows lookup over `db.field_values`, for BATCH writes.
+ * Without it every upsert/remove scanned all values, so adopting N people ×
+ * 7 traits was O(N²) (a 2 500-person import took ~28 s). Build one with
+ * `buildValueIndex` right before a batch, pass it to every upsertValue /
+ * removeValue / recomputeSnapshots call of that batch and drop it afterwards:
+ * those calls keep it in step, but any OTHER write to db.field_values makes
+ * it stale. It is never stored on the db (which is plain persisted JSON and
+ * swapped wholesale by history rollback). Rows per key are kept in insertion
+ * order, so lookups pick exactly what the scans picked (first for upsert, all
+ * for remove, last for the snapshot).
+ */
+export type ValueIndex = Map<string, FieldValue[]>
+
+const valueKey = (personId: string, fieldId: string): string => personId + '\u0000' + fieldId
+
+export function buildValueIndex(db: DB): ValueIndex {
+  const index: ValueIndex = new Map()
+  for (const v of Object.values(db.field_values || {})) {
+    const k = valueKey(v.person_id, v.field_id)
+    const list = index.get(k)
+    if (list) list.push(v)
+    else index.set(k, [v])
+  }
+  return index
+}
+
 /** Upsert one person's value row for a def. A row with value null stays —
  *  it marks an unlocked trait as attached-but-empty. */
 export function upsertValue(
@@ -348,13 +375,14 @@ export function upsertValue(
   env: Env,
   personId: string,
   fieldId: string,
-  patch: { value?: unknown; display_in_graph?: boolean; timeframe?: unknown }
+  patch: { value?: unknown; display_in_graph?: boolean; timeframe?: unknown },
+  index?: ValueIndex
 ): FieldValue {
   const def = db.field_defs[fieldId]
   if (!def) throw new Error('Trait not found')
-  let row = Object.values(db.field_values).find(
-    (v) => v.person_id === personId && v.field_id === fieldId
-  )
+  let row = index
+    ? index.get(valueKey(personId, fieldId))?.[0]
+    : Object.values(db.field_values).find((v) => v.person_id === personId && v.field_id === fieldId)
   const now = env.nowStr()
   if (!row) {
     row = {
@@ -368,6 +396,12 @@ export function upsertValue(
       updated_at: now
     }
     db.field_values[row.id] = row
+    if (index) {
+      const k = valueKey(personId, fieldId)
+      const list = index.get(k)
+      if (list) list.push(row)
+      else index.set(k, [row])
+    }
   }
   if ('value' in patch) row.value = coerceValue(def, patch.value)
   if ('display_in_graph' in patch) row.display_in_graph = !!patch.display_in_graph
@@ -376,7 +410,20 @@ export function upsertValue(
   return row
 }
 
-export function removeValue(db: DB, personId: string, fieldId: string): boolean {
+export function removeValue(
+  db: DB,
+  personId: string,
+  fieldId: string,
+  index?: ValueIndex
+): boolean {
+  if (index) {
+    const k = valueKey(personId, fieldId)
+    const list = index.get(k)
+    if (!list || !list.length) return false
+    for (const v of list) delete db.field_values[v.id]
+    index.delete(k)
+    return true
+  }
   let removed = false
   for (const [id, v] of Object.entries(db.field_values || {})) {
     if (v.person_id === personId && v.field_id === fieldId) {
@@ -389,8 +436,9 @@ export function removeValue(db: DB, personId: string, fieldId: string): boolean 
 
 /** Recompute the derived Person snapshot columns from trait values. Pass
  *  personIds to target specific people; omit for everyone. People in projects
- *  without defs (pre-migration) are left untouched. */
-export function recomputeSnapshots(db: DB, personIds?: string[] | null): void {
+ *  without defs (pre-migration) are left untouched. With a batch `index`
+ *  (see ValueIndex) the values are read from it instead of a full scan. */
+export function recomputeSnapshots(db: DB, personIds?: string[] | null, index?: ValueIndex): void {
   const targets = personIds
     ? personIds.map((id) => db.persons[id]).filter((p): p is Person => !!p)
     : Object.values(db.persons)
@@ -402,21 +450,30 @@ export function recomputeSnapshots(db: DB, personIds?: string[] | null): void {
     if (list) list.push(d)
     else defsByProject.set(d.project_id, [d])
   }
-  const targetIds = new Set(targets.map((p) => p.id))
-  const valuesByPerson = new Map<string, Map<string, FieldValue>>()
-  for (const v of Object.values(db.field_values || {})) {
-    if (!targetIds.has(v.person_id)) continue
-    const m = valuesByPerson.get(v.person_id)
-    if (m) m.set(v.field_id, v)
-    else valuesByPerson.set(v.person_id, new Map([[v.field_id, v]]))
+  // Per target: fieldId → its value row (the last one wins, as in the scan).
+  let rowOf: (personId: string, fieldId: string) => FieldValue | undefined
+  if (index) {
+    rowOf = (personId, fieldId) => {
+      const list = index.get(valueKey(personId, fieldId))
+      return list ? list[list.length - 1] : undefined
+    }
+  } else {
+    const targetIds = new Set(targets.map((p) => p.id))
+    const valuesByPerson = new Map<string, Map<string, FieldValue>>()
+    for (const v of Object.values(db.field_values || {})) {
+      if (!targetIds.has(v.person_id)) continue
+      const m = valuesByPerson.get(v.person_id)
+      if (m) m.set(v.field_id, v)
+      else valuesByPerson.set(v.person_id, new Map([[v.field_id, v]]))
+    }
+    rowOf = (personId, fieldId) => valuesByPerson.get(personId)?.get(fieldId)
   }
 
   for (const p of targets) {
     const defs = defsByProject.get(p.project_id)
     if (!defs || defs.length === 0) continue
-    const vals = valuesByPerson.get(p.id)
-    const valueOf = (fieldId: string): unknown => vals?.get(fieldId)?.value ?? null
-    const isDisplayed = (fieldId: string): boolean => !!vals?.get(fieldId)?.display_in_graph
+    const valueOf = (fieldId: string): unknown => rowOf(p.id, fieldId)?.value ?? null
+    const isDisplayed = (fieldId: string): boolean => !!rowOf(p.id, fieldId)?.display_in_graph
 
     const name = composeName(defs, valueOf)
     p.name = name
@@ -507,14 +564,15 @@ export function adoptLegacyPersonData(
   db: DB,
   env: Env,
   person: Person,
-  data: Record<string, unknown>
+  data: Record<string, unknown>,
+  index?: ValueIndex
 ): void {
   const sys = defsBySys(db, person.project_id)
   const put = (def: FieldDef | undefined, raw: unknown): void => {
     if (!def) return
     const value = coerceValue(def, raw)
-    if (value == null) removeValue(db, person.id, def.id)
-    else upsertValue(db, env, person.id, def.id, { value })
+    if (value == null) removeValue(db, person.id, def.id, index)
+    else upsertValue(db, env, person.id, def.id, { value }, index)
   }
   for (const key of ['name', 'birth', 'death', 'bio', 'occupation', 'location'] as const) {
     if (key in data) put(sys[key], data[key])
@@ -522,7 +580,7 @@ export function adoptLegacyPersonData(
   if ('gender' in data && sys.gender) {
     const label = String(data.gender ?? '').trim()
     if (!label || label.toLowerCase() === 'unknown') {
-      removeValue(db, person.id, sys.gender.id)
+      removeValue(db, person.id, sys.gender.id, index)
     } else {
       const options = sys.gender.config.options || []
       let opt = options.find((o) => o.id === label || o.label.toLowerCase() === label.toLowerCase())
@@ -533,7 +591,7 @@ export function adoptLegacyPersonData(
         sys.gender.config.options = [...options, opt]
         sys.gender.updated_at = env.nowStr()
       }
-      upsertValue(db, env, person.id, sys.gender.id, { value: opt.id })
+      upsertValue(db, env, person.id, sys.gender.id, { value: opt.id }, index)
     }
   }
 }
@@ -546,12 +604,13 @@ export function ensureProjectFields(db: DB, projectId: string, env: Env): boolea
   if (Object.values(db.field_defs).some((d) => d.project_id === projectId)) return false
   createDefaultDefs(db, projectId, env)
   const ids: string[] = []
+  const index = buildValueIndex(db) // one batch: N people × 7 traits
   for (const p of Object.values(db.persons)) {
     if (p.project_id !== projectId) continue
-    adoptLegacyPersonData(db, env, p, p as unknown as Record<string, unknown>)
+    adoptLegacyPersonData(db, env, p, p as unknown as Record<string, unknown>, index)
     ids.push(p.id)
   }
-  recomputeSnapshots(db, ids)
+  recomputeSnapshots(db, ids, index)
   return true
 }
 

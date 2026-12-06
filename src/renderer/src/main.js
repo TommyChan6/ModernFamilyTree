@@ -5,6 +5,7 @@ import { initObservability } from './lib/observability.js'
 import { installRipple } from './lib/ripple.js'
 import { vClickable, vTablist } from './lib/a11y'
 import './styles/global.css'
+import './styles/iconStyles.css'
 import './styles/ink.css'
 import './styles/medieval.css'
 

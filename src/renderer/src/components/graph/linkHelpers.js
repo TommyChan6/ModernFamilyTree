@@ -21,9 +21,7 @@ export function linkPath(d, lineCurvature) {
   const dx = tx - sx,
     dy = ty - sy
   const dist = Math.sqrt(dx * dx + dy * dy) || 1
-  let hash = 0
-  const idStr = d.id || ''
-  for (let i = 0; i < idStr.length; i++) hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0
+  const hash = bendHash(d)
   const sign = hash & 1 ? 1 : -1
   const bendFactor = lineCurvature + (Math.abs(hash % 100) / 100) * (lineCurvature * 0.6)
   const offset = dist * bendFactor * sign
@@ -37,7 +35,10 @@ export function linkPath(d, lineCurvature) {
 // Same quadratic Bézier as linkPath(), but sampled into `segments+1` points for WebGL
 // tessellation. Returns { points:[{x,y},...], control:{x,y} } so the caller can also
 // derive the end tangent (for arrowhead orientation). Deterministic per-edge bend.
-export function linkCurvePoints(d, lineCurvature, segments = 14) {
+//
+// `out` (optional) = an array of {x,y} to fill and return instead of allocating —
+// the renderer tessellates every link every moving frame, so it passes scratch.
+export function linkCurvePoints(d, lineCurvature, segments = 14, out = null) {
   const sx = d.source.x,
     sy = d.source.y,
     tx = d.target.x,
@@ -55,16 +56,32 @@ export function linkCurvePoints(d, lineCurvature, segments = 14) {
     py = dx / dist
   const mx = (sx + tx) / 2 + px * offset
   const my = (sy + ty) / 2 + py * offset
-  const points = []
+  const points = out || []
   for (let i = 0; i <= segments; i++) {
     const t = i / segments,
       u = 1 - t
     // Quadratic Bézier B(t) = u²·S + 2ut·C + t²·T
     const x = u * u * sx + 2 * u * t * mx + t * t * tx
     const y = u * u * sy + 2 * u * t * my + t * t * ty
-    points.push({ x, y })
+    if (out) {
+      const p = out[i] || (out[i] = { x: 0, y: 0 })
+      p.x = x
+      p.y = y
+    } else points.push({ x, y })
   }
+  if (out) out.length = segments + 1
   return { points, control: { x: mx, y: my } }
+}
+
+// The per-edge bend hash of the id (sign + strength), memoised on the link object.
+function bendHash(d) {
+  const idStr = d.id || ''
+  if (d._bendId === idStr) return d._bendHash
+  let hash = 0
+  for (let i = 0; i < idStr.length; i++) hash = ((hash << 5) - hash + idStr.charCodeAt(i)) | 0
+  d._bendId = idStr
+  d._bendHash = hash
+  return hash
 }
 
 export function isPaternal(d, persons) {

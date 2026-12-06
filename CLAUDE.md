@@ -39,6 +39,26 @@ client-side features in the local app, but web parity is mandatory (check change
 card/bank details, even free tiers. Mobile is planned web-first (responsive → PWA;
 store apps deferred). See `docs/DEPLOYMENT_PLAN.md` and `docs/MID_DEVELOPMENT.md`.
 
+**Product name: Kith 千丝** (Traditional 千絲 under zh-Hant), renamed from "Family Tree"
+(2026-11). Brand strings come from `lib/appInfo.ts` (`APP_NAME`, `appNameZh(locale)`,
+`appLockup`). Keep the package `name` `family-tree` and the `familytree.*` storage keys —
+Electron derives the userData folder from the package name, so renaming it would orphan
+every user's data. "家谱/family tree" as a common noun in copy stays.
+**Brand kit (2026-11):** mark = "Warp & Weft" 经纬 (`ui/KithMark.vue`, drawn with real gaps
+so it reads on any surface; inline SVG favicon in `index.html`); palette = "Imperial" 宫墙
+(global.css dark/light tokens, `--brand-2` teal second thread, DEFAULT_ACCENT vermilion
+`#a83221`, new installs open on light); lettering = Manrope (bundled
+`assets/fonts/`, OFL) + Noto Sans SC / system Hei; tagline `brand.tagline`. **Icon
+families** (`lib/iconStyles.ts`, `styles/iconStyles.css`, Style Studio → Icons,
+`store.iconStyle` → `<html data-icon-style>`, default `brush`): app icons in `icons.js`
+CUSTOM carry `.ui-knot`/`.ui-dot`/`.ui-faint`; every rule has a global selector
+(`:not(.ipv *)`) and a preview one (`.ipv-<style>`) — iconStyles.css was generated from a
+rule table, keep both halves when editing. Paint servers `#kith-brush`/`#kith-gilt` live
+in index.html. **Loading** (`components/loader/`: pure `loaderMotions.ts` + `LoaderMotion.vue`,
+tests `tests/loaderMotions.test.js`): the curtain plays `store.loaderMotion` (weave
+default, any motion, or `rotate` — per-device turn counter) and shows a tip from
+`loadingTips.list` (`store.loadingTips`), never on sign-out.
+
 ## Architecture
 
 Electron desktop app **and** browser web app from one codebase: **Vue 3 renderer** +
@@ -169,7 +189,15 @@ people/edges in a tiny edge DSL); pure search/filter/recommend/layout/fun-facts
 and the graft file builder live in `browseModel.ts` (tests:
 `tests/browseModel.test.js`). Grafting = `toProjectFile()` → the ordinary
 `projects:import`. Viewer likes/saves/follows are per-account localStorage
-(`browseSignals.ts`). Full-screen pages gate hotkeys on
+(`browseSignals.ts`). **Open tree = a read-only VISIT** (`api/visit.ts`,
+`store.visitTree` / `exitVisit`, topbar `browse/VisitBar.vue`): the project file is
+imported into a throwaway in-memory DB and the api seam routes every project-scoped
+channel there (auth/billing/globalSettings/projects stay real) — reads served, data
+writes refused (`READ_ONLY_ERROR` → one `notifyReadOnly` toast), arrangement writes
+(scenes, scene_tags, settings) kept in the visit only. `store.readOnly` hides edit
+affordances (add/edit/delete, edit modes, wheel, time drag); new edit UI must check
+it. Owners allow it per project (`Project.explore`, default on; `canExplore` —
+implied by download-or-more access). Tests: `tests/visit.test.js`. Full-screen pages gate hotkeys on
 `userPageOpen || projectsPageOpen || browsePageOpen`.
 
 **The trait system** (`src/shared/fields.ts` + the `fields:*` channels): every
@@ -286,6 +314,21 @@ colour). Newly assigned auras **ignite**: a staggered shockwave cascading down t
 generations (`iAura.z` ignite start, `AURA_IGNITE_DUR`; never under reduced
 motion). Hosted: `factions.aura` column (`supabase/add_tag_auras.sql`). Tests:
 `tests/auras.test.js` (also pins `AURA_LINES` to `LINE_FX` and the shader ids).
+**Aura pieces** (2026-12): an aura may also wear a **crest** above the node (`AURA_CRESTS`:
+cross/arrow/star/heart/diamond/crescent/flame/sword/eye), **sides** (`AURA_SIDES`: wings,
+batwings, horns, laurel, blades, spikes, ribbons), a name **underline** (`AURA_UNDERLINES`,
+Canvas-2D `auras/underlineDraw.js`, drawn by `TextGuideOverlay` and the classic timeline
+labels off the decor clock) and a `color2`. Every slot resolves separately (highest
+priority wins each). No new attributes: `iAura.x` = ornament + 32·crest + 512·sides
+(`packAuraId`), `iAura.y` = strength (4 bits) + 16·piece strength + 256·piece rgb555
+(`packAuraK`); bearers of a crest or sides get a quad `AURA_GROW`× larger. `auras/auraVisual.js`
+maps a ResolvedAura to what the renderers take (graph, timeline, `AuraStage` preview share it).
+Ordered traits (number/range/slider/date) can **ramp**: the colour mixes `color` → `color2`
+in OKLab by `valuePosition` (rule range → trait min/max → the project's observed span; scale
+uses the same span). Starters live in `auraCatalog.js` (`newRuleFor`, `valueGlowRule`,
+`tierRules`, `optionRules`). In the person form every trait row and slot card has a
+`personForm/TraitFxChip.vue` that opens `auras/TraitEffectsPanel.vue` inline (starters, rule
+list with a live "this person" badge, AuraEditor). Not yet drawn on the ink timeline.
 **Chronicle** (`src/shared/chronicle.ts` + the `eras:*` / `events:*` channels;
 UI in `components/chronicle/`, 📜 toggle on the Timeline and Graph): project-scoped
 **eras** (named spans, open ends allowed, colour + icon) and **story events** (a
@@ -314,8 +357,9 @@ alive, gender split (`gender_t`), oldest living; series via `populationSeries` /
 in Y; unknown death = alive ≤ 100 years and not past `store.currentDate`; undated
 bonds start 25 years into the shared life (as on the Timeline). Numbers ease via rAF
 (instant under reduced motion); sparkline click = travel there; open state per viewer
-(localStorage `familytree.census.open`); only mounted while open. Tests:
-`tests/census.test.js`.
+(localStorage `familytree.census.open`); only mounted while open. An **Ages** pyramid
+(`agePyramid`: 10-year bands, 90+ on top, gender palette sides) follows the scrubbed
+year. Tests: `tests/census.test.js`.
 **Family fingerprint** (WILD_IDEAS D4; `src/shared/fingerprint.ts` + the read channel
 `projects:fingerprints`, `lib/familyFingerprint.ts`, `components/fingerprint/`): pure
 O(n + e) `FingerprintFeatures` per project (generations via `symmetryRole`,
@@ -346,6 +390,36 @@ overlay pills drawn by `TextGuideOverlay._drawKin`, ripple reveal; Walk; Insight
 `KinshipSection` in the profile (named relatives + `FanChart`), `KinshipQuiz`.
 Only `parent_child` counts toward DNA; `adopted` is legal kin. Tests:
 `tests/kinship.test.js`.
+**Arrange** (pure `components/graph/arrangeFamily.ts`, tests `tests/arrangeFamily.test.js`;
+UI `components/arrange/ArrangeMenu.vue` beside Refresh on the Graph and Timeline bars, its
+menu TELEPORTED to body — the bars' `overflow-x: auto` clips anything above them): sort
+siblings by birth (eldest left/right) and couples together (man left / right / random; the
+married-in partner joins the blood relative). On the graph both go through
+`arrangeFamilyXY`, which re-lays every row it touches as a packed, tidy-tree list: units =
+a blood child + joined partners (`SPOUSE_GAP`), siblings `NODE_GAP` apart but pushed apart
+by their descendants' per-row outlines (cousins `NODE_GAP + FAMILY_GAP`), each family's
+blood children centred under their parents, a person's families ordered by where they hang
+so lines never cross (half-siblings by different partners stay in separate runs), every
+row below a re-laid one re-laid too, root families packed apart (`placeApart`,
+least-squares `isotonicPlace`). Married-in partners always come along; two blood partners
+only when already together (`reach`). Birth keeps y (`keepY`); other types level each row.
+People outside the touched rows don't move. The timeline reorders `laneOrder` (union runs,
+`arrangeSiblingsOrder`). One undoable step (`'arrange'`). With a selection, arrange AND
+Refresh move only the selected (graph arrange: the selected one's row, a selected parent's
+children's rows, and what hangs below them); a scoped graph refresh lays the fresh layout over the current picture
+(`scopedRefreshTargets`), the timeline re-seats lanes (`scopedRefreshOrder`). Hidden in
+Spotlight and 3D.
+**Family loops** (Focus pane → Family loops; pure `graph/familyLoops.ts`, drawing
+`graph/webgl/familyLoopsDraw.js` via `TextGuideOverlay`, UI `graph/FamilyLoopsSection.vue`,
+tests `tests/familyLoops.test.js`): formless loops around a mother / father / couple and
+their children, 1–4 generations. With "all children" a loop descends through children of
+the root's sex (couples: everyone); a daughters/sons filter keeps and follows only those.
+Outline = marching-squares zero contour of a smooth union of node discs + spanning-tree
+capsules, traced in WORLD space and cached per loop (re-traced on member moves within a
+per-frame budget). Styles halo/lasso/ants/aurora/bubble/comet; intro inflates + traces
+each loop oldest generation first; hovering a loop or person lifts its loops (overlay
+`loopAt`); `overlay.wantsFrame` keeps the renderer's loop alive only while animating.
+Prefs per viewer (localStorage `familytree.familyLoops`).
 Graph-side insight math (BFS `shortestPath`/`egoDistances`, `derivedSiblings`
 from shared vertical-edge parents, `romanceInsights` over directed likes) is
 pure in `components/graph/graphInsights.js` (tests:
@@ -406,7 +480,24 @@ Line Effects; `graph/webgl/lineFx.js`: Bloodstream, River, Neon, Helix, Ember,
 Aurora, Storm, Starlight, Gilded) are shader branches in the link material keyed by a
 per-link `aFx` attribute (effect id, core fraction, padded half-width); `linkVisual`
 picks them per `lineFxScope` (lineage / family / all) and they pause under the 水墨
-brush look. **Perspective tilt**
+brush look. **Line type vs line style:** "Line type" (Style → Lines) =
+`linkRoute`, the PATH. "Line style" = `graphSettings.lineLooks` (pure model
+`graph/lineLooks.ts`, tests `tests/lineLooks.test.js`; editor `style/LineLookEditor.vue`, SVG
+`style/LinePreview.vue`): how a line is PAINTED in three parts — start cap · body · end cap —
+for every relationship (`'*'`) and per relationship-type key (missing parts inherit; `'auto'`
+= natural: the type's dashes, an arrow at the end of directed types). `reverse` (Line → Reverse,
+inheritable, `false` is a real override) runs a one-way body (`DIRECTIONAL_BODIES`: taper,
+fade, brush, arrows) end → start; caps are unaffected. linkVisual resolves
+it (`lookFor`/`resolveCap`) into `body`/`startCap`/`endCap`/`capSize`; a type with its own
+body skips the global line effect. ALL of it is drawn by the link shader inside one ribbon
+(`aCapS`/`aCapE` = id, len, half-width, where the body stops; `aBody` = id, half-width;
+`capShape()`/`bodyShape()` mirror `capGeom()` — keep their numeric ids in sync, pinned by
+the test), so ends share the line's colour/opacity. A styled end is cut at its node's real
+(tweened) rim along the CURVE (`graph/linkEnds.js` `trimEnds`, tests
+`tests/linkEnds.test.js`); plain ends still run to the centre. There is no separate arrow
+mesh. Gotcha: `half` is a reserved word in GLSL ES 3. The global brush look (ink / Brush line
+type) forces the brush body; picked caps are inked over it.
+**Perspective tilt**
 (Style → Perspective, bottom-bar rotate-3d / **T**, **Q/E** to turn, Alt-drag for angle/turn;
 `viewTilt`/`tiltAngle`/`tiltYaw` settings) lays any 2D layout down as a board: the tilt
 and turn ride on the camera transform (`tl`/`yw`/`vw`/`vh`) as a yaw + plane homography
@@ -586,6 +677,11 @@ stay smooth with thousands of people:
   style names its distance `unit` (`MAP_UNITS`; labels via `map.units.*`). The frame
   loop skips draws whose signature hasn't changed (idle = 0 draws, ambient-only
   ~30 fps) and the renderer freezes all time-driven motion under reduced motion.
+  **Chronicle on the map:** story events whose place names a map place/realm
+  (`matchPlace` in mapMath.ts — exact, then longest contained name, accent-folded) are
+  time-bar ticks and skip-button stops that flare + toast at the place during playback; eras
+  draw as stripes under the rail with a current-era chip. Close ticks merge
+  (`mergeMarkers`).
   Tests: `tests/mapMath.test.js` + the Maps block in `tests/db.test.js`.
 - character (`character/CharacterView.vue`, Advanced + 🧪 Labs) — Canvas-2D character
   creator. Looks are renderer-agnostic `CharacterDoc`s (part ids + palette + morphs);
@@ -601,21 +697,432 @@ stay smooth with thousands of people:
   `human3d/assets/human3d.bin` by `scripts/human3d/build.py` (+ `masks.py` region masks;
   lazy-loaded, gzip). Engine: `HumanBody` (CPU morphs → Catmull–Clark stencil
   `subdivision.ts` → skinning; blink = relative GPU morphs), `skinMaterial`/`humanEyes`/
-  `fabricMaterial` (onBeforeCompile-extended physical materials), `hairSystem` +
-  `hairGroom`/`hairStyles` (strands grown per style against head/torso radial hulls,
-  drawn as INSTANCED ribbons from a float point texture — never expand ribbons on the
-  CPU, it exhausts GPU memory), `wardrobe` (garments = offset/relaxed body shells with
-  alpha-clipped hems; skirt helper for dresses), `poses` (`twist` = extrinsic, `roll` =
-  intrinsic; left-arm z− lowers), `HumanStage` (lights, GTAO — strands live on layer 1
-  so the AO normal pass skips them — AgX tone mapping, bloom + the `GradeShader` pass,
-  camera focus, sculpt picking, snapshots), `studio.ts` (light presets as data: each also
-  drives a cached softbox PMREM environment so catchlights match the lights, the cyc
-  backdrop + seamless floor, dust motes, podium, grade; Studio/Atelier/Cinematic are the
-  game-creator looks). Hair shades off a hair-MASS normal (`uMass`: scalp 1, beard/brows
-  low) and clears clothing via `torsoPad`; strands are re-projected out of the hull after
-  resample + curl (`toBatch` `clear`), or they clip into the scalp. `body.ideal` layers the
-  `IDEAL_SHAPE` beauty pass (catalog.ts) under the user's sliders. Skin albedo = tone ×
-  (CC0 MakeHuman photo ÷ its mean), young/old × f/m in `assets/skin/` (old pair lazy-loaded).
+  `fabricMaterial`/`mouthMaterial` (onBeforeCompile-extended physical materials),
+  `hairSystem` + `hairGroom`/`hairStyles` (strands grown per style against head/torso
+  radial hulls, drawn as INSTANCED ribbons/cards from a float point texture — never expand
+  ribbons on the CPU, it exhausts GPU memory), `wardrobe` (garments), `poses` (`twist` =
+  extrinsic, `roll` = intrinsic; left-arm z− lowers; spread an arm drop over clavicle →
+  shoulder01 → upperarm or skinning crushes the deltoid into shrugged shoulders; the rest
+  upper arm is ~40° off vertical — a relaxed arm keeps ~8° out (a window at the waist), a
+  soft elbow, palms to the thighs, or it tucks into the trunk; the rest pose straddles ~6°,
+  Relaxed adducts the legs), `HumanStage` (lights, GTAO — strands
+  live on layer 1 so the AO normal pass skips them — PBR NEUTRAL tone mapping (ACES crushed
+  a 0.02 black to 0.006 — dark cloth lost its folds — and made light skin pasty; filmic
+  contrast + shadow desaturation now live per preset in `GradeShader`), bloom + the
+  `GradeShader` pass, camera focus, sculpt picking, snapshots; the key light's shadow
+  frustum is FITTED to the view each frame — ~0.3 mm texels on a face close-up — and the
+  GTAO radius + shadow normal-bias scale with framing), `studio.ts` (light presets as
+  data: each also drives a cached softbox PMREM environment so catchlights match the
+  lights, the cyc backdrop + seamless floor, dust motes, podium, grade; Studio/Atelier/
+  Cinematic are the game-creator looks; `studio` = neutral storm-grey, near-white key
+  30°/30°, key:fill ≈ 2.7:1, rims at ±140°; `beauty` = high-key clamshell (key az −20 el 40,
+  reflector 0.45 at el −32) + a ring torus in the environment for the catchlight; optional
+  preset fields `ring`, `bloomThreshold` (0.9), `grade.shadowSat`, `grade.fringe` (0.0025 —
+  bright backdrops want ~0 or black hair grows a blue edge); tests
+  `tests/human3dLook.test.js`. Gotchas: a bright backdrop must stay above
+  `bloomThreshold` or the frame fogs; keep keys near-white (b/r > 0.85) or white shirts go
+  peach).
+  **Brows** (brow section of hairStyles.ts, `skinMaterial` `browPaintAt`): roots and the
+  underlay come from `aRef` reference positions (`browCoords`, same formula as masks.py) —
+  never the baked `browU`/`browV` masks (band-premultiplied: subdivided edges hold junk u/v);
+  the underlay is painted PER FRAGMENT from `browPaintUniforms` — keep it in sync with
+  `browShape`/`browPaint`. Gender-aware (`male`: lower, flatter, fuller); natural = soft
+  ~3 mm arch, tail on the alar-base → outer-canthus line; the head fades in.
+  **Jaw & chin** (`jawTargets.ts`, tests `tests/human3dJaw.test.js`): the asset has only 8
+  chin/jaw targets, so synthetic sparse `x-…` targets (jaw-angle width/position, V-line,
+  jowls, jawline definition, lower-face length, chin square) are built at parse time from
+  analytic fields over the reference mesh (teeth/tongue/eyes rigid; lower-face length moves
+  them as a block). Kept OUT of the randomizer (`RANDOM_SKIP`) so seeds don't change.
+  `chin-bones` actually lowers the gonial angle ("Jaw angle height"). Also synthetic: chin
+  pad, lip–chin crease (`x-sulcus`), chin front round ↔ flat, chin point, chin tilt,
+  lower-face size (`x-facesize`, teeth move with the mouth), cheek hollows and aegyo-sal
+  (gated by depth so the lid margin stays), all in `RANDOM_SKIP`, with handles
+  `chinCrease`/`chinTip`/`jawline`/`cheekHollow`. MakeHuman's `chin-height` alone drops the
+  whole lower jaw (2 cm/unit) — the old default was a long ball-chin under a short upper
+  lip, a 5–6 mm crease and the chin 7.5 mm behind the lower lip; ANATOMY now spreads
+  lower-face length between chin height and lower-face size, projects the chin and fills
+  the crease, pinned by the "natural chin" test (`mentolabialDepth`/`Angle`,
+  `chinProjection`, `lowerFaceRatio`, `cervicomental` in anthropometry.ts). Gotcha:
+  shortening the lower face raises the chin landmark, so neck girth measures thinner.
+  **Resting mouth:** MakeHuman's rest mouth is PURSED — a narrow mouth whose lips bunch
+  forward ahead of deep corners. It's shape, not position (the defaults already sit behind
+  the E-line): ANATOMY widens + flattens it, drops lower-lip eversion and relaxes the
+  corners with raw (positive-only) expression targets (`mouth-retraction` /
+  `mouth-compression` / a hint of `mouth-corner-puller`). Narrowing the mouth or adding
+  lower-lip volume brings the pout back. `smile` = corner puller + retraction +
+  compression + eye slits (the corner puller alone gave a pursed smirk). Gotcha:
+  `head-oval` / `head-round` widen the face ~12 mm per 0.5 — not a way to make a face oval.
+  **Beauty presets** (`Preset3D.beauty`: `idol-f`, `idol-m`, `actress`; East Asian
+  K-pop / C-drama looks on the idol body style, glass skin, beauty light) deliberately sit
+  outside real norms: the "beauty presets" test exempts the named `BEAUTY_EXEMPT` measures
+  (±5 SD) and keeps mesh sanity (landmarks, profile order, stature, open lids, a face
+  quad-flip budget) instead of the ±2 SD preset test. Presets are LAYERED onto the current
+  look (old ones set only a few fields; beauty ones set the whole face).
+  **Proportions** (`anthropometry.ts`, pure; `tests/faceProportions.test.js`): ~40 Farkas
+  landmarks resolved on the morphed cage by reference position (they survive asset
+  rebuilds), `measureShape` (mm / ratios incl. eye aperture MRD1/2), sourced `NORMS` blended
+  by sex + ancestry, `judge` → z-scores. They calibrate catalog.ts: `ANATOMY_SHAPE` (ALWAYS
+  on, under every slider — fixes MakeHuman's short eye fissures, low male lids, pillow lips,
+  bulbous nose, narrow male shoulders, small female feet, high elbows, and MakeHuman's
+  underweight "average" build: thin neck/forearms/wrists, −1.3 SD girths, short female
+  legs — judged by `measureBuild`'s tape girths + crotch height against ANSUR II ratios,
+  `build` norms only near average weight/muscle) + `ANATOMY_ADULT_LENGTHS` (thigh / shin /
+  neck, × 1 − child share — children keep MakeHuman's child proportions) + `ANCESTRY_SHAPE`,
+  then `body.ideal`'s `IDEAL_SHAPE` beauty pass, then the user's sliders. The body block at
+  the end of `ANATOMY_SHAPE` was FITTED by least squares (2026-11-14) so the average adult
+  lands ON the ANSUR II means (≤ 35 y) — the old "slim −0.5…−1 SD" build read as a skinny
+  teenager. `measureBuild` also takes chest girth/depth at the bust point (`thel` landmark),
+  waist depth/breadth at the omphalion (a 2 cm band — one thin slice falls between flank
+  loops), buttock depth, ankle girth, neck length (vertex → jugular notch, `sst`) and
+  shoulder slope; chest BREADTH is reported, not judged (the A-pose's axillary folds inflate
+  it). Gotcha: lengthening a neck thins its narrowest section (neckG) — re-check both. The
+  body styles' thigh/shin/neck/hand entries are offsets that keep each style's silhouette
+  over the fitted anatomy (hence negative neck values). `maturityAge` makes
+  the body adult by 17 (women) – 19 (men) (MakeHuman blends child→adult linearly to 25),
+  `plausibleHeight` maps the Height slider onto ≈ ±3 SD of real stature, the head gives back
+  ⅔ of its height scaling, `childHeightBoost` puts children on the CDC curve; the
+  randomizer's per-slider spread (`RANDOM_SPREAD`) comes from a measured slider Jacobian.
+  The tests keep defaults within ±1.75 SD (the core body measures within 0.9 SD) and every
+  preset within 2 SD — re-run them after touching any shape table.
+  **Content mode** (censored / uncensored; Studio → Content, `Character3DEditor.vue`): a
+  PER-VIEWER display setting (localStorage `ft.character3d.uncensored`, default censored),
+  never stored in the look. The underwear (briefs + bra, `UNDERWEAR_SLOTS`) is always BUILT,
+  so garments above drape identically; uncensored only hides those meshes
+  (`Wardrobe.setUnderwearVisible` via `HumanStage.setCensored`), and only on adults —
+  `underwearShown(censored, age)` in wardrobe.ts keeps anyone under `MIN_UNCENSORED_AGE`
+  (18) covered whatever the setting. Stored images always pass `snapshot({ censor: true })`
+  (thumbnails, Set as portrait); only the local Save-a-photo download follows the view. The
+  base mesh has no genital geometry. Tests: `describe('content mode')` in human3dWardrobe.
+  **Body styles** (`body.style` / `body.stylize`, `BODY_STYLES` in catalog.ts; tests
+  `describe('body styles')` in faceProportions): realistic (no pass — the ANSUR-calibrated
+  body above) / natural (DEFAULT — ~8 heads, crotch ≈ 0.49 H, game/3D-animated
+  proportions) / heroic / idol / stylized. Each style = sex-blended `frame` + `soft` slider
+  passes + a `head` scale, a share of MakeHuman's idealproportions target (`ideal`) and a
+  Muscle offset, scaled by `bodyStyleAmounts` (none at 11, halved by 90; the girth part
+  steps aside for heavy / very muscular builds); `stylize` 0.5 = full style, 1 = 1.5×. The
+  style's head scale shrinks every face millimetre, so realism tests judge
+  `style: 'realistic'` (`look()` does). Girth/H drops when legs lengthen — compare absolute
+  girths across styles; the styled waist is measured by `waistMinG/H` (ANSUR's fixed 0.60 H
+  misses it). Relaxed pose: clavicle −4.5° + 4° retraction and `UPRIGHT` spine/neck/head
+  ops (head over the shoulders in profile).
+  **Skin & eyes** (`skinMaps.ts`, pure; `tests/human3dSkin.test.js`): a curvature × N·L SSS
+  lookup integrated from the six-Gaussian skin diffusion profile (per light, red/green/blue
+  with progressively more pore normal), skin F0 0.028 with a zone-driven "oil" lobe (T-zone,
+  lips), a generated tiling pore/furrow/cavity map sampled triplanar in `aRef` space,
+  `tameSkinTone`, `SKIN_TONES` along measured skin colour. Albedo = tone × (CC0 MakeHuman
+  photo ÷ its mean), young/old × f/m in `assets/skin/` (old pair lazy-loaded). The photos
+  are REBUILT by `scripts/human3d/skin_textures.py` from the CC0 pack (UV region masks
+  rasterised from human3d.bin; baked light + the beard shadow removed by frequency
+  separation, beard-zone detail transplanted from young_asian_female; lips/eyes/nostrils/
+  shaved scalp keep their own colour) — copy its printed means into `SKIN_PHOTOS.mean`.
+  The shader splits the photo by mip level into fine detail / blotches / base, which the
+  `smooth` / `evenness` sliders act on; colour zones (flush, nose/ear `redness`, tan,
+  weathering) are painted in reference space, never in the photos. **Skin types**
+  (`SKIN_TYPES` / `skinTypeBundle` in skinMaps.ts: natural, porcelain = "Glass skin",
+  matte, dewy, sunkissed, freckled, rugged): a type card writes its bundle into the
+  sliders (`smooth`, `evenness`, `undertone` 0 cool pink … 1 warm golden, `glow` =
+  highlighter, `poreSize`, `redness`); only `tan`/`weather` are hidden type-driven looks.
+  Gotchas: hair-card shadows must not discard per pixel at random — the 17-tap filter on a
+  ~0.3 mm close-up texel turns it into speckle (they cast wisp-sized streaks); keep the red
+  shadow-edge tint gentle (`pow(sh, 0.84/0.97/1)`) — the shadow edge is mm wide, real
+  skin's red fringe 1–2 mm. Eyes refract
+  the view ray through the cornea onto the iris; the iris angle is derived per shape
+  (`irisAngleFor`: a real 11.8 mm iris on whatever eyeball the morphs make — a fixed angle
+  gave a 14.6 mm "doll" iris); lid occlusion, tear line and caruncle follow `fitLidCurves`
+  (eyelid opening fitted per shape); far away (`fwidth`) the sclera shades down so small
+  eyes don't read startled. `mouthMaterial` darkens teeth/tongue toward the throat.
+  **Gaze** (`lookAtCamera`, HumanStage): the head aims from BETWEEN THE EYES — aimed from
+  the head joint (~1 dm lower) an eye-level camera read as "above", the head tipped back
+  and the eyes counter-rolled 6–10° down under a fixed lid: the startled stare. The upper
+  lid follows a downward gaze through the blink morph (`lidFollow`, ≤ 0.3, fed as
+  `blink + lid·(1 − blink)`, so lashes/liner ride along and a blink still closes fully).
+  `CHILD_LIDS` × `childShare(age)` lowers children's lids (MakeHuman's child blend bares
+  the iris top). Gotcha: judge eye openness in renders WITH gaze on — measured MRD1 is the
+  straight-ahead value, and any downward eye pitch bares sclera unless the lid follows.
+  **Hair** (`tests/human3dHair.test.js`): scalp hair is HAIR CARDS, the game way — the
+  groomer grows ~a tenth as many guides (`CARD_COUNT`/`CARD_WIDEN` in hairSystem; short
+  cuts narrower + denser), each drawn as a centimetre-wide card (kind 4) lying on the hair
+  mass (`cardSide`), textured from one generated atlas (`hairCardAtlas.ts`: dense locks of
+  side-by-side WISPS (5–15 hairs sharing brightness + id, so the streaks survive mip
+  filtering; each a little round bundle — darker flanks, the streak contrast real hair
+  shows at arm's length) with feathered edges and ragged pointed ends; hairs composited front to back,
+  each lit by the coverage in front of it AROUND it (coarse grid — baked self-shadow);
+  R baked shade, G wisp/hair id, B depth in the lock, A coverage; achromatic, tinted by the
+  state). The shader sharpens it for alpha-to-coverage when magnified and uses its mip
+  coverage when minified (texels/pixel measured across AND along — short cards squeeze
+  the lock); volume-lit cards keep the mip-filtered wisp id/shade (collapsing them to a
+  per-card value turned locks into flat blocks); card ends
+  feather per hair; short cuts read the dense upper 55% of a lock (`uCardV`).
+  **Volume lighting** (`hairVolume.ts`, tests `tests/human3dHairVolume.test.js`): scalp
+  hair shades as ONE mass, not card by card (per-card brightness/highlight/occlusion and
+  card-by-card shadow-map self-shadowing made neighbouring locks land at wildly different
+  values — "brush strokes"). After the groom, the strands are splatted into a density grid
+  (1 cm cells; head/neck/torso hulls as solid via `solidOf`), blurred, and per point the
+  batch gets a mass normal (−∇density, never orthogonalised to the flow — an afro's strands
+  run ALONG it) and an averaged FLOW tangent (oriented like the strand); textures
+  `uFrame`/`uFlow` share the uPoints layout and the grid is a half-float 3D texture `uVol`
+  the vertex shader marches toward key, fill and BOTH rims (`volTransmit` → `vVis` vec4,
+  rest space via `restLights`; marches start `MARCH_START` out — the deep-opacity bias;
+  opacity 0.22 for forward scattering). AO is NOT from that blurred density (it measured how
+  thick the mass is around a point: every outer card got its own grey — the "patchy"
+  patchwork): `cardOccupancy` splats each card at its real width onto a fine UNBLURRED
+  0.5 cm grid, and AO = the cards actually lying above a point (rays along the normal from
+  past its own card, `AO_START`) × the body facing it (`BODY_STEPS` — the inner face of a
+  curtain by the cheek / neck goes dark). It is taken at BOTH long edges of the card
+  (`uFrame.w` = −side, `uFlow.w` = +side, side = own tangent × normal = the shader's
+  `cardSide`; strandSetup interpolates by `aK.y`): one centre value smeared over a 2 cm card
+  turned its uncovered half into a dark blot wherever a lock above ended. `volumeLit` =
+  wrapped diffuse on the mass normal + Marschner lobes on mix(own tangent, flow, `uFlowK` —
+  less for curls) with per-WISP shifts, strongly occluded (deep hair dark and, for light
+  hair, more saturated — gentle `pow(col/lum, 0.3)` tints, or auburn goes scarlet), plus the
+  scene's PMREM ENVIRONMENT like skin and cloth (`HairSystem.setEnvironment`, which sets the
+  CubeUV defines itself; diffuse around the mass normal + a sheen sampled along the hair's
+  reflection cone toward the outside of the mass — the cone follows the FLOW, or each card
+  mirrors a different patch of the room). Sheen (`gSpec`) is kept to where real hair shines:
+  faded over the first cm from the root, on cards running across the local flow, on curls
+  (spread per-wisp shifts too — else a cream block per curl), on hairs deep in a lock (the
+  atlas's baked shade) and on dark hair — a broad white sheen over near-black hair reads as a
+  grey film, not glossy black. The shadow map is looked up 2 cm toward the light
+  (body/head shadows only). Brows/lashes/beard keep the legacy `strandLight` path
+  (`uHasVol` 0). Falling styles' scalp cards are SUBDIVIDED (`CARD_SUBDIV` rows per point
+  interval; `aK.x` fractional; strandSetup runs a Catmull-Rom spline and calls `hairBones`
+  for both neighbouring points, lerped) — no polygon corners on the crown silhouette. MSAA
+  is 8× on 'high' while the buffer is ≤ 2.4 MP (alpha-to-coverage steps = sample count),
+  else 4×. Gotcha: MSAA extrapolates varyings at edge
+  samples — clamp before `pow`/`sqrt` (a vis dipping below 0 gave NaN pixels that the
+  sanitize pass prints black). Cards keep
+  guide frizz low (it twists a card into a worm). Beard ribbons stay CLUMPS of procedural
+  hairs; brows, lashes, stubble and the hairline's baby hairs stay single hairs. Long
+  styles DRAPE: below the shoulders `fallingStrand`'s `constrain` (grow's hook, collisions
+  re-applied after) keeps locks inside the shoulder line, face-side locks in front of the
+  shoulder and the rest behind (never a cape over the shoulder tips — the arms also lower
+  after the hair is grown). Under light hair the scalp wash takes half the hair colour, or
+  partings open into skin stripes between cards. Barber zones (`topZone`/`taperZone`) shape
+  short cuts; falling styles hug the scalp on top/front only. Hair collides with the WORN
+  garment shells (`garment-*` meshes; Wardrobe is applied before
+  hair, and a top change regrows scalp hair); strands are re-projected out of the hull after
+  resample + curl (`toBatch` `clear`), or they clip into the scalp. The brow underlay is
+  painted in the brow's real shape into `aMaskB.w` (`paintBrows`); `masks.py` places the
+  hairline (temples beside the brow tail) and brows from anatomical landmarks —
+  `build.py --remask` rebuilds only the masks from the existing bin (vertex order is fixed:
+  never reorder it). Gotcha: the neck collider is a flat-ended cylinder; a rounded cap
+  flung stubble 3–5 cm off the jaw ("werewolf beard"). Its radius is sampled just BELOW the
+  jaw (`chinY − 0.12`): sampled mid-way up to the head joint it took in the jaw and
+  trapezius (~2× the neck) and shoved combed-up nape strands 2.5 cm out — the cards flipped
+  into a basket-weave band at the nape of every up-do. Long hair below the shoulders is
+  pulled onto the torso hull (`grow`'s `torsoHug`): strand by strand, gravity alone hangs
+  the crown's hair as a slab standing off the shoulder blades.
+  **Gathered styles** (ponytails, twin tails, braid, buns and the ancient Chinese up-dos
+  `topknot` 束发冠, `half-up` 半披发, `twin-buns` 双丫髻, `hanging-loops` 垂鬟分肖髻,
+  `tang-high-bun` 高髻, `side-bun` 堕马髻) are planned ONCE per head (`updoPlan`, memoised on
+  frame/collision/length/volume/part): ties, coiled knots (all wound the same way) and
+  bundles (tails, loops) grown against the body with a twist-free frame; each strand combs
+  to its side of a tie, then follows the bundle's centre line (`tailProfile`: pinched at the
+  tie, fuller below, keeps its width to the last third; outer strands end sooner, so tips
+  thin without fanning). `combTo` slides along the hull's true surface normal (`hullNormal`)
+  — a radial push from the head centre stalls strands below it; comb targets must lie
+  OUTSIDE the hull (a gather point in the skull circles to the iteration cap). Face locks
+  root on the temple strip (`templeRoot`) and `looseLock` holds them beside the face.
+  FRINGES (`fringeStrand`; references: Korean see-through/air bangs, Japanese ぱっつん, 八字
+  curtain): roots from a triangular section 1.5–2 cm behind the hairline, the hair lies ON
+  the forehead (~2 mm off it — not a slab), cut in 1–1.3 cm PIECES that share a length and
+  converge at the tips (uneven, separated ends), long pieces pass beside the eyes; `blunt`,
+  `see-through` (~40% density), `wispy`, `curtain`, `side`. `fallingStrand` holds front
+  hair at the face's edge between brows and chin (with a fringe set, `crossesFace` in
+  hairSystem doesn't filter). The low ponytail ties at the nape, lofts the top a few mm and
+  combs the sides over the ears via a waypoint (`tailStrand` `via`/`prof`).
+  Ornaments (ties, silk bands, 发冠 crown, 簪 pins, comb) come from the same plan
+  (`styleOrnaments` → `hairOrnaments.ts`, rebuilt in `HairSystem.setBatch('scalp')`),
+  skinned with the hair shader's head/neck02/spine01 blend at their own centre; they stay
+  at rest during a live slider drag. Presets `wuxia` and `tang-lady` wear them.
+  **Two-block** (`two-block`, `twoBlockStrand`; tests in human3dHair + human3dHairBones):
+  the Korean men's cut (idol-m wears it) — clipped sides/back (`taperZone`, the step from
+  `twoBlockStep(front)`), an 8–12 cm top lofted by `shellTo` (a per-position shell
+  thickness × the strand's layer — a per-strand `margin` made crown strands reaching the
+  forehead stand off like a visor; the `lat` factor keeps loft off the temples or the head
+  boxes) and its own `comma` fringe: `styleFringe(style, fringe)` lets a style grow a
+  fringe while none is picked, and `crossesFace` must use it. The comma's cut = an opening
+  term (near the parting) + a sweep term (up to the temple corners) + a per-piece length +
+  thinning; drop any one and it falls back to a ruler line / bowl. A fringe reads
+  see-through only if FEW cards reach its edge (`RootSample.cardK` 0.55 narrows them);
+  tapered bang tips need `uCardV` 1 (short cuts' 0.55 ends blunt). Clipped hair reads as an
+  even tone only with wide, flat, edge-shortened cards — narrow cards off the skin speckle.
+  Rig: 0 hanging chains, a few face-lock chains for the fringe.
+  **Hair bones** (`hairRig.ts` + `hairDynamics.ts`, tests `tests/human3dHairBones.test.js`):
+  hanging hair is rigged with spring-bone chains. `hairRig` decides by GEOMETRY, not style
+  id: a strand shapes chains only if its free part (past its last point within 2 cm of the
+  head hull) reaches ≥ 8 cm and hangs; shaping strands are clustered by free path into 4–12
+  joint chains (~4 cm/joint; long ≈ 15–18 chains, ponytail 2–5, twin tails 4–7, braid 1,
+  half-up ~12; short cuts, buns, afro 0) by their WHOLE free path, and every point binds to
+  its 2 nearest NEIGHBOURING chains (one RGBA texel per point in the uPoints layout, bind
+  weight ramping in over 3.5 cm) — comparing only the first 12 cm, or blending far chains,
+  swung a lock by a far chain's lever in a fling. Chain kinds: 0 hanging; 1 FACE locks (bangs
+  / fringes: the tip hangs in front of the face, ≥ half way from head centre to the eyes,
+  above the chin — they hinge ~6 cm above the tip, `FACE_FEEL`: ~1 cm sway, settled in
+  ~0.3 s); 2 LOOPS (free only mid-loop, the bind ramping back out before the strand rejoins
+  the head, `LOOP_FEEL`). `hairDynamics` steps at a fixed
+  1/120 s (≤ 4/frame): goals = the shader's head/neck02/spine01 height-blend skinning, so
+  rest is a fixed point with identity transforms; per-style `FEELS` (elastic, drag, internal
+  damping, slack, gravity applied only where the pose tilts the hair); colliders (skull and
+  chest hulls, neck, shoulders) posed by bones and fitted to the goal each frame so they can
+  only stop a swing, never push the rest pose; > 3 dm jumps reset. Output: a rig-space 3×4
+  per segment in `uHairBones`, applied AFTER skinning by `hairBones()` in STRAND_VERTEX
+  (colour + shadow passes). `HairSystem.simulate(dt)` runs from `HumanStage.loop`;
+  `followBones` carries chains through live reshapes; a forced pose change calls
+  `resetBones()` (not `startPose` — `rebuildShape` re-applies the pose after every settle).
+  Gotcha: the hull collider's early-out must use the hull's LARGEST radius (a bound from the
+  goal's direction let flung hair sink into the flank). DRAPE: in hanging chains the joints
+  resting within 2 cm of torso/shoulders/neck (`drape` per joint) hold the groom until
+  something moves them ≥ `DRAPE_FROM` (1.5 cm) — then the chain is RELEASED for good (until a
+  reset/regrow): 15% groom pull, real gravity, a little extra sway, air drag and friction on
+  the body (stick < 0.3 × push, slide 0.2), so shoulder locks slide off and hang instead of
+  springing back. Idle life never releases. Gotchas: a sticking lock returns to its
+  substep START (staying at the pushed-out point ratchets it outward forever); releasing on
+  tiny deviations / pushing to the padded surface made hair jump ~15 cm at load.
+  **Turning flings** (`springFrame.ts`, tests in human3dHairBones / human3dClothBones):
+  "turning the character" is the user orbiting the CAMERA, so nothing in the world moves —
+  `HumanStage.turn` (advanced once a frame after `controls.update()`, before the solvers)
+  tracks the camera's unwrapped azimuth, and the hair and cloth solvers integrate in its
+  yaw frame (`turnFrame(turn.spin, turn.axis)`, about the body's centre line = midpoint of
+  the rest root and neck02, NOT the camera target): inertia gives the lag and the outward
+  flare of a real person spun round; gravity is yaw-invariant, so rest stays a fixed point.
+  `spin` skips jumps (instant `focus(…, true)`, forced `apply`, > 0.5 rad in a frame); focus
+  glides are capped at 1.2 rad/s, drags at 3π rad/s. A brisk 180° drag swings long hair /
+  tails ~2 dm, settling in ~2 s; the turntable < 1 cm.
+  **Cloth bones** (`clothDynamics.ts`, wardrobe `rigCloth`/`simulate`, tests
+  `tests/human3dClothBones.test.js`): the skirts and the skirts of dress / gown / robe swing
+  on radial chains from just below the hip joint to the hem (`SPECS` per garment: chain count
+  + `elastic`/`drag`/`damp`/`slack`/`gravity`/`reach`; `clothSpecFor` null = rigid), bones
+  appended to a per-garment `THREE.Skeleton` (body bones first; cloth bone inverse = bind⁻¹,
+  `simulate()` writes matrixWorld directly — they're not in the scene graph; body bind
+  inverses are re-copied every frame since a reshape re-fits them). Each vertex binds 2
+  chains × 2 segments; bone goals are least-squares fits of the helper's own pelvis/leg skin
+  weights (so rest is exact in the A-pose, within mm in leg poses). Tapered limb capsules
+  (thigh, calf, forearm, hand) check joints AND the chord between neighbouring chains, with
+  margins fitted to the goal. Wide hanfu sleeves (`WIDE_SLEEVES`, robe / ruqun) are draped
+  in the CURRENT pose (FK, then inverse skinning; rebuilt on a pose change — the outfit key
+  includes `state.pose`) and swing on their own chains in a virtual tube frame with
+  per-joint `restDown` (a garment baked hanging in a pose gets that pose's plumb line, so
+  rest stays a fixed point); rigs are per owner (`clothRigs`). Gotchas: `chordGap`'s
+  scratch `hit` and the goal fit's `hitGoal` must be separate buffers; a sleeve rig must
+  NOT collide with its own arm capsules (a flung bag hooks on them and never settles) — it
+  checks only the leg capsules.
+  **Performance** (`tests/human3dPerf.test.js`): rendering is GPU, shaping is CPU. While a
+  slider drags (`shapeFast`) nothing regrows — hair and garments `follow()` the skin (each
+  strand/shell vertex rides the body vertex it came from) and the skeleton refits (~0.4
+  ms). The full settle never runs while a pointer is held; after a user edit it is a
+  frame-sliced job (`HumanStage.settleJob`: `wardrobe.refitSteps()` a layer per step, then
+  `hair.refit({ lazy })` whose scalp grows via generators in `step()`), cancelled by any
+  newer edit, flushed by `snapshot()`; forced applies stay synchronous. Results are
+  bit-identical to a synchronous build — keep it that way (deterministic RNG order) when
+  adding yields.
+  **Wardrobe** (`tests/human3dWardrobe.test.js`): coverage is defined in reference space
+  (hems land in the same place on every body), garments are cut geometrically on the
+  coverage iso-line with a rolled rim (`clothCut.ts`), draped over per-tube hanging
+  envelopes that bridge the crotch / under-bust (`clothDrape.ts`), with seams, bands,
+  stitching and folds drawn by `fabricMaterial` (attributes `aRef`/`aCloth`/`aFold`/
+  `aKind`). Shoes are separate fitted meshes (`shoeMesh.ts`) on the foot bones; the body is
+  lifted by the sole thickness after every refit. Tops: none/tank/tee/longsleeve/shirt
+  (folded collar with points, placket, cuffs)/oversized/blouse/sweater/turtleneck/vneck/
+  crop/hoodie/cardigan/blazer (notched lapel)/coat (+ belt)/dress/gown/qipao (mandarin band
+  + piping)/ruqun/robe ("Hanfu robe": 交领 + sash + wide sleeves)/armor; bottoms:
+  none/trousers/jeans/wide-leg/shorts/leggings/skirt/pleated/a-line/midi-skirt/long-skirt;
+  an `inner` layer goes under blazer/cardigan/coat. Volume comes from DRAPE, not
+  inflation: ease per fit through `clothDrape`'s `easeMap` (little on the shoulder line and
+  upper arm — ease there reads as football pads / marshmallow; the room collects where cloth
+  hangs), plus baked fold families (zigzag elbow, cuff bunching, armpit/crotch drag fans,
+  knee, trouser break, blousing, vertical drop folds) kept in the shading normals so they
+  never sink into the skin. Skirts are a polar-grid RESAMPLE of MakeHuman's skirt helper
+  (`skirtMesh.ts` + the `SKIRTS` table: flare, pipe folds, knife pleats, slits, open
+  fronts) — never cut the helper directly. The 交领 collar is its own ribbon mesh
+  (`buildCollarBand`, `cloth-collar`) along explicit reference-space centre lines placed
+  onto the draped shell (bands cut from coverage iso-lines or geodesic distance come out
+  ragged with islands); its lapel lines must equal the robe's neckline edges
+  (`OPENINGS.cross`) and the robe's neckline smoothing stays low. Blazer/coat notched
+  collar + lapels are likewise a ribbon (`buildLapels`, `LAPELS` table → `cloth-lapels` +
+  `cloth-buttons`) along the exact `OPENINGS.jacket` V edges, leaf copying the shell
+  normal, wound front-face-out (the fabric shader darkens back faces as lining). Laying a
+  mesh on a shell: closest point on the shell's own triangles in reference space
+  (`closestBary`; a nearest-vertex blend is one-sided at a cut edge and drags the edge into
+  the cloth), skin weights blended from that triangle's corners (one vertex's weights step
+  the ribbon apart over the shoulder), offsets across curved cloth walked in small
+  re-snapped steps. Never filter shell regions by `r.g.arm` — the clavicle counts as arm.
+  Extra meshes need `userData.follow` (`ribbonFollow`) + a place in `follow()`, or they lag
+  during slider drags; key extras on the top's `geometry.uuid`, not `keyOf('top')`.
+  **Fabric shading**
+  (`fabricMaterial.ts`, `FABRIC_PARAMS` / `WEAVE`): the game cloth model — fuzz sheen ≈
+  sqrt(albedo) so black cotton keeps a grey rim, fibre specular `spec`×0.04 with f90 < 1,
+  wrapped diffuse (override of three's `RE_Direct`), dyes clamped to ~3–80 % albedo; silk/
+  satin highlights run ROUND the body (tangent = cross(up, n) — a vertical tangent gave
+  leather streaks); velvet changes brightness with view angle; `envSpec` (reflected
+  softboxes only) + `darkSoften` tame dark glossy cloth (silk 0.65/0.35) — roughness alone
+  went matte like wool; procedural weave normals in garment UVs (`aFold.z/x`) gated by
+  `uvFaithful` (periodic patterns on stalled UVs draw rings); keep `crumple` ≈ 0 on glossy
+  fabrics (hammered metal). Shadows: garments cast from BOTH faces (`shadowSide:
+  DoubleSide` — back-face-only casting dropped every open hem's shadow and left a zigzag
+  "scratch" from the rolled rim) with `FABRIC_DEPTH` (polygon-offset depth material) as
+  `customDepthMaterial` on EVERY fabric mesh — a new garment mesh without it acnes. Tailored
+  garments (blazer/coat) want little ease, small folds and NO drop folds — uniform ease +
+  drop folds turn a blazer into a sweater. A collar leaf / lapel shades with the shell
+  normal at its rest point, oriented to its own triangles (raw normals on the thin fold read
+  as grey paper). Gotcha:
+  `clothCut.propagate` must push the STORED value (`dist` may be a Float32Array; a float64
+  key read back as stale and left half the distances unexpanded).
+  **Skin bases** (`skin.base`, default `auto`; `SKIN_BASES` / `resolveSkinBase` / `malePhotoWeight` in
+  skinMaps.ts): classic (MakeHuman photos) / east-asian (young Asian photos + beauty lift: peach grade, rose
+  zones × flush, ~half on men, glow ≥ 0.45) / african / clean ("Flawless": Asian female photo for everyone,
+  no photo detail in the beard zone, pores 55%). `auto` picks by largest heritage share; HumanStage passes the
+  resolved id. Only the chosen base's photos load — `uSkinYF`/`uSkinYM` are re-pointed, OF/OM stay the aged
+  classic pair; the male photo is 0 below gender 0.35. `uBaseFx` = (clean beard zone, beauty lift, photo colour
+  kept, gender). `skinDeep` (dark tones) = satin: rougher, specular ×0.7, oil ×0.4 except lips. A colour-damped
+  base fades its photo detail on light tones and always uses the designed lip colour. GTAO's blend is tinted
+  warm (`pow(ao, (0.72, 0.96, 1.06))`) — neutral AO greyed light skin's creases. `skin_textures.py` PHOTOS =
+  (source, repair, retouch); copy the printed means into `SKIN_PHOTOS`. **No shaved chin, ever:** the
+  script's final `equalize_beard_zone` gives every photo's beard zone the clean UPPER cheek's broad colour
+  (a local refill took the nasolabial / lower-cheek tint, itself ~17% low in green/blue = the grey-mauve
+  "shaved" cast); exclude the RAW `M['lips']`, not the dilated lip map, or the mouth corners keep it. In the
+  shader every base drops the photo's blotch band and ALL of its darkening fine detail inside `beardZone`
+  (`shaveZ`, which stops at the vermilion border `vMaskB.z ≈ 0.3`, not lipM0's soft edge), the lips lose
+  70% of their dark specks, and pore cavities barely darken the colour there (`poreCalm`) — zoomed in, any
+  field of dark dots on the lower face reads as follicles. The script's `despeckle_beard_zone` fills the
+  photos' dark specks (< ~3 mm, a disc grey closing; lips + mouth slit, nose and nostrils protected — they
+  became pale blocks otherwise). The old `cleanZ` only did so for the clean base, and NEITHER touches the
+  broad `base` band, so the fix must live in the textures. Stubble is only ever procedural (`vMaskB.x`). Measure a beard zone with
+  `chin/mouthcorner/upperlip ÷ clean cheek` per channel in UV space, not by eye on renders: the grey
+  falloff under the cheekbone is light shape, not texture (it survives no-photo, no-shadow, no-AO). Under dark hair the scalp wash is fully
+  opaque (any skin left lights a black-haired parting brown).
+  **Face pass** (`BodyStyle.face`, `NATURAL_FACE` in catalog.ts, scaled like `frame`; 'realistic' has none, so
+  the realism tests are unchanged; pinned by "pretty face that is still a face"): shorter lower face, small round
+  chin, softer jaw, bigger rounder eyes + `irisScale(body)` (1.1× in game styles, applied in `placeEyes`).
+  Presets `cute` ("Sweetheart", `CUTE_FACE`) and a beauty `tang-lady` (`TANG_FACE`). Iris colour follows
+  heritage (`naturalIris(body)`; default brown #402a18). Never narrow the mouth (`mouth-scale-horiz` < 0) or
+  add lip volume — both pucker into MakeHuman's pout; `cheek-volume` puffs the lower cheek (use `cheek-inner`).
+  Idle blinks are random: freeze them in screenshots (`s.blinkAt = 1e12; s.blinkT = -1`). The key light's
+  shadow penumbra is ~6–7 mm (softer nose shadow on the cheek).
+  **Partings:** `toParting` draws roots within 1.6 cm toward the line, "firm" roots skip the 8 mm card root
+  fade, `partingStrand` combs front-parting strands up and back, and strands comb to their side of the PARTING
+  (`faceSide`), not of the head centre. Card flags ride in the card kind (4 + 0.5·piece + 0.25·firm; decode
+  with a margin, `fract((vKind − 3.9375)·2)`). Never take a per-hair random from the atlas's blurred hair id
+  when the card is small on screen (per-pixel static = white speckle at tips) — vary ends in bands.
+  **Garment fixes (2026-11-10):** fold families fade over the bust (`bustClear`; drag-fan/drop-fold crests
+  reaching the apex read as nipples). Tops drape on `smoothBase` (Laplacian torso; in `buildShell` `P`/`N` =
+  smoothed skin, `P0`/`N0` real skin); smoothing the drape push must never shorten a push. Sleeves: even ease
+  down the arm, forearm taper, never seed the rest pose's bent elbow; `clothDrape` `rise` spans a dip between
+  bulges. Collar strips: every vertex `EDGE.shirtCollar`, copy no seams/folds/slack from the neckline; shirt and
+  blouse collars rest via a walk over the shell's triangles (`shellLocator`), leaf directions smoothed along the
+  neckline; a flat leaf takes the cloth normal per row with ONE sign voted per leaf. `SEAT_HANG` adds a hull over
+  the buttocks for shirts (a `drapeTube` hull needs samples all round its axis — give the rest a 0.002 weight).
+  Skirt rows below the seat hang level (`buildSkirt` sets each row to its mean height — the helper's morphs drag
+  its sides several cm low). Tops hang OVER skirts: `layOverSkirt` lifts inner/top/band layers outside the
+  skirt from the un-lifted drape (`userData.preSkirt`), so never mutate those positions after `updateSkirt`.
+  One-piece bodices end at the skirt's waist edge and lap it ~3 cm. Ribbons on a shell (hanfu collar, qipao
+  piping) use `shellLocator`. Trouser legs weight `g.leg + g.foot` plus a reversed `drapeTube` cone above the
+  shoe. Skirt rigs skip the hand capsules. Silk roughness 0.58 (0.44 broke the key highlight into stains over
+  gentle lumps). Wide hanfu sleeves exclude the hand from the wrist radius (spread fingers made the trumpet) and
+  are never narrower than the arm.
+  **Verifying looks:** judge renders, not code — the web build in headless Edge renders the
+  real GPU path. Vite HMR re-mounts the stage whenever any file changes, so run screenshot
+  passes against a no-HMR config (`server: { hmr: false, watch: null }`).
   **Grab handles** (`sculptHandles.ts`, tests in human3dMath): BDO-style landmark points
   found on the mesh (mostly "the vertex this morph target moves most"); a drag in the
   character frame solves the slider value that moves the point by exactly the pull
@@ -624,12 +1131,88 @@ stay smooth with thousands of people:
   must straighten them with a negative forearm flex).
   UI: `Character3DEditor.vue` + `H3Slider.vue`; slider catalogue `catalog.ts`, pure look
   logic (presets, 2D↔3D, randomize, genetics) `model3d.ts`; strings under `human3d.*`.
-  Tests: `tests/human3dMath.test.js`.
+  Tests: `tests/human3dMath.test.js` + the four suites named above.
 
 Generic instanced draw layers shared by the WebGL views (capsules, dots, ribbons,
 arcs) and the overlay-canvas helpers live in `components/webgl/`. Ambient animations
 (pulsing dots, orbiting arcs, dash flow, marching ants) run off a `uTime` uniform —
 no per-frame buffer writes — and each renderer releases its GL context on unmount.
+
+**Performance contracts (2026-11 sweep — keep them when editing):**
+- **Hidden views do no work.** Graph, Timeline and Groups stay mounted behind the
+  active view, so each pauses itself: renderer `setHidden(true)` schedules no frames
+  (`setHidden(false)` = one catch-up frame; keep dirty flags while hidden). Graph:
+  `graphShown` (active view + no full-screen page), the d3 sim is PARKED
+  (`parkWhileHidden(sim)`, `ctx.parkSim`/`resumeSim` — restarts while hidden only mark
+  it pending; never call the raw d3 restart), minimap skipped; `Graph3DView` takes
+  `:active`. Groups runs its sim only while visible (`simKick`). Timeline holds its
+  layout while hidden — use `layoutLive` for anything needed off screen (export, lane
+  undo). `.workspace-covered` on the app shell (App.vue) pauses workspace CSS
+  animations under full-screen pages; the landing page marks off-screen sections
+  `data-idle` (one unscoped rule in HomePage.vue pauses them).
+- **Graph renderer updates partially.** Links re-tessellate only when nodes moved, a
+  rim radius tweens, or styles/data/route settings change — code that reshapes a link
+  without moving nodes calls `renderer.markGeometryDirty()` (ticked/applyCurves do).
+  Hover-sized changes use `renderer.restyleNodes(ids)` / `restyleLinks(ids)`; staggered
+  fades go through `setRankReveal({...})` + `revealRank` on visuals (never restyle
+  everyone per frame); overlay per-frame code reads `drawnOpacity`/`drawnRadius`, never
+  `nodeVisual()`. Fresh nodes are seeded on a sunflower spiral (stacking them on one
+  point makes the many-body force explode the layout); the centring force is aimed
+  once at the first real size and never re-heated by a resize. `graphSettings`
+  changes are coalesced to one rAF pass that restyles only what the key touches and
+  re-heats once, 220 ms after the slider stops.
+- **Timeline culling** (flat boards only): off-screen lives/ropes/stems are written once
+  at zero opacity then skipped (`_pOff`/`_mOff`/`_fOff`/`_inkZero`, reset in `setData`
+  and `markAllDirty` — anything changing layer counts or looks must go through
+  `markAllDirty`). Time-slider toasts batch at most every 420 ms. Groups membranes:
+  only the renderer's `getZones` rebuilds them (time-budgeted); `zonesData(false)` /
+  `shapeOf(id, false)` read the previous frame's shapes.
+- **Map static layer** is cached by feature IDENTITY (`staticSignature`), not the doc
+  version, and overscanned (`resize(w, h, dpr, pad)`, `STATIC_PAD`) — features and
+  token key arrays must be REPLACED, never mutated in place (undo snapshots share
+  structure on the same rule). Culling inside `renderStatic` uses `this.sw/sh`;
+  screen-anchored effects (vignette) go in `render()`. Pins/plates/seals are cached
+  sprites (`invalidate()` clears them); above `CROWD` (90) people on screen only the
+  hovered/selected token gets a name plate (exports show all).
+- **Writes are batched.** Style settings go through the store's `persistSetting(key,
+  value)` (per-key, ~300 ms, held while a pointer is down) — never `settings:set` per
+  input tick; anything that changes the active project calls `flushSettingWrites()`
+  first (`runWithCurtain` does). The web backend (`api/backends/local.ts`) coalesces
+  IndexedDB saves (250 ms quiet, ≤ 1.5 s) and writes through while the page is hidden;
+  `flushLocalDB()` is exported. Batch trait writes build ONE `ValueIndex`
+  (`buildValueIndex(db)`, fields.ts) per batch and pass it to every `upsertValue` /
+  `removeValue` / `recomputeSnapshots` / `applyPersonPayload` call (never keep it past
+  the batch). Store reloads use `adoptRows` (`store/reconcile.ts`) so unchanged slices
+  keep their objects. Big-array watchers use `deep: 1` (rows are replaced, never
+  edited in place).
+- **DOM mediums at scale:** the Evidence Board (> `OVERVIEW_MIN` 250 people, zoomed
+  out) and Bubbles (> `DOT_CANVAS_MIN` 300) paint on one canvas — new far-zoom visuals
+  go in `drawOverview` / `drawDots` too. Showcase mediums positioned by code must
+  remember the `.a11y-li` (`display: contents`) wrapper: its first child is the item.
+  Name sorting uses `nameCollator` from `people/personSearch.ts`, never
+  `localeCompare(…, options)` inside a comparator. Per-frame visuals write to the DOM
+  (or `ui/CountUp.js`), never through reactive refs; decorations repeated per card
+  animate only on `:hover`/`:focus-within`; shell chrome animations are
+  transform/opacity-only or play a fixed number of times; no `transition: all`.
+- **Scrolling lists (2026-11-30, Directory grid + Relationships table):** a scroll container
+  carries `will-change: scroll-position` — below a 1.5 device scale Chrome won't composite a
+  transparent scroller, so every frame repainted + re-layerized the list. Window computeds
+  are PRIMITIVE (only change on a row crossing); items sit at their own absolute spot
+  (never a shared translated block — every item repaints when it shifts) and take no
+  per-item inherited custom property that changes per window shift (`--i` only while the
+  entrance plays). While scrolling, `is-scrolling` (set via classList, settled after
+  150 ms AND two quiet rAFs — timer-only flapped on slow frames) turns item hover off.
+  Fast flings render entering items as **scroll-seek skeletons** (`seekStep` /
+  `pickHydration` in `people/peopleLayout.js`, `useVirtualGrid`; rows: `RelationshipsView`
+  + `relationships/RelRow.vue`), hydrated a row per frame, on-screen first. Card faces keep
+  hover-only layers out of the paint tree at rest (`display: none` + `@starting-style` /
+  `allow-discrete` fades), no resting 3D transform, no per-card `backdrop-filter`, and never
+  an always-running animation on an `<svg>` (SVG animations never run on the compositor —
+  wrap the icon in an HTML box). Bench recipe: memory note on driving the app.
+- `ui/SearchField.vue` height = `--sf-h` if set (on it or an ancestor), else its size's
+  `--ctl-*` step. Ctrl+K opens the command palette (people + commands, ranking in
+  `lib/paletteSearch.ts`); `/` focuses search in Directory, Relationships and Projects
+  (`people/useSlashSearch.js`).
 
 **The 水墨 Ink theme** — a third app theme (`store.theme === 'ink'`; `store.isInk`,
 `store.isLightTheme` = light OR ink — pass that to renderers' `setTheme(isLight)`,

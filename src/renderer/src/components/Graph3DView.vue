@@ -140,7 +140,10 @@ import { useKinship } from './kinship/useKinship'
 const props = defineProps({
   sceneId: { type: String, default: null },
   working: { type: Object, default: null }, // the scene's live working copy {positions, config}
-  searchQuery: { type: String, default: '' }
+  searchQuery: { type: String, default: '' },
+  // false while another view (or a full-screen page) covers the graph: the
+  // simulation parks and the renderer draws nothing until it is back.
+  active: { type: Boolean, default: true }
 })
 const emit = defineEmits(['persist'])
 
@@ -180,6 +183,20 @@ const altSelectionText = computed(() => {
       .join(', ')
   })
 })
+
+// Layout size in CSS px, ignoring CSS transforms: the graph layer fades in at
+// scale(1.02), and sizing the renderer from the transformed bounding rect left
+// the picture out of step with the pointer (see areaSize in GraphCanvas.vue).
+function layoutSize(el) {
+  const r = el.getBoundingClientRect()
+  const w = el.offsetWidth,
+    h = el.offsetHeight
+  return {
+    width: Math.abs(r.width - w) < 1 ? r.width : w,
+    height: Math.abs(r.height - h) < 1 ? r.height : h
+  }
+}
+
 function altRowText(r) {
   const parts = [r.years ? `${r.name} (${r.years})` : r.name]
   if (r.parents.length) parts.push(t('a11y.graph.altParents', { names: r.parents.join(', ') }))
@@ -499,6 +516,19 @@ function repelLinksForce() {
   return force
 }
 
+let simParked = false
+watch(
+  () => props.active,
+  (on) => {
+    renderer?.setHidden(!on)
+    if (on && simParked && sim) {
+      simParked = false
+      if (sim.alpha() > sim.alphaMin()) sim.restart()
+    }
+    if (on) minimapRef.value?.redraw()
+  }
+)
+
 function buildSim() {
   const g = gs()
   sim = forceSimulation([], 3)
@@ -520,6 +550,13 @@ function buildSim() {
     .force('collide', forceCollide(g.nodeRadius + 24))
     .alpha(0)
     .on('tick', () => {
+      // Hidden (another view is up): park the simulation on its first tick;
+      // it resumes, alpha intact, when the graph is shown again.
+      if (!props.active) {
+        sim.stop()
+        simParked = true
+        return
+      }
       renderer?.requestRedraw()
       minimapRef.value?.redraw()
     })
@@ -909,7 +946,7 @@ function onKeydown(e) {
 // ── Lifecycle ────────────────────────────────────────────────────────────────
 onMounted(() => {
   const container = containerEl.value
-  const { width, height } = container.getBoundingClientRect()
+  const { width, height } = layoutSize(container)
   renderer = new Graph3DRenderer({
     glCanvas: glCanvasEl.value,
     overlayCanvas: overlayEl.value,
@@ -929,6 +966,7 @@ onMounted(() => {
     }
   })
   renderer.resize(Math.max(width, 1), Math.max(height, 1))
+  renderer.setHidden(!props.active)
   applyTheme()
   buildSim()
   enterScene()
@@ -948,7 +986,7 @@ onMounted(() => {
   reduceMq?.addEventListener?.('change', onReduceChange)
 
   resizeObserver = new ResizeObserver(() => {
-    const r = container.getBoundingClientRect()
+    const r = layoutSize(container)
     if (r.width > 0 && r.height > 0) renderer.resize(r.width, r.height)
   })
   resizeObserver.observe(container)

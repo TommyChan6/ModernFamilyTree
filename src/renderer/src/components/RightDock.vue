@@ -61,10 +61,7 @@
     >
       <template v-if="person">
         <div class="insp-hero">
-          <div
-            class="insp-avatar"
-            :style="{ background: avatarGradient(person.gender, person.id) }"
-          >
+          <div class="insp-avatar" :style="{ background: avatarGradient(person) }">
             <img
               v-if="person.primary_image && imageUrl(person.primary_image)"
               class="insp-avatar-img"
@@ -98,7 +95,32 @@
           </div>
         </div>
 
-        <div v-if="store.caps.tags" class="insp-section">
+        <!-- Family: direct ties as chips — one click walks the tree -->
+        <div v-if="kinGroups.length || kin.others" class="insp-section insp-kin">
+          <div class="insp-label">{{ t('dock.family') }}</div>
+          <div v-for="g in kinGroups" :key="g.key" class="kin-row">
+            <span class="kin-role">{{ g.label }}</span>
+            <span class="kin-chips">
+              <button
+                v-for="p in g.people"
+                :key="p.id"
+                type="button"
+                class="chip kin-chip"
+                :title="t('dock.selectKin', { name: p.name || t('directory.common.unnamed') })"
+                @click="store.selectPerson(p.id, { modal: false })"
+              >
+                <span class="kin-dot" :style="{ background: dotColor(p) }"></span>
+                <span class="kin-name">{{ p.name || t('directory.common.unnamed') }}</span>
+              </button>
+              <span v-if="g.more" class="kin-more">+{{ g.more }}</span>
+            </span>
+          </div>
+          <div v-if="kin.others" class="kin-others">
+            {{ t('dock.otherTies', { n: kin.others }) }}
+          </div>
+        </div>
+
+        <div v-if="store.caps.tags && !store.readOnly" class="insp-section">
           <div class="insp-label">{{ t('dock.tags') }}</div>
           <TagChipsEditor :entity-id="person.id" />
         </div>
@@ -107,7 +129,12 @@
           <button type="button" class="btn btn-ghost btn-sm" @click="store.selectPerson(person.id)">
             {{ t('dock.openProfile') }}
           </button>
-          <button type="button" class="btn btn-primary btn-sm" @click="store.openForm(person)">
+          <button
+            v-if="!store.readOnly"
+            type="button"
+            class="btn btn-primary btn-sm"
+            @click="store.openForm(person)"
+          >
             <UiIcon name="pencil" :size="14" />
             {{ t('dock.edit') }}
           </button>
@@ -144,6 +171,8 @@ import RightSidebar from './RightSidebar.vue'
 import TagChipsEditor from './TagChipsEditor.vue'
 import { inkAvatarBg } from './ui/inkChrome'
 import { medievalAvatarBg } from '../lib/medievalArt'
+import { nodeColor } from './graph/linkHelpers.js'
+import { closeKin } from '../lib/closeKin'
 import UiIcon from './ui/UiIcon.js'
 
 // The tabbed, collapsible right dock: Inspector (selection details + quick
@@ -156,6 +185,40 @@ defineProps({ collapsed: { type: Boolean, default: false } })
 defineEmits(['toggle-collapse'])
 
 const person = computed(() => store.selectedPerson)
+
+// ── Family strip (lib/closeKin.ts): only computed while the Inspector shows
+// someone, one pass over the bonds + one over the people.
+const KIN_CAP = 8
+const kin = computed(() =>
+  store.inspectorTab === 'inspector' && person.value
+    ? closeKin(person.value.id, store.relationships, store.relTypeRoles)
+    : { parents: [], partners: [], children: [], siblings: [], others: 0 }
+)
+const kinGroups = computed(() => {
+  const k = kin.value
+  const groups = [
+    { key: 'parents', ids: k.parents },
+    { key: 'partners', ids: k.partners },
+    { key: 'siblings', ids: k.siblings },
+    { key: 'children', ids: k.children }
+  ].filter((g) => g.ids.length)
+  if (!groups.length) return []
+  const want = new Set(groups.flatMap((g) => g.ids.slice(0, KIN_CAP)))
+  const byId = new Map()
+  for (const p of store.persons) if (want.has(p.id)) byId.set(p.id, p)
+  return groups.map((g) => ({
+    key: g.key,
+    label: t('dock.kin.' + g.key),
+    people: g.ids
+      .slice(0, KIN_CAP)
+      .map((id) => byId.get(id))
+      .filter(Boolean),
+    more: Math.max(0, g.ids.length - KIN_CAP)
+  }))
+})
+function dotColor(p) {
+  return nodeColor(p.gender, store.graphSettings, p.gender_t)
+}
 
 function imageUrl(filename) {
   return api.getImageUrl(filename) || ''
@@ -171,12 +234,12 @@ function initials(name) {
     .toUpperCase()
 }
 
-function avatarGradient(gender, id) {
-  if (store.isInk) return inkAvatarBg(gender)
-  if (store.isMedieval) return medievalAvatarBg(gender, id) // their coat of arms
-  if (gender === 'male') return 'linear-gradient(135deg, #3a7bd5, #2351a0)'
-  if (gender === 'female') return 'linear-gradient(135deg, #c95fa0, #923075)'
-  return 'linear-gradient(135deg, #5c6bc0, #3c4a9e)'
+// The Style Studio's shared gender palette (as on the graph's nodes).
+function avatarGradient(p) {
+  if (store.isInk) return inkAvatarBg(p.gender)
+  if (store.isMedieval) return medievalAvatarBg(p.gender, p.id) // their coat of arms
+  const c = nodeColor(p.gender, store.graphSettings, p.gender_t)
+  return `linear-gradient(135deg, ${c}, color-mix(in srgb, ${c} 68%, #000))`
 }
 </script>
 
@@ -345,6 +408,48 @@ function avatarGradient(gender, id) {
 .insp-section {
   display: flex;
   flex-direction: column;
+}
+
+.insp-kin {
+  gap: 6px;
+}
+.kin-row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+.kin-role {
+  flex: 0 0 64px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--t3);
+}
+.kin-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  min-width: 0;
+}
+.kin-chip {
+  max-width: 100%;
+  min-height: var(--ctl-xs);
+  padding: 0 9px 0 7px;
+}
+.kin-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.kin-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.kin-more,
+.kin-others {
+  font-size: var(--fs-xs);
+  color: var(--t3);
+  align-self: center;
 }
 
 .insp-actions {

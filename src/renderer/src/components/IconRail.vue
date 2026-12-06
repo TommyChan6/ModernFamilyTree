@@ -27,6 +27,7 @@
     <div class="rail-sep"></div>
 
     <button
+      v-if="!store.readOnly"
       class="rail-btn rail-add"
       :aria-label="t('rail.addPerson')"
       aria-keyshortcuts="Alt+N"

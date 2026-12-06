@@ -1,6 +1,8 @@
 import { defineStore } from 'pinia'
-import { ref, computed, watch, nextTick } from 'vue'
-import { api, onUndoableMutation } from '../api'
+import { ref, computed, watch, nextTick, toRaw } from 'vue'
+import { reconcileRows } from './reconcile'
+import { api, onUndoableMutation, onReadOnlyRefusal } from '../api'
+import { beginVisit, endVisit } from '../api/visit'
 import { planHasFeature } from '../../../shared/auth'
 import { isPaidPlan, planHasPerk } from '../../../shared/billing'
 import { setSessionToken, clearSessionToken, getSessionToken } from '../api/session'
@@ -8,6 +10,8 @@ import { latestDataYear } from './currentYear.js'
 import { locale, setLocale, isSupportedLocale, translate } from '../i18n'
 import { defaultNameLabel } from '../lib/dataLabels'
 import { accentVars, normalizeHex, DEFAULT_ACCENT } from '../lib/accent.js'
+import { DEFAULT_ICON_STYLE, isIconStyle } from '../lib/iconStyles'
+import { LOADER_SETTINGS } from '../components/loader/loaderMotions'
 import { revealTransition } from '../lib/themeReveal.js'
 import { installInkAssets } from '../lib/inkArt'
 import { installMedievalAssets } from '../lib/medievalArt'
@@ -15,6 +19,7 @@ import { toast } from '../lib/dialogs.js'
 import { resolveAuras } from '../../../shared/auras'
 import { computeFingerprintFeatures } from '../../../shared/fingerprint'
 import { dynamicsPalette as resolveDynamicsPalette } from '../../../shared/sentiment'
+import { sanitizeLineLooks } from '../components/graph/lineLooks'
 
 /** Validate the saved Sheet layout JSON: widths are clamped positive numbers,
  *  hidden is a string list, sort is { key, dir: ±1 } or null. Anything else
@@ -101,7 +106,7 @@ export const useMainStore = defineStore('main', () => {
   // theme with calligraphy and a cinnabar accent (styles/ink.css,
   // lib/inkArt.ts); medieval is an illuminated codex on vellum with lapis and
   // gold (styles/medieval.css, lib/medievalArt.ts).
-  const theme = ref('dark')
+  const theme = ref('light') // new installs open on the Imperial paper theme
   const THEMES = ['dark', 'light', 'ink', 'medieval']
   /** Renderers' `isLight` flag — ink and medieval paint on pale paper too. */
   const isLightTheme = computed(() => theme.value !== 'dark')
@@ -111,6 +116,11 @@ export const useMainStore = defineStore('main', () => {
   // off (session only).
   const returnTheme = ref('light')
   const accent = ref(DEFAULT_ACCENT) // user accent color (hex) — see lib/accent.js
+  // How icons are drawn (lib/iconStyles.ts, styles/iconStyles.css) and what the
+  // loading screen plays (components/loader/) — device-level, like the theme.
+  const iconStyle = ref(DEFAULT_ICON_STYLE)
+  const loaderMotion = ref('weave') // a LOADER_MOTIONS id, or 'rotate'
+  const loadingTips = ref(true)
   const settingsOpen = ref(false) // the Style Studio (components/style/StyleStudio.vue)
   // Which studio layer is in front: 'view' (this view's own style) or 'app'
   // (the foundation every view paints on). Session only.
@@ -120,6 +130,12 @@ export const useMainStore = defineStore('main', () => {
   const userPageOpen = ref(false) // the full-screen profile / account page
   const projectsPageOpen = ref(false) // the full-screen Projects library page
   const browsePageOpen = ref(false) // the full-screen Browse (community trees) page
+  // A read-only VISIT of someone else's shared tree (opened from Browse; see
+  // api/visit.ts). null when the viewer is in their own project, else
+  // { project, browseId, title, author, returnProjectId, returnView }.
+  const visiting = ref(null)
+  /** True while visiting: every edit affordance hides and data writes are refused. */
+  const readOnly = computed(() => visiting.value !== null)
   // Monetization (src/shared/billing.ts, docs/MONETIZATION.md): the pricing /
   // checkout dialog, plus the server's view of the account's subscription.
   const pricingOpen = ref(false)
@@ -238,6 +254,9 @@ export const useMainStore = defineStore('main', () => {
     nodeDecor: 'none', // none|aura|runes|orbit|burst|pulse|enso
     decorColor: '#d4af37',
     linkRoute: 'organic', // organic|straight|arc|elbow|trident|circuit|wave|bezier|brush
+    // How each relationship's line is painted — start · main line · end, for every
+    // relationship ('*') and per relationship type (components/graph/lineLooks.ts).
+    lineLooks: {},
     ambientFx: 'none', // none|fireflies|stars|petals|snow|embers|rain|motes|mist|plum
     ambientColorA: '#ffd27a',
     ambientColorB: '#7ac9ff',
@@ -319,7 +338,12 @@ export const useMainStore = defineStore('main', () => {
   const personCount = computed(() => persons.value.length)
   const coupleCount = computed(() => relationships.value.filter((r) => r.type === 'spouse').length)
   const activeProject = computed(
-    () => projects.value.find((p) => p.id === activeProjectId.value) || null
+    () =>
+      (visiting.value && visiting.value.project.id === activeProjectId.value
+        ? visiting.value.project
+        : null) ||
+      projects.value.find((p) => p.id === activeProjectId.value) ||
+      null
   )
   const groupsScenes = computed(() => scenes.value.filter((s) => s.view === 'groups'))
   const graphScenes = computed(() => scenes.value.filter((s) => s.view === 'graph'))
@@ -428,16 +452,20 @@ export const useMainStore = defineStore('main', () => {
       views:
         m === 'simple'
           ? ['graph', 'directory']
-          : [
-              'graph',
-              'directory',
-              'relationships',
-              'timeline',
-              'groups',
-              'map',
-              // The experimental Character view rides the same gate as Space 3D
-              ...(labs && allow('character') ? ['character'] : [])
-            ],
+          : visiting.value
+            ? // A visit shows the tree's read-only views; the Map and Character
+              // makers are editors (and shared trees don't carry maps yet).
+              ['graph', 'directory', 'relationships', 'timeline', 'groups']
+            : [
+                'graph',
+                'directory',
+                'relationships',
+                'timeline',
+                'groups',
+                'map',
+                // The experimental Character view rides the same gate as Space 3D
+                ...(labs && allow('character') ? ['character'] : [])
+              ],
       scenes: m !== 'simple',
       typePicker: m !== 'simple',
       focus: m !== 'simple',
@@ -491,15 +519,26 @@ export const useMainStore = defineStore('main', () => {
     if (mode === 'simple') settingsOpen.value = false
   }
 
-  const hasUnsavedChanges = computed(() => {
-    if (!checkpoint.value) return false // nothing to diverge from — first Save creates it
-    const current = arrangementFingerprint(scenes.value, sceneTags.value, userCurrentYear.value)
-    const saved = arrangementFingerprint(
-      Object.values(checkpoint.value.scenes || {}),
-      Object.values(checkpoint.value.scene_tags || {}),
-      checkpoint.value.userCurrentYear
+  // The checkpoint's side only changes on Save/load — cached on its own so each
+  // scene autosave serializes one arrangement, not two. Raw reads: the
+  // fingerprint walks every position of every scene, and going through the
+  // reactive proxies (thousands of tracked gets per scene) was the bulk of it.
+  const checkpointFingerprint = computed(() => {
+    const cp = checkpoint.value
+    if (!cp) return null
+    return arrangementFingerprint(
+      Object.values(toRaw(cp).scenes || {}),
+      Object.values(toRaw(cp).scene_tags || {}),
+      cp.userCurrentYear
     )
-    return current !== saved
+  })
+  const hasUnsavedChanges = computed(() => {
+    const saved = checkpointFingerprint.value
+    if (saved == null) return false // nothing to diverge from — first Save creates it
+    // Track the lists (and each row's identity) reactively, then read raw.
+    const sceneList = scenes.value.map((s) => toRaw(s))
+    const placements = sceneTags.value.map((st) => toRaw(st))
+    return arrangementFingerprint(sceneList, placements, userCurrentYear.value) !== saved
   })
 
   // The Groups view's display list: every tag placed in the active groups
@@ -531,6 +570,7 @@ export const useMainStore = defineStore('main', () => {
   // full even on instant operations, and comes down once the work is done.
   async function runWithCurtain(kind, label, task, opts = {}) {
     const { min = 900, sub = '' } = opts
+    flushSettingWrites() // pending style writes belong to the project we're leaving
     curtain.value = { active: true, kind, label, sub }
     const started = Date.now()
     try {
@@ -611,6 +651,8 @@ export const useMainStore = defineStore('main', () => {
   // Drop everything owned by the account so the next sign-in starts clean.
   // Shared by native logout and the Supabase signed-out transition.
   function clearWorkspace() {
+    endVisit()
+    visiting.value = null
     projects.value = []
     fingerprints.value = {}
     fingerprintProjectId.value = null
@@ -925,16 +967,29 @@ export const useMainStore = defineStore('main', () => {
   }
 
   async function deleteProject(id) {
+    flushSettingWrites()
     const res = await api.invoke('projects:delete', { id })
     if (res.success) {
       projects.value = projects.value.filter((p) => p.id !== id)
-      if (res.data.newActiveProjectId) {
+      if (visiting.value) {
+        // Mid-visit the workspace isn't the deleted project: just make sure
+        // leaving the visit lands somewhere that still exists.
+        if (visiting.value.returnProjectId === id) {
+          visiting.value = { ...visiting.value, returnProjectId: res.data.newActiveProjectId }
+        }
+      } else if (res.data.newActiveProjectId) {
         await switchProject(res.data.newActiveProjectId)
       }
     }
   }
 
   async function switchProject(id) {
+    if (visiting.value) {
+      // Leaving a visit for one of the viewer's own projects.
+      if (id === visiting.value.returnProjectId) return exitVisit({ toBrowse: false })
+      endVisit()
+      visiting.value = null
+    }
     if (id === activeProjectId.value) return
     const target = projects.value.find((p) => p.id === id)
     await runWithCurtain(
@@ -1058,6 +1113,7 @@ export const useMainStore = defineStore('main', () => {
         /* stale value — keep the default */
       }
     }
+    restoredGraph.lineLooks = sanitizeLineLooks(restoredGraph.lineLooks)
     graphSettings.value = restoredGraph
     const restoredTimeline = { ...TIMELINE_SETTING_DEFAULTS }
     for (const key of Object.keys(TIMELINE_SETTING_DEFAULTS)) {
@@ -1215,6 +1271,14 @@ export const useMainStore = defineStore('main', () => {
     journalTick.value++
   }
 
+  /** Assign a re-fetched row list to a store ref only if its content changed;
+   *  unchanged rows keep their previous objects (store/reconcile.ts). */
+  function adoptRows(target, rows) {
+    const prev = toRaw(target.value)
+    const next = reconcileRows(prev, rows)
+    if (next !== prev) target.value = next
+  }
+
   /** Re-fetch every data slice a history restore can touch (arrangement state
    *  — scenes, settings — is outside the undo scope) and drop selections that
    *  no longer resolve. */
@@ -1242,19 +1306,21 @@ export const useMainStore = defineStore('main', () => {
       api.invoke('eras:getAll'),
       api.invoke('events:getAll')
     ])
-    if (personsRes.success) persons.value = personsRes.data
+    // adoptRows: only the slices the step actually changed are re-assigned, so
+    // undoing a rename doesn't make every view rebuild its links, groups, …
+    if (personsRes.success) adoptRows(persons, personsRes.data)
     if (fieldsRes.success) {
-      fieldDefs.value = fieldsRes.data.defs
-      fieldValues.value = fieldsRes.data.values
+      adoptRows(fieldDefs, fieldsRes.data.defs)
+      adoptRows(fieldValues, fieldsRes.data.values)
     }
-    if (relsRes.success) relationships.value = relsRes.data
-    if (relTypesRes.success) relTypes.value = relTypesRes.data
-    if (tagsRes.success) tags.value = tagsRes.data
-    if (entityTagsRes.success) entityTags.value = entityTagsRes.data
-    if (sceneTagsRes.success) sceneTags.value = sceneTagsRes.data
-    if (charactersRes.success) characters.value = charactersRes.data
-    if (erasRes.success) eras.value = erasRes.data
-    if (eventsRes.success) events.value = eventsRes.data
+    if (relsRes.success) adoptRows(relationships, relsRes.data)
+    if (relTypesRes.success) adoptRows(relTypes, relTypesRes.data)
+    if (tagsRes.success) adoptRows(tags, tagsRes.data)
+    if (entityTagsRes.success) adoptRows(entityTags, entityTagsRes.data)
+    if (sceneTagsRes.success) adoptRows(sceneTags, sceneTagsRes.data)
+    if (charactersRes.success) adoptRows(characters, charactersRes.data)
+    if (erasRes.success) adoptRows(eras, erasRes.data)
+    if (eventsRes.success) adoptRows(events, eventsRes.data)
     const alive = new Set(persons.value.map((p) => p.id))
     selectedPersonIds.value = selectedPersonIds.value.filter((id) => alive.has(id))
     if (selectedPersonId.value && !alive.has(selectedPersonId.value)) {
@@ -1435,11 +1501,13 @@ export const useMainStore = defineStore('main', () => {
       api.invoke('fields:list'),
       withPersons ? api.invoke('persons:getAll') : Promise.resolve(null)
     ])
+    // Most callers changed one person or one def: keep every untouched slice
+    // (and row object) so views don't rebuild for data that didn't move.
     if (fieldsRes.success) {
-      fieldDefs.value = fieldsRes.data.defs
-      fieldValues.value = fieldsRes.data.values
+      adoptRows(fieldDefs, fieldsRes.data.defs)
+      adoptRows(fieldValues, fieldsRes.data.values)
     }
-    if (personsRes?.success) persons.value = personsRes.data
+    if (personsRes?.success) adoptRows(persons, personsRes.data)
   }
 
   async function createFieldDef(data) {
@@ -2009,6 +2077,10 @@ export const useMainStore = defineStore('main', () => {
   }
 
   function openForm(person = null) {
+    if (readOnly.value) {
+      notifyReadOnly()
+      return
+    }
     editingPerson.value = person || null
     formOpen.value = true
   }
@@ -2093,6 +2165,97 @@ export const useMainStore = defineStore('main', () => {
   function toggleBrowsePage(open) {
     browsePageOpen.value = typeof open === 'boolean' ? open : !browsePageOpen.value
   }
+
+  // ── Visits (read-only tours of shared trees — api/visit.ts) ───────────────
+  // Same UI reset a project switch does, so no selection/dialog carries over.
+  function resetProjectUi() {
+    selectedPersonId.value = null
+    selectedPersonIds.value = []
+    selectedRelationshipIds.value = []
+    marqueeActive.value = false
+    modalOpen.value = false
+    formOpen.value = false
+    editingPerson.value = null
+    relPopup.value = null
+    userCurrentYear.value = null
+  }
+
+  /** Open a shared tree read-only in the real views. `file` is a project file
+   *  (Browse builds it with toProjectFile); `meta` = { browseId, title,
+   *  author } for the visit banner; `portraits` = [[personIndex, url]]. */
+  async function visitTree({ file, portraits = [], meta = {} }) {
+    let result = { success: false, error: '' }
+    await runWithCurtain(
+      'switch',
+      translate('storeMsg.opening', { name: meta.title || file?.project?.name || '' }),
+      async () => {
+        const res = await beginVisit(JSON.parse(JSON.stringify(file)), { portraits })
+        result = res
+        if (!res.success) return
+        const returnProjectId = visiting.value
+          ? visiting.value.returnProjectId
+          : activeProjectId.value
+        const returnView = visiting.value ? visiting.value.returnView : activeView.value
+        visiting.value = {
+          project: res.data,
+          browseId: meta.browseId || null,
+          title: meta.title || res.data.name,
+          author: meta.author || null,
+          // The owner's access mode allows downloads → image export is fine too.
+          canExport: !!meta.canExport,
+          returnProjectId,
+          returnView
+        }
+        activeProjectId.value = res.data.id
+        resetProjectUi()
+        timeDrag.value = false // retiming writes birth/death — not for visitors
+        settingsOpen.value = false
+        browsePageOpen.value = false
+        projectsPageOpen.value = false
+        userPageOpen.value = false
+        activeView.value = 'graph'
+        await loadAll()
+      },
+      { min: 850, sub: translate('storeMsg.loadingData') }
+    )
+    return result
+  }
+
+  /** End the visit and go back to the viewer's own project. `toBrowse`
+   *  reopens the Browse page (on the tree they were looking at). */
+  async function exitVisit({ toBrowse = true } = {}) {
+    const v = visiting.value
+    if (!v) return
+    await runWithCurtain(
+      'switch',
+      translate('visit.leaving'),
+      async () => {
+        endVisit()
+        visiting.value = null
+        activeProjectId.value = v.returnProjectId
+        resetProjectUi()
+        await loadAll()
+        if (caps.value.views.includes(v.returnView)) activeView.value = v.returnView
+        if (toBrowse) {
+          browseReturnId.value = v.browseId
+          browsePageOpen.value = true
+        }
+      },
+      { min: 650, sub: translate('storeMsg.loadingData') }
+    )
+  }
+  // Which Browse tree to reopen after a visit (BrowsePage consumes + clears it).
+  const browseReturnId = ref(null)
+
+  // One gentle note per burst of refused edits (a drag or paste can fire many).
+  let readOnlyToastAt = 0
+  function notifyReadOnly() {
+    const now = Date.now()
+    if (now - readOnlyToastAt < 2500) return
+    readOnlyToastAt = now
+    toast(translate('visit.readOnlyToast'), { tone: 'info', icon: 'lock' })
+  }
+  onReadOnlyRefusal(() => notifyReadOnly())
 
   // ── Monetization ───────────────────────────────────────────────────────────
   // Plan perks (not caps flags): paid plans are ad-free and wear a badge.
@@ -2208,6 +2371,27 @@ export const useMainStore = defineStore('main', () => {
     setTheme(theme.value === 'medieval' ? returnTheme.value || 'light' : 'medieval', opts)
   }
 
+  /** Pick the icon family (Style Studio → Icons); <html data-icon-style> drives the CSS. */
+  function setIconStyle(id, { persist = true } = {}) {
+    if (!isIconStyle(id)) return
+    iconStyle.value = id
+    document.documentElement.dataset.iconStyle = id
+    if (persist) api.invoke('globalSettings:set', { key: 'iconStyle', value: id })
+  }
+
+  /** Pick the loading-screen animation: one motion, or 'rotate' through them. */
+  function setLoaderMotion(id, { persist = true } = {}) {
+    if (!LOADER_SETTINGS.includes(id)) return
+    loaderMotion.value = id
+    if (persist) api.invoke('globalSettings:set', { key: 'loaderMotion', value: id })
+  }
+
+  /** Show a tip on loading screens (on by default). */
+  function setLoadingTips(on, { persist = true } = {}) {
+    loadingTips.value = !!on
+    if (persist) api.invoke('globalSettings:set', { key: 'loadingTips', value: on ? 'on' : 'off' })
+  }
+
   /** Switch the person profile's presentation and remember it for this project. */
   function setProfileStyle(id) {
     if (!PROFILE_STYLES.includes(id) || id === profileStyle.value) return
@@ -2248,23 +2432,71 @@ export const useMainStore = defineStore('main', () => {
     api.invoke('settings:set', { key: 'wheelSlots', value: JSON.stringify(wheelSlots.value) })
   }
 
+  // Style controls fire on every input tick, and each settings:set rewrites
+  // the WHOLE database (desktop: the JSON file; web: an IndexedDB clone) — a
+  // slider drag in a big project meant dozens of full saves a second. The
+  // reactive value still updates at once; the write is coalesced per key and
+  // lands ~300 ms after the last tick — and never while a pointer is still
+  // held (a janky drag can leave 300 ms between ticks). Anything that changes
+  // the active project (curtains, deletes) flushes first, since the server
+  // scopes the key by the project active when the write arrives.
+  const pendingSettingWrites = new Map()
+  let settingWriteTimer = 0
+  let pointerHeld = false
+  function scheduleSettingWrites() {
+    clearTimeout(settingWriteTimer)
+    settingWriteTimer = setTimeout(() => {
+      if (pointerHeld) scheduleSettingWrites()
+      else flushSettingWrites()
+    }, 300)
+  }
+  function persistSetting(key, value) {
+    pendingSettingWrites.set(key, value)
+    scheduleSettingWrites()
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pointerdown', () => (pointerHeld = true), true)
+    const release = () => {
+      pointerHeld = false
+      if (pendingSettingWrites.size) scheduleSettingWrites()
+    }
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('blur', release)
+  }
+  function flushSettingWrites() {
+    clearTimeout(settingWriteTimer)
+    settingWriteTimer = 0
+    if (!pendingSettingWrites.size) return
+    const batch = [...pendingSettingWrites]
+    pendingSettingWrites.clear()
+    for (const [key, value] of batch) api.invoke('settings:set', { key, value })
+  }
+  if (typeof window !== 'undefined') {
+    window.addEventListener('pagehide', flushSettingWrites)
+    // Mobile browsers may kill a backgrounded tab without a pagehide.
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flushSettingWrites()
+    })
+  }
+
   function updateTimelineSetting(key, value) {
     timelineSettings.value = { ...timelineSettings.value, [key]: value }
-    api.invoke('settings:set', { key: `timeline_${key}`, value: JSON.stringify(value) })
+    persistSetting(`timeline_${key}`, JSON.stringify(value))
   }
   /** Apply several timeline settings at once (looks, chapter resets) — one
    *  reactive update, then persist each key. */
   function applyTimelineSettings(patch) {
     timelineSettings.value = { ...timelineSettings.value, ...patch }
     for (const [key, value] of Object.entries(patch))
-      api.invoke('settings:set', { key: `timeline_${key}`, value: JSON.stringify(value) })
+      persistSetting(`timeline_${key}`, JSON.stringify(value))
   }
   /** Apply Groups view style settings (one control, a chapter reset) — one
    *  reactive update, then persist each key. */
   function applyGroupsSettings(patch) {
     groupsSettings.value = { ...groupsSettings.value, ...patch }
     for (const [key, value] of Object.entries(patch))
-      api.invoke('settings:set', { key: `groups_${key}`, value: JSON.stringify(value) })
+      persistSetting(`groups_${key}`, JSON.stringify(value))
   }
   function updateGroupsSetting(key, value) {
     applyGroupsSettings({ [key]: value })
@@ -2276,7 +2508,7 @@ export const useMainStore = defineStore('main', () => {
 
   function updateGraphSetting(key, value) {
     graphSettings.value[key] = value
-    api.invoke('settings:set', { key: `graph_${key}`, value: JSON.stringify(value) })
+    persistSetting(`graph_${key}`, JSON.stringify(value))
   }
 
   /** Apply several graph settings at once (theme presets) — one reactive
@@ -2284,7 +2516,7 @@ export const useMainStore = defineStore('main', () => {
   function applyGraphSettings(patch) {
     graphSettings.value = { ...graphSettings.value, ...patch }
     for (const [key, value] of Object.entries(patch))
-      api.invoke('settings:set', { key: `graph_${key}`, value: JSON.stringify(value) })
+      persistSetting(`graph_${key}`, JSON.stringify(value))
   }
 
   function resetGraphSettings() {
@@ -2395,6 +2627,12 @@ export const useMainStore = defineStore('main', () => {
     toggleProjectsPage,
     browsePageOpen,
     toggleBrowsePage,
+    visiting,
+    readOnly,
+    visitTree,
+    exitVisit,
+    browseReturnId,
+    notifyReadOnly,
     pricingOpen,
     pricingContext,
     billingCatalog,
@@ -2446,6 +2684,12 @@ export const useMainStore = defineStore('main', () => {
     setCardStyle,
     profileStyle,
     setProfileStyle,
+    iconStyle,
+    setIconStyle,
+    loaderMotion,
+    setLoaderMotion,
+    loadingTips,
+    setLoadingTips,
     viewMode,
     setViewMode,
     sheetPrefs,
@@ -2469,6 +2713,7 @@ export const useMainStore = defineStore('main', () => {
     deletePersons,
     createPersons,
     refreshFields,
+    flushSettingWrites,
     createFieldDef,
     updateFieldDef,
     deleteFieldDef,

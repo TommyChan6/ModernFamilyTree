@@ -30,22 +30,12 @@
           <button
             type="button"
             class="cp-follow"
-            :class="{ on: following, burst }"
+            :class="{ on: following }"
             :aria-pressed="following"
-            @click="toggleFollow"
-            @animationend="burst = false"
+            @click="signals.toggleFollow(profile.id)"
           >
-            <UiIcon :name="following ? 'check' : 'plus'" :size="16" />
-            <span class="cp-follow-face">{{
-              following ? t('browse.profile.following') : t('browse.profile.follow')
-            }}</span>
-            <i
-              v-for="n in 8"
-              :key="n"
-              class="cp-spark"
-              aria-hidden="true"
-              :style="{ '--a': n * 45 + 'deg' }"
-            ></i>
+            <UiIcon v-if="following" name="check" :size="14" />
+            {{ following ? t('browse.profile.following') : t('browse.profile.follow') }}
           </button>
         </div>
         <div v-if="profile.badges.length" class="cp-badges">
@@ -80,13 +70,12 @@
         <h3 class="cp-sub">{{ t('browse.profile.theirTrees') }}</h3>
         <div class="cp-trees">
           <BrowseCard
-            v-for="(p, i) in trees"
+            v-for="p in trees"
             :key="p.id"
             :project="p"
             :author="profile"
             :liked="signals.isLiked(p.id)"
             :saved="signals.isSaved(p.id)"
-            :delay="i * 70"
             compact
             @open="emit('open', $event)"
             @like="signals.toggleLike($event)"
@@ -134,11 +123,6 @@ const joined = computed(() => {
     new Date(y, m - 1, 1)
   )
 })
-const burst = ref(false)
-
-function toggleFollow() {
-  if (props.signals.toggleFollow(props.profile.id)) burst.value = true
-}
 function compactNum(n) {
   return new Intl.NumberFormat(locale.value, {
     notation: 'compact',
@@ -154,8 +138,7 @@ function compactNum(n) {
   z-index: 270;
   display: flex;
   justify-content: flex-end;
-  background: rgba(6, 8, 16, 0.45);
-  backdrop-filter: blur(3px);
+  background: rgba(6, 8, 16, 0.5);
 }
 .cp-drawer {
   width: min(460px, 100%);
@@ -167,15 +150,12 @@ function compactNum(n) {
 }
 .cp-banner {
   position: relative;
-  height: 130px;
+  height: 96px;
 }
 .cp-banner-sky {
   position: absolute;
   inset: 0;
-  background:
-    radial-gradient(90% 140% at 0% 0%, hsl(calc(var(--h) + 40) 75% 55% / 0.8), transparent 60%),
-    radial-gradient(70% 120% at 100% 100%, hsl(calc(var(--h) - 40) 70% 50% / 0.7), transparent 60%),
-    linear-gradient(120deg, hsl(var(--h) 55% 22%), hsl(calc(var(--h) + 35) 50% 30%));
+  background: hsl(var(--h) 28% 24%);
 }
 .cp-close {
   position: absolute;
@@ -187,36 +167,27 @@ function compactNum(n) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  background: rgba(10, 12, 22, 0.4);
+  background: rgba(0, 0, 0, 0.3);
   color: #fff;
   cursor: pointer;
 }
 .cp-avatar {
   position: absolute;
   left: 22px;
-  bottom: -36px;
-  width: 80px;
-  height: 80px;
+  bottom: -32px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: hsl(var(--h) 60% 50%);
+  color: hsl(var(--h) 45% 45%);
   background: var(--surface);
-  border: 4px solid var(--bg);
-  box-shadow:
-    0 0 0 2px hsl(var(--h) 65% 55% / 0.6),
-    var(--shadow);
-  animation: cp-bob 4s ease-in-out infinite;
-}
-@keyframes cp-bob {
-  50% {
-    transform: translateY(-3px) rotate(-4deg);
-  }
+  border: 3px solid var(--bg);
 }
 .cp-body {
-  padding: 46px 22px 28px;
+  padding: 42px 22px 28px;
 }
 .cp-id {
   display: flex;
@@ -226,8 +197,8 @@ function compactNum(n) {
 }
 .cp-name {
   margin: 0;
-  font-size: 21px;
-  font-weight: 900;
+  font-size: 19px;
+  font-weight: 700;
   color: var(--t1);
 }
 .cp-handle {
@@ -242,58 +213,23 @@ function compactNum(n) {
   justify-content: center;
   gap: 6px;
   height: var(--ctl-md);
-  padding: 0 18px;
-  border-radius: var(--r-pill);
-  border: none;
-  font-weight: 800;
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  font-weight: 600;
   font-size: 13px;
   cursor: pointer;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
-  box-shadow: var(--glow);
+  background: var(--accent-strong);
   flex-shrink: 0;
-  transition: transform 0.2s var(--ease-spring);
 }
 .cp-follow:hover {
-  transform: translateY(-1px);
+  filter: brightness(1.08);
 }
 .cp-follow.on {
   color: var(--t1);
   background: var(--elevated);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
-}
-.cp-spark {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 6px;
-  height: 6px;
-  margin: -3px;
-  border-radius: 50%;
-  background: var(--accent);
-  opacity: 0;
-  pointer-events: none;
-}
-.cp-follow.burst .cp-spark {
-  animation: cp-spark 0.6s var(--ease-out);
-}
-.cp-follow.burst {
-  animation: cp-press 0.6s var(--ease-spring);
-}
-@keyframes cp-spark {
-  0% {
-    opacity: 1;
-    transform: rotate(var(--a)) translateX(0);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(var(--a)) translateX(44px) scale(0.4);
-  }
-}
-@keyframes cp-press {
-  30% {
-    transform: scale(1.1);
-  }
+  border-color: var(--control-border);
 }
 .cp-badges {
   display: flex;
@@ -306,9 +242,9 @@ function compactNum(n) {
   align-items: center;
   gap: 5px;
   font-size: 12px;
-  font-weight: 800;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 4px;
   background: var(--elevated);
   color: var(--t1);
 }
@@ -340,8 +276,8 @@ function compactNum(n) {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 4px;
-  border-radius: var(--r-md);
+  padding: 8px 4px;
+  border-radius: var(--r-xs);
   background: var(--surface);
   border: 1px solid var(--border);
 }
@@ -357,19 +293,13 @@ function compactNum(n) {
 .cp-sub {
   margin: 22px 0 10px;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--t1);
 }
 .cp-trees {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
   gap: 12px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .cp-avatar {
-    animation: none;
-  }
 }
 
 /* ── 水墨 ink theme: a paper drawer with a painted banner ───────────────── */

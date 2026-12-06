@@ -4,6 +4,8 @@
 // cached for the session. Works in the web build (plain fetch) and the
 // packaged Electron app (file:// — fetch refuses that scheme, so XHR).
 
+import { buildJawTargets } from './jawTargets'
+
 export interface HumanBone {
   name: string
   parent: number
@@ -127,10 +129,17 @@ export function parseHumanAsset(buf: ArrayBuffer): HumanAsset {
   }
   const masks: Record<string, Uint8Array> = {}
   for (const m of header.masks) masks[m] = view(buffers['mask:' + m]) as Uint8Array
+  const base = view(buffers.pos) as Float32Array
+  // the synthetic lower-face targets (jawTargets.ts) join the shipped ones
+  const rigid: Record<string, Uint16Array> = {}
+  for (const g of ['upper-teeth', 'lower-teeth', 'tongue', 'l-eye', 'r-eye'])
+    if (groups[g]) rigid[g] = groups[g].quads
+  for (const t of buildJawTargets(base, header.vertexCount, rigid))
+    if (!targets.has(t.name)) targets.set(t.name, t)
   return {
     vertexCount: header.vertexCount,
     meshVertexCount: header.meshVertexCount,
-    base: view(buffers.pos) as Float32Array,
+    base,
     uv: view(buffers.uv) as Float32Array,
     skinIndex: view(buffers.skinIndex) as Uint8Array,
     skinWeight: view(buffers.skinWeight) as Uint8Array,

@@ -38,7 +38,11 @@
             </button>
           </div>
 
-          <div v-if="relStatuses.length > 1" class="ap-row ap-stagger" style="--i: 0">
+          <div
+            v-if="relStatuses.length > 1 && !store.readOnly"
+            class="ap-row ap-stagger"
+            style="--i: 0"
+          >
             <span class="ap-sec-label">{{ t('graphActions.status') }}</span>
             <div class="ap-seg">
               <button
@@ -56,7 +60,7 @@
 
           <div class="ap-actions ap-stagger" style="--i: 1">
             <button
-              v-if="relDef?.directed"
+              v-if="relDef?.directed && !store.readOnly"
               class="ap-btn"
               :title="t('graphActions.swapHint')"
               @click="swapRel"
@@ -81,7 +85,7 @@
             </button>
           </div>
 
-          <div class="ap-danger-row ap-stagger" style="--i: 2">
+          <div v-if="!store.readOnly" class="ap-danger-row ap-stagger" style="--i: 2">
             <button class="ap-btn ap-btn-danger" @click="deleteRel">
               <UiIcon name="trash-2" :size="14" />{{ t('graphActions.deleteBond') }}
             </button>
@@ -127,7 +131,7 @@
 
           <!-- Bulk bond status: shown when every selected bond shares one type -->
           <div
-            v-if="relCount && uniformStatuses.length > 1"
+            v-if="relCount && uniformStatuses.length > 1 && !store.readOnly"
             class="ap-row ap-stagger"
             style="--i: 1"
           >
@@ -196,7 +200,12 @@
           </div>
 
           <div class="ap-danger-row ap-stagger" style="--i: 3">
-            <button class="ap-btn ap-btn-danger" :disabled="!total" @click="deleteMarquee">
+            <button
+              v-if="!store.readOnly"
+              class="ap-btn ap-btn-danger"
+              :disabled="!total"
+              @click="deleteMarquee"
+            >
               <UiIcon name="trash-2" :size="14" />{{
                 total ? t('graphActions.deleteN', { n: total }) : t('graphActions.delete')
               }}
@@ -242,6 +251,7 @@
               <UiIcon name="eye" :size="14" />{{ t('graphActions.details') }}
             </button>
             <button
+              v-if="!store.readOnly"
               class="ap-btn"
               :title="t('graphActions.editHint', { noun: nounLabel(store.noun).toLowerCase() })"
               @click="openEdit"
@@ -312,7 +322,7 @@
               </span>
               <span class="ap-kin-rel">{{ pairKin.text }}</span>
             </button>
-            <div class="ap-sec-head">
+            <div v-if="!store.readOnly" class="ap-sec-head">
               <span class="ap-sec-label">{{ t('graphActions.link') }}</span>
               <button
                 class="ap-swap"
@@ -326,7 +336,7 @@
                 <UiIcon class="ap-swap-ic" name="arrow-right-left" :size="14" />
               </button>
             </div>
-            <div class="ap-chips">
+            <div v-if="!store.readOnly" class="ap-chips">
               <button
                 v-for="d in linkTypes"
                 :key="d.key"
@@ -407,8 +417,12 @@
             </div>
           </div>
 
-          <div class="ap-danger-row ap-stagger" :style="{ '--i': 2 }">
-            <button class="ap-btn ap-btn-danger" @click="deleteSelected">
+          <div
+            v-if="!store.readOnly || n > 1"
+            class="ap-danger-row ap-stagger"
+            :style="{ '--i': 2 }"
+          >
+            <button v-if="!store.readOnly" class="ap-btn ap-btn-danger" @click="deleteSelected">
               <UiIcon name="trash-2" :size="14" />{{
                 n > 1 ? t('graphActions.deleteN', { n }) : t('graphActions.delete')
               }}

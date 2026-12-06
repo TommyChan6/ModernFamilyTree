@@ -4,7 +4,17 @@
     <div class="pv-toolbar">
       <div class="pv-heading">
         <span class="pv-title">{{ t('rail.directory') }}</span>
-        <span class="pv-count">{{ displayed.length }}</span>
+        <!-- Narrowed by search/filters: "123 / 2400", so the roster size stays in view -->
+        <span
+          v-if="displayed.length !== store.persons.length"
+          class="pv-count"
+          :title="
+            t('directory.toolbar.countOf', { n: displayed.length, total: store.persons.length })
+          "
+          >{{ displayed.length
+          }}<span class="pv-count-of"> / {{ store.persons.length }}</span></span
+        >
+        <span v-else class="pv-count">{{ displayed.length }}</span>
       </div>
 
       <div class="pv-controls">
@@ -15,7 +25,12 @@
         </Transition>
 
         <div class="pv-search">
-          <SearchField v-model="query" :placeholder="t('directory.toolbar.search')" />
+          <SearchField
+            ref="searchRef"
+            v-model="query"
+            aria-keyshortcuts="/"
+            :placeholder="t('directory.toolbar.search')"
+          />
         </div>
 
         <!-- The Sheet sorts by its own column headers; the Handscroll is
@@ -218,9 +233,12 @@
 
     <!-- Scrollable grid. Native vertical scroll (smooth, real scrollbar) plus
          grab-and-drag navigation; only the rows near the viewport exist in the
-         DOM, and the whole visible block is positioned by a single translateY —
-         no per-card transforms. Kept mounted (v-show) while a stage mode is
-         active so its ResizeObserver + scroll state survive mode switches. -->
+         DOM. Every card sits at its OWN absolute spot in the full-height sizer
+         (top/left, no transforms, no promoted layer), so crossing a row only
+         paints the row that enters — shifting one shared block instead moved
+         every card inside it and repainted the whole screen per row. Kept
+         mounted (v-show) while a stage mode is active so its ResizeObserver +
+         scroll state survive mode switches. -->
     <div
       v-show="store.viewMode === 'grid'"
       ref="scrollEl"
@@ -259,17 +277,30 @@
             v-for="c in visibleCards"
             :key="c.p.id"
             class="pv-cell"
+            :class="{ 'pv-fresh': c.fresh }"
+            :style="{ left: c.x + 'px', top: c.y + 'px' }"
             role="listitem"
             :aria-setsize="displayed.length"
             :aria-posinset="c.i + 1"
           >
+            <!-- Scroll-seek placeholder: a card entering during a fast fling is a
+                 handful of static boxes (plus the name, so the fling still reads);
+                 the real card replaces it a row per frame once scrolling slows. -->
+            <div v-if="c.skel" class="pv-skel" :class="'g-' + (c.p.gender || 'other')">
+              <div class="pv-skel-banner"></div>
+              <div class="pv-skel-avatar"></div>
+              <div class="pv-skel-name">{{ c.p.name || t('directory.card.unnamed') }}</div>
+              <div class="pv-skel-line"></div>
+              <div class="pv-skel-line pv-skel-short"></div>
+            </div>
             <PersonCard
+              v-else
               :person="c.p"
               :selected="store.selectedPersonId === c.p.id"
               :kin="stats(c.p.id).kin"
               :children="stats(c.p.id).children"
               :ref-year="refYear"
-              :tags="store.tagsOf.get(c.p.id) || []"
+              :tags="store.tagsOf.get(c.p.id) || NO_TAGS"
               :card-style="store.cardStyle"
               :entering="animWindow"
               :stagger="c.stagger"
@@ -325,7 +356,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
+import { ref, shallowRef, computed, watch, onMounted, onBeforeUnmount, nextTick } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { genderLabel, defaultNameLabel } from '../lib/dataLabels'
@@ -349,7 +380,9 @@ import UiIcon from './ui/UiIcon.js'
 import SearchField from './ui/SearchField.vue'
 import { useVirtualGrid } from './people/useVirtualGrid.js'
 import { useDragScroll } from './people/useDragScroll.js'
-import { ageOf, CARD_W, CARD_H, GAP, PAD } from './people/peopleLayout.js'
+import { useSlashSearch } from './people/useSlashSearch.js'
+import { ageOf, pickHydration, CARD_W, CARD_H, GAP, PAD, ROW_H } from './people/peopleLayout.js'
+import { nameCollator } from './people/personSearch'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -375,6 +408,9 @@ const showcaseView = computed(() => SHOWCASE_VIEWS[store.viewMode] || null)
 const OWN_ORDER = new Set(['sheet', 'handscroll'])
 
 const query = ref('')
+const searchRef = ref(null)
+// "/" focuses the search — except in the Sheet, whose grid owns the keyboard.
+useSlashSearch(searchRef, () => store.viewMode !== 'sheet')
 const sortBy = ref('name')
 const sortOptions = [
   { id: 'name', labelKey: 'directory.sort.name' },
@@ -532,16 +568,43 @@ function stats(id) {
   return statsMap.value[id] || { kin: 0, children: 0 }
 }
 
+// The roster in the chosen order — sorted once per data/sort change, so typing
+// in the search box or toggling a facet only FILTERS (order is kept by filter).
+// Sort keys are computed once per person and names compare through one shared
+// Intl.Collator (localeCompare with options built a collator per comparison:
+// ~150 ms per keystroke at 2–3k people).
+const sortedPersons = computed(() => {
+  const persons = store.persons
+  const mode = sortBy.value
+  const ry = refYear.value
+  const keyed = persons.map((p) => ({
+    p,
+    k: mode === 'birth' ? (p.birth?.year ?? Infinity) : mode === 'age' ? (ageOf(p, ry) ?? -1) : 0
+  }))
+  const byName = (a, b) => nameCollator.compare(a.p.name || '', b.p.name || '')
+  if (mode === 'birth') keyed.sort((a, b) => a.k - b.k || byName(a, b))
+  else if (mode === 'age') keyed.sort((a, b) => b.k - a.k || byName(a, b))
+  else keyed.sort(byName)
+  return keyed.map((x) => x.p)
+})
+
+// Lower-cased search text per person (name · occupation · location), built once
+// per data change instead of three toLowerCase() calls per person per keystroke.
+const searchText = computed(() => {
+  const m = new Map()
+  for (const p of store.persons) {
+    const text = [p.name || '', p.occupation || '', p.location || ''].join('\u0001')
+    m.set(p.id, text.toLowerCase())
+  }
+  return m
+})
+
 const displayed = computed(() => {
   const q = query.value.trim().toLowerCase()
-  let list = store.persons
+  let list = sortedPersons.value
   if (q) {
-    list = list.filter(
-      (p) =>
-        (p.name || '').toLowerCase().includes(q) ||
-        (p.occupation || '').toLowerCase().includes(q) ||
-        (p.location || '').toLowerCase().includes(q)
-    )
+    const text = searchText.value
+    list = list.filter((p) => (text.get(p.id) || '').includes(q))
   }
   if (lifeFilter.value !== 'all') {
     const wantDead = lifeFilter.value === 'deceased'
@@ -560,51 +623,118 @@ const displayed = computed(() => {
       return tags ? tags.some((t) => tagSel.value.has(t.id)) : false
     })
   }
-  list = applyTraitFilters(list, traitFilters.value, store.fieldValuesOf)
-  const arr = [...list]
-  const ry = refYear.value
-  if (sortBy.value === 'name') {
-    arr.sort((a, b) =>
-      (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' })
-    )
-  } else if (sortBy.value === 'birth') {
-    arr.sort(
-      (a, b) =>
-        (a.birth?.year || Infinity) - (b.birth?.year || Infinity) ||
-        (a.name || '').localeCompare(b.name || '')
-    )
-  } else if (sortBy.value === 'age') {
-    arr.sort(
-      (a, b) =>
-        (ageOf(b, ry) ?? -1) - (ageOf(a, ry) ?? -1) || (a.name || '').localeCompare(b.name || '')
-    )
-  }
-  return arr
+  return applyTraitFilters(list, traitFilters.value, store.fieldValuesOf)
 })
 
 // ── Virtualization ──────────────────────────────────────────────────────────
 const scrollEl = ref(null)
-const { cols, totalHeight, win, onScroll, remeasure } = useVirtualGrid(
-  scrollEl,
-  () => displayed.value.length
-)
+const { cols, totalHeight, win, seeking, viewRows, gridLeft, onScroll, remeasure, scrollToTop } =
+  useVirtualGrid(scrollEl, () => displayed.value.length)
 const { dragging, onPointerDown, wasDragged } = useDragScroll(scrollEl)
 
-const gridStyle = computed(() => ({
-  transform: `translateY(${win.value.offsetY}px)`,
-  gridTemplateColumns: `repeat(${cols.value}, var(--card-w))`,
-  '--card-w': CARD_W + 'px',
-  '--card-h': CARD_H + 'px',
-  '--gap': GAP + 'px',
-  '--pad': PAD + 'px'
-}))
+// One shared empty list, so an untagged card's `tags` prop is the same object on
+// every render (a fresh `[]` each time re-rendered that card on every update).
+const NO_TAGS = Object.freeze([])
+
+const gridStyle = computed(() => {
+  const gs = store.graphSettings
+  return {
+    '--card-w': CARD_W + 'px',
+    '--card-h': CARD_H + 'px',
+    '--gap': GAP + 'px',
+    '--pad': PAD + 'px',
+    // The shared palette's gender colours tint the scroll-seek placeholders.
+    '--skel-male': gs.maleColor || 'var(--accent)',
+    '--skel-female': gs.femaleColor || 'var(--accent)',
+    '--skel-other': gs.unknownColor || 'var(--accent)'
+  }
+})
+
+// ── Scroll seek: skeleton placeholders during fast flings ───────────────────
+// `skel` holds the ids currently drawn as placeholders. Cards that ENTER the
+// window while the grid is seeking (a fast fling / scrollbar drag) join it; cards
+// already mounted stay real. Once the fling slows or settles, placeholders are
+// upgraded a row per frame, on-screen rows first (pickHydration), so the stop
+// never mounts a whole screen of cards in one frame.
+const skel = shallowRef(new Set())
+// Ids upgraded from a placeholder since the window last moved: their cell plays
+// a short fade so the swap doesn't snap. Plain Set — read during the render that
+// follows each skel change.
+let fresh = new Set()
+watch(
+  () => [win.value.startIndex, win.value.endIndex],
+  ([s, e], [ps, pe]) => {
+    fresh = new Set()
+    const list = displayed.value
+    let next = null
+    if (seeking.value) {
+      for (let i = s; i < e; i++) {
+        if (i >= ps && i < pe) continue
+        const id = list[i]?.id
+        if (id && !skel.value.has(id)) (next ||= new Set(skel.value)).add(id)
+      }
+    }
+    // Forget placeholders that scrolled out of the window.
+    if (skel.value.size) {
+      const inWin = new Set()
+      for (let i = s; i < e; i++) if (list[i]) inWin.add(list[i].id)
+      for (const id of next || skel.value)
+        if (!inWin.has(id)) (next ||= new Set(skel.value)).delete(id)
+    }
+    if (next) skel.value = next
+  }
+)
+let hydrateRaf = 0
+function hydrateFrame() {
+  hydrateRaf = 0
+  if (seeking.value || !skel.value.size) return
+  const list = displayed.value
+  const { startIndex, endIndex } = win.value
+  const entries = []
+  for (let i = startIndex; i < endIndex; i++) {
+    if (list[i] && skel.value.has(list[i].id)) entries.push({ id: list[i].id, i })
+  }
+  if (!entries.length) {
+    skel.value = new Set()
+    return
+  }
+  const c = cols.value
+  const ids = pickHydration(entries, viewRows.value.first * c, viewRows.value.last * c, c)
+  const next = new Set(skel.value)
+  for (const id of ids) {
+    next.delete(id)
+    fresh.add(id)
+  }
+  skel.value = next
+  if (next.size) hydrateRaf = requestAnimationFrame(hydrateFrame)
+}
+watch(seeking, (on) => {
+  if (hydrateRaf) cancelAnimationFrame(hydrateRaf)
+  hydrateRaf = on ? 0 : requestAnimationFrame(hydrateFrame)
+})
+// A new result set starts fully real.
+watch(displayed, () => {
+  if (skel.value.size) skel.value = new Set()
+})
 
 const visibleCards = computed(() => {
   const list = displayed.value
   const { startIndex, endIndex } = win.value
+  const sk = skel.value
+  const c = cols.value
+  const x0 = gridLeft.value
   const out = []
   for (let i = startIndex; i < endIndex; i++) {
-    out.push({ p: list[i], i, stagger: Math.min(i - startIndex, 24) })
+    const p = list[i]
+    out.push({
+      p,
+      i,
+      x: x0 + (i % c) * (CARD_W + GAP),
+      y: PAD + Math.floor(i / c) * ROW_H,
+      stagger: Math.min(i - startIndex, 24),
+      skel: sk.has(p.id),
+      fresh: fresh.has(p.id)
+    })
   }
   return out
 })
@@ -631,16 +761,19 @@ function replayEntrance() {
     animWindow.value = false
   }, 1300)
 }
-watch([query, sortBy, lifeFilter, connFilter, genderSel, tagSel, traitFilters], () => {
+watch([sortBy, lifeFilter, connFilter, genderSel, tagSel, traitFilters], () => {
   listVersion.value++
   replayEntrance()
   // A new result set reads from the top; jump there before the stagger plays.
-  // remeasure() resyncs the cached scroll position synchronously so the grid's
-  // offset can't lag a frame behind at the old scroll depth.
-  if (scrollEl.value) {
-    scrollEl.value.scrollTop = 0
-    remeasure()
-  }
+  // The cached scroll position is reset with it so the grid's offset can't lag
+  // a frame behind at the old scroll depth.
+  scrollToTop()
+})
+// Typing doesn't re-deal the whole grid on every keystroke (that remounted every
+// visible card per key): cards that stay keep their element, newcomers deal in.
+watch(query, () => {
+  replayEntrance()
+  scrollToTop()
 })
 
 // Switching card style re-deals the visible cards with the new style's
@@ -668,6 +801,7 @@ onMounted(() => {
 })
 onBeforeUnmount(() => {
   if (animTimer) clearTimeout(animTimer)
+  if (hydrateRaf) cancelAnimationFrame(hydrateRaf)
 })
 </script>
 
@@ -733,6 +867,10 @@ onBeforeUnmount(() => {
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
+}
+.pv-count-of {
+  font-weight: 600;
+  color: var(--t2);
 }
 .pv-controls {
   display: flex;
@@ -1077,14 +1215,23 @@ button.pv-type.on {
      scrollbar appears or disappears. */
   scrollbar-gutter: stable;
   cursor: grab;
+  /* Composited scrolling, always. Below a 1.5 device scale Chrome won't
+     composite a transparent scroller (it can't keep LCD text), so every
+     scrolled frame repainted, re-layerized and re-rastered the visible cards on
+     the main thread. This promotes the scroller so the GPU just moves it. */
+  will-change: scroll-position;
 }
 .pv-scroll.dragging {
   cursor: grabbing;
   user-select: none;
 }
-/* While panning, skip card hover/hit-testing entirely — restyling dozens of
-   cards mid-drag causes needless style recalculation, and the grab cursor wins. */
-.pv-scroll.dragging :deep(.pcard) {
+/* While panning or scrolling, skip card hover/hit-testing entirely. Under a parked
+   pointer every card sliding beneath it would start its hover lift, glow and
+   spinning rim, and those repaint the page on every frame. `is-scrolling` is set
+   by useVirtualGrid (directly on the element) and cleared ~150 ms after the
+   scroll settles. */
+.pv-scroll.dragging :deep(.pcard),
+.pv-scroll.is-scrolling :deep(.pcard) {
   pointer-events: none;
 }
 
@@ -1096,19 +1243,86 @@ button.pv-type.on {
 }
 
 .pv-cell {
-  display: contents;
+  position: absolute;
+  width: var(--card-w);
+  height: var(--card-h);
+}
+
+/* ── Scroll-seek placeholder ─────────────────────────────────────────────────
+   Static, flat boxes: no shadow, no animation, no per-card layer — a fling can
+   mount a row of these per frame for almost nothing. Tinted by the shared
+   palette's gender colour like the real card's banner. */
+.pv-skel {
+  --c: var(--skel-other);
+  width: var(--card-w);
+  height: var(--card-h);
+  contain: strict;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.pv-skel.g-male {
+  --c: var(--skel-male);
+}
+.pv-skel.g-female {
+  --c: var(--skel-female);
+}
+.pv-skel-banner {
+  align-self: stretch;
+  height: 62px;
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--c) 34%, var(--surface));
+}
+.pv-skel-avatar {
+  width: 72px;
+  height: 72px;
+  margin-top: -34px;
+  border-radius: 50%;
+  border: 3px solid var(--surface);
+  background: color-mix(in srgb, var(--c) 22%, var(--elevated));
+}
+.pv-skel-name {
+  max-width: 86%;
+  margin-top: 14px;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--t2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pv-skel-line {
+  width: 58%;
+  height: 9px;
+  margin-top: 14px;
+  border-radius: 5px;
+  background: var(--elevated);
+}
+.pv-skel-short {
+  width: 38%;
+  margin-top: 9px;
+}
+/* A card that just replaced its placeholder fades in instead of snapping. */
+.pv-fresh > :deep(.pcard) {
+  animation: pv-hydrate 0.2s ease-out;
+}
+@keyframes pv-hydrate {
+  from {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pv-fresh > :deep(.pcard) {
+    animation: none;
+  }
 }
 .pv-grid {
   position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  display: grid;
-  gap: var(--gap, 22px);
-  grid-auto-rows: var(--card-h, 297px);
-  justify-content: center;
-  padding: 0 var(--pad, 24px);
-  will-change: transform;
+  inset: 0;
 }
 
 /* ── 水墨 Ink theme: the heading is brushed, with a writing-in underline ── */

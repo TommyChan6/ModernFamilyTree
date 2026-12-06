@@ -426,13 +426,32 @@ function onTrackUp() {
 const toasts = ref([]) // { key, kind, label, year }
 let toastSeq = 0
 const toastTimers = new Set()
+// At most one batch every TOAST_GAP ms: scrubbing a big tree crosses births
+// every frame, and a toast per frame meant a TransitionGroup enter/leave (+ a
+// FLIP reflow of every toast) on each frame of the scrub — the slider's main
+// cost at 2000 people, and an unreadable blizzard. Events crossed in between
+// are folded into the next batch's window.
+const TOAST_GAP = 420
+let toastFrom = null
+let toastAt = 0
 
 watch(year, (ny, oy) => {
-  if (ny == null || oy == null || ny <= oy) return
-  if (ny - oy > 30) return // a long jump isn't a story — no toast spam
-  const crossed = eventsCrossed(tt.events.value, oy, ny)
+  if (ny == null || oy == null || ny <= oy) {
+    toastFrom = null
+    return
+  }
+  if (ny - oy > 30) {
+    toastFrom = null
+    return // a long jump isn't a story — no toast spam
+  }
+  if (toastFrom == null) toastFrom = oy
+  const now = performance.now()
+  if (now - toastAt < TOAST_GAP) return
+  const crossed = eventsCrossed(tt.events.value, toastFrom, ny)
+  toastFrom = ny
   if (!crossed.length) return
-  for (const e of crossed.slice(-3)) {
+  toastAt = now
+  for (const e of crossed.slice(-2)) {
     // A nameless birth reads 'Unnamed' from the pure event index.
     const label =
       e.kind === 'birth' && e.label === 'Unnamed' ? t('timeline.canvas.unnamed') : e.label
@@ -493,10 +512,13 @@ onBeforeUnmount(() => {
 .time-slider.ts-on {
   border-color: rgba(var(--accent-rgb), 0.45);
 }
-/* Timeline view: sit past the year gutter and below its minimap */
+/* Timeline view: sit past the year gutter, level with the minimap's top (the
+   timeline's taller header puts the stage ~118px down); the minimap sits just
+   right of the slider (TimelineView `.tl-minimap`), as on the graph. The old
+   "below the minimap" spot overlapped it — the timeline minimap is tall. */
 .time-slider.ts-timeline {
   left: 76px;
-  top: 226px;
+  top: 132px;
   bottom: 118px;
 }
 /* Clean view slides the panel off with the rest of the chrome */

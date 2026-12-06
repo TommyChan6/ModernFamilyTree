@@ -213,8 +213,10 @@ describe('Slider catalogue', () => {
       'nose-hump-decr-incr': -0.3
     }
     const w = shapeTargetWeights(s, new Map([['expr/mouth-open', 0.4]]))
-    expect(w.get('r-eye-scale-incr')).toBeCloseTo(0.5)
-    expect(w.get('l-eye-scale-incr')).toBeCloseTo(0.75)
+    // (the always-on anatomy pass sits underneath every slider)
+    const rest = shapeTargetWeights({ ...s, shape: {} })
+    expect(w.get('r-eye-scale-incr') - rest.get('r-eye-scale-incr')).toBeCloseTo(0.5)
+    expect(w.get('l-eye-scale-incr') - rest.get('l-eye-scale-incr')).toBeCloseTo(0.75)
     expect(w.get('head-oval')).toBeCloseTo(0.6)
     expect(w.get('nose-hump-decr')).toBeCloseTo(0.3)
     expect(w.get('expr/mouth-open')).toBeCloseTo(0.4)
@@ -224,24 +226,28 @@ describe('Slider catalogue', () => {
     for (const id of Object.keys(IDEAL_SHAPE)) expect(SLIDER_BY_ID.has(id), id).toBe(true)
     const s = defaultModel3D()
     s.body.ideal = 0
-    const plain = shapeTargetWeights(s)
-    expect(plain.get('l-eye-scale-incr') || 0).toBe(0)
-    s.body.ideal = 1
+    // (the game styles add their own face pass: judge the calibrated look)
+    s.body.style = 'realistic'
+    // idealize = 0 leaves only the macros + the always-on anatomy pass
     s.body.gender = 0
-    expect(shapeTargetWeights(s).get('l-eye-scale-incr')).toBeCloseTo(
+    const plain = (t) => shapeTargetWeights({ ...s, body: { ...s.body, ideal: 0 } }).get(t) || 0
+    expect(shapeTargetWeights(s).get('l-eye-corner1-up') || 0).toBe(0)
+    s.body.ideal = 1
+    expect(shapeTargetWeights(s).get('l-eye-scale-incr') - plain('l-eye-scale-incr')).toBeCloseTo(
       IDEAL_SHAPE['eye-scale-decr-incr'][0]
     )
     // a negative amount drives the slider's min targets
-    expect(shapeTargetWeights(s).get('nose-scale-horiz-decr')).toBeCloseTo(0.25)
+    expect(
+      shapeTargetWeights(s).get('nose-scale-horiz-decr') - plain('nose-scale-horiz-decr')
+    ).toBeCloseTo(0.25)
     s.body.gender = 1
-    expect(shapeTargetWeights(s).get('chin-bones-incr')).toBeCloseTo(
+    expect(shapeTargetWeights(s).get('chin-bones-incr') - plain('chin-bones-incr')).toBeCloseTo(
       IDEAL_SHAPE['chin-bones-decr-incr'][1]
     )
     // the user's own slider still adds on top
+    const before = shapeTargetWeights(s).get('r-eye-scale-incr')
     s.shape = { 'eye-scale-decr-incr': 0.5 }
-    expect(shapeTargetWeights(s).get('r-eye-scale-incr')).toBeCloseTo(
-      0.5 + IDEAL_SHAPE['eye-scale-decr-incr'][1]
-    )
+    expect(shapeTargetWeights(s).get('r-eye-scale-incr') - before).toBeCloseTo(0.5)
   })
 
   it('fills idealize in on old saved looks (sanitize default)', () => {
@@ -312,8 +318,8 @@ describe('Hair grooming', () => {
 
   it('shapes brows by style and lists every hairstyle once', () => {
     const R = rng(3)
-    expect(browAccept('natural', 0.5, 0, 0.5, 0, R)).toBe(true)
-    expect(browAccept('natural', 0.5, 0, 0.5, 0.3, R)).toBe(false)
+    expect(browAccept('natural', 0.5, 0.4, 0.5, -0.03, R)).toBe(true)
+    expect(browAccept('natural', 0.5, 0.4, 0.5, 0.3, R)).toBe(false)
     expect(browAccept('none', 0.5, 0, 0.5, 0, R)).toBe(false)
     const ids = HAIR_STYLES.map((h) => h.id)
     expect(new Set(ids).size).toBe(ids.length)
@@ -403,12 +409,32 @@ describe('Poses & expressions', () => {
     expect(relaxed.some(([b]) => b === 'upperarm01.R')).toBe(true)
   })
 
+  it('lets the relaxed arms hang free of the trunk, legs under the hips', () => {
+    // the rest upper arm stands ~40° off vertical (hm08 shoulder → elbow);
+    // the girdle + arm drop must leave it a few degrees OUT (a window at the
+    // waist), not past vertical into the body
+    const ops = poseOps(POSES.find((p) => p.id === 'relaxed'))
+    const z = (bone) =>
+      ops.filter(([b, ax]) => b === bone && ax === 'z').reduce((s, [, , d]) => s + d, 0)
+    const drop = -(z('clavicle.L') + z('shoulder01.L') + z('upperarm01.L'))
+    const out = 39.6 - drop
+    expect(out).toBeGreaterThan(4)
+    expect(out).toBeLessThan(12)
+    // a soft elbow (rest bends it ~45° forward; straightened most of the way)
+    const flex = ops.find(([b, ax]) => b === 'lowerarm01.L' && ax === 'flex')[2]
+    expect(45 + flex).toBeGreaterThan(5)
+    expect(45 + flex).toBeLessThan(20)
+    // legs drawn in from the rest straddle, mirrored
+    expect(z('upperleg01.L')).toBeLessThan(0)
+    expect(z('upperleg01.R')).toBeGreaterThan(0)
+  })
+
   it('maps expressions onto expression-unit targets', () => {
     for (const e of EXPRESSIONS) {
       for (const k of expressionWeights(e.id).keys()) expect(k.startsWith('expr/')).toBe(true)
     }
     expect(expressionWeights('neutral').size).toBe(0)
-    expect(expressionWeights('smile', 0.5).get('expr/mouth-corner-puller')).toBeCloseTo(0.275)
+    expect(expressionWeights('smile', 0.5).get('expr/mouth-corner-puller')).toBeCloseTo(0.2)
   })
 })
 

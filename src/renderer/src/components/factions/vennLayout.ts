@@ -31,13 +31,6 @@ export interface MembraneOpts {
   out?: Float32Array
 }
 
-const wrapAngle = (a: number): number => {
-  a %= TAU
-  if (a > Math.PI) a -= TAU
-  else if (a < -Math.PI) a += TAU
-  return a
-}
-
 /**
  * The polar outline of one group's membrane: the base disc of radius `base`
  * around (cx, cy), stretched to wrap every member in `members` with `pad`
@@ -59,13 +52,27 @@ export function membraneShape(
   const out = opts.out && opts.out.length === N ? opts.out : new Float32Array(N)
   out.fill(base)
   const step = TAU / N
+  // Outside members, farthest reach first: a lobe can never push a sample past
+  // d + pad, so once the far lobes are in, a nearer lobe skips every sample
+  // the outline already covers (exact — the result is unchanged; at 2000
+  // people a busy group's outline went from ~10 ms to well under 1 ms).
+  const far: number[] = []
+  for (let i = 0; i < members.length; i++) {
+    const m = members[i]
+    const d = Math.hypot(m.x - cx, m.y - cy)
+    if (d + pad - base > 0.5) far.push(i, d)
+  }
+  const order: number[] = []
+  for (let k = 0; k < far.length; k += 2) order.push(k)
+  order.sort((a, b) => far[b + 1] - far[a + 1])
   let lobes = 0
-  for (const m of members) {
+  for (const k of order) {
+    const m = members[far[k]]
     const dx = m.x - cx
     const dy = m.y - cy
-    const d = Math.hypot(dx, dy)
+    const d = far[k + 1]
     const reach = d + pad - base
-    if (!(reach > 0.5)) continue // already comfortably inside the disc
+    const top = d + pad
     lobes++
     const phi = Math.atan2(dy, dx)
     // Root circle: rests inside the disc, wider the further the lobe reaches.
@@ -80,8 +87,13 @@ export function membraneShape(
     const j0 = Math.round(phi / step)
     for (let o = -span; o <= span; o++) {
       const j = (((j0 + o) % N) + N) % N
-      const alpha = wrapAngle(j * step - phi)
+      if (out[j] >= top) continue // this lobe can't reach past the outline here
+      // (j0·step lies within half a step of phi, so this needs no wrapping)
+      const alpha = (j0 + o) * step - phi
       const ca = Math.cos(alpha)
+      // h(t) ≤ mc·ca + q, linear in t: if neither end clears the outline,
+      // no point of this lobe does (exact skip)
+      if (Math.max(m0 * ca + rho, d * ca + pad) <= out[j]) continue
       const sa = Math.abs(Math.sin(alpha))
       let hit = -1
       // The hull of linearly interpolated circles — sampled finely enough that

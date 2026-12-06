@@ -38,7 +38,7 @@ export default {
     }
   },
   topbar: {
-    search: 'Jump to a person',
+    search: 'Search & commands',
     export: 'Export',
     exportImage: 'Export an image of your tree',
     mode: 'Mode',
@@ -212,7 +212,7 @@ export default {
   },
   ads: {
     label: 'Ad',
-    houseSponsor: 'from FamilyTree',
+    houseSponsor: 'from Kith',
     remove: 'Remove ads',
     dismiss: 'Hide this ad',
     house: {
@@ -238,18 +238,38 @@ export default {
       }
     }
   },
+  visit: {
+    ariaLabel: 'Visiting {title}, read-only',
+    readOnly: 'Read-only',
+    visiting: 'Visiting',
+    by: 'by {author}',
+    backToBrowse: 'Back to Browse',
+    backToBrowseHint: 'Leave this tree and return to its Browse page',
+    leave: 'My projects',
+    leaveHint: 'Leave this tree and go back to your own project',
+    leaving: 'Back to your projects',
+    readOnlyToast: 'You’re visiting this tree — it’s read-only, so nothing can be changed.'
+  },
   browse: {
     button: 'Browse',
     buttonHint: 'Browse family trees shared by the community',
     back: 'Back',
     brand: 'Browse',
     eyebrow: 'Community forest',
-    title: 'Wander the forest',
+    recent: 'Recent activity',
+    featured: 'Featured',
+    openTree: 'Open tree',
+    figCaption: 'Fig. {n} — {title}: {people} people across {gens} generations',
+    prevFeatured: 'Previous featured tree',
+    nextFeatured: 'Next featured tree',
+    scrollLeft: 'Scroll left',
+    scrollRight: 'Scroll right',
+    title: 'Shared family trees',
     subtitle:
-      'Family trees shared by other creators — anime clans, royal houses, Chinese dynasties and sitcom households. Look around, take a copy home, or grow one together.',
+      'Trees other people have made public: anime clans, royal houses, Chinese dynasties, sitcom families. Open one to look around, download it, or copy it into your own projects.',
     searchPh: 'Search trees, people, tags or @creators',
     try: 'Try',
-    surprise: 'Surprise me',
+    surprise: 'Random tree',
     mockNote:
       'Preview — these creators and trees are samples until the hosted community launches. Downloads and grafts are real.',
     ladderTitle: 'What can I do with someone’s tree?',
@@ -279,13 +299,13 @@ export default {
     },
     caps: { view: 'Explore', export: 'Download', fork: 'Graft', edit: 'Co-edit' },
     capsYes: {
-      view: 'Browse the tree, people and bonds',
+      view: 'Open the whole tree — every view, read-only',
       export: 'Save the project file',
       fork: 'Copy it into your projects',
       edit: 'Join as a gardener'
     },
     capsNo: {
-      view: '',
+      view: 'Preview only — the creator keeps the full tree closed',
       export: 'Kept in the glasshouse',
       fork: 'The creator keeps the only copy',
       edit: 'Only the creator edits'
@@ -360,6 +380,7 @@ export default {
       views: 'views'
     },
     card: {
+      no: 'No. {n}',
       like: 'Like',
       unlike: 'Unlike',
       save: 'Save for later',
@@ -407,7 +428,12 @@ export default {
       commentPh: 'Say something kind…',
       post: 'Post',
       you: 'You',
-      similar: 'You might also like'
+      similar: 'You might also like',
+      openTree: 'Open tree',
+      openTreeHint:
+        'Open the whole tree in the app’s views — look around freely; nothing can be changed',
+      previewOnly: 'Preview only',
+      openFailed: 'Couldn’t open the tree: {error}'
     },
     facts: {
       longest: '{name} lived the longest — {n} years',
@@ -511,6 +537,10 @@ export default {
     editColor: 'Card colour',
     editVisibility: 'Visibility',
     editAccess: 'Visitors can',
+    explore: 'Let visitors open the whole tree',
+    exploreOn: 'Visitors can open it in every view, read-only — they can’t change anything.',
+    exploreOff: 'Visitors only see the preview on its Browse page.',
+    exploreImplied: 'Included: visitors who may download the tree can open it too.',
     save: 'Save',
     cancel: 'Cancel',
     saved: 'Project details saved',
@@ -537,7 +567,8 @@ export default {
       layout_move: 'a move',
       layout_curve: 'a line reshape',
       layout_style: 'a node style',
-      layout_layout: 'a layout refresh'
+      layout_layout: 'a layout refresh',
+      layout_arrange: 'a rearrangement'
     }
   },
   dialog: {
@@ -688,6 +719,8 @@ export default {
   },
   map: {
     time: {
+      more: '+{n} more',
+      era: 'Era: {name}',
       play: 'Play through time (P)',
       pause: 'Pause (P)',
       prevEvent: 'Previous moment',
@@ -991,6 +1024,7 @@ export default {
       km2: '{n} km²'
     },
     ctx: {
+      altClick: 'Alt+click',
       deletePoint: 'Remove this corner',
       rename: 'Rename',
       duplicate: 'Duplicate',
@@ -1219,6 +1253,7 @@ export default {
       custom: 'Custom colour',
       reset: 'Reset to default',
       presets: {
+        vermilion: 'Imperial vermilion',
         periwinkle: 'Periwinkle',
         violet: 'Violet',
         rose: 'Rose',
@@ -1243,7 +1278,7 @@ export default {
   help: {
     title: 'Help & Documentation',
     intro:
-      'Family Tree helps you map people, their relationships, and how those change over time. Here is how to get around.',
+      'Kith helps you map people, their relationships, and how those change over time. Here is how to get around.',
     gettingStarted: {
       title: 'Getting started',
       steps: [
@@ -1270,7 +1305,7 @@ export default {
     shortcuts: {
       title: 'Keyboard shortcuts',
       items: [
-        { keys: 'Ctrl / ⌘ + K', desc: 'Jump to a person' },
+        { keys: 'Ctrl / ⌘ + K', desc: 'Search people and run commands' },
         { keys: 'Ctrl / ⌘ + S', desc: 'Save a checkpoint' },
         { keys: 'Ctrl / ⌘ + Z', desc: 'Undo the last data edit' },
         { keys: 'Ctrl / ⌘ + X · Ctrl + Y · Ctrl + Shift + Z', desc: 'Redo' },
@@ -1361,7 +1396,7 @@ export default {
     }
   },
   about: {
-    title: 'About Family Tree',
+    title: 'About Kith',
     tagline: 'A local-first family & relationship mapper.',
     versionLabel: 'Version',
     creatorLabel: 'Created by',
@@ -1400,6 +1435,10 @@ export default {
       chin: 'Chin',
       chinSide: 'Side of chin',
       jawCorner: 'Jaw corner',
+      chinCrease: 'Lip–chin crease',
+      chinTip: 'Chin tip',
+      jawline: 'Jawline',
+      cheekHollow: 'Cheek hollow',
       ear: 'Ear',
       neck: 'Neck',
       shoulder: 'Shoulder',
@@ -1433,6 +1472,8 @@ export default {
     end: {
       'Wild card': 'Wild card',
       'Spitting image': 'Spitting image',
+      'Cool pink': 'Cool pink',
+      'Warm golden': 'Warm golden',
       Narrow: 'Narrow',
       Wide: 'Wide',
       Smaller: 'Smaller',
@@ -1466,6 +1507,7 @@ export default {
       Soft: 'Soft',
       Receding: 'Receding',
       Strong: 'Strong',
+      Defined: 'Defined',
       Pointed: 'Pointed',
       Triangle: 'Triangle',
       Square: 'Square',
@@ -1489,7 +1531,9 @@ export default {
       Coily: 'Coily',
       Left: 'Left',
       Right: 'Right',
-      Petite: 'Petite'
+      Petite: 'Petite',
+      Subtle: 'Subtle',
+      Bold: 'Bold'
     },
     rollChild: 'Roll a family face',
     noParents3d: 'Give this person’s parents a 3D look to inherit features from them.',
@@ -1504,6 +1548,36 @@ export default {
     right: 'Right',
     noMatches: 'No sliders match.',
     skinTone: 'Skin tone',
+    skinBaseTitle: 'Skin',
+    skinBase: {
+      auto: 'Auto',
+      classic: 'Classic',
+      'east-asian': 'East Asian',
+      african: 'African',
+      clean: 'Flawless'
+    },
+    skinBaseHint: {
+      auto: 'Follows the heritage blend.',
+      classic: 'Photo skin, blended by age and sex.',
+      'east-asian': 'Luminous, even K-beauty skin with a soft rosy glow.',
+      african: 'Built from a deep-toned photo; richest on darker tones.',
+      clean: 'No beard shadow on any face; fine pores only.'
+    },
+    skinTypeTitle: 'Skin type',
+    skinType: {
+      natural: 'Natural',
+      porcelain: 'Glass skin',
+      matte: 'Matte',
+      dewy: 'Dewy',
+      sunkissed: 'Sun-kissed',
+      freckled: 'Freckled',
+      rugged: 'Rugged'
+    },
+    skinGroup: {
+      finish: 'Finish',
+      colour: 'Colour',
+      marks: 'Marks'
+    },
     style: 'Style',
     fringeTitle: 'Fringe',
     hairColor: 'Colour',
@@ -1539,6 +1613,17 @@ export default {
     poseTitle: 'Pose',
     qualityTitle: 'Render quality',
     qualityHint: 'High adds ambient occlusion, 4× anti-aliasing and full hair density.',
+    content: {
+      title: 'Content',
+      censored: 'Censored',
+      uncensored: 'Uncensored',
+      hint: 'Uncensored shows adult characters without underwear in this view only. Saved portraits and thumbnails are always censored.',
+      minorHint: 'This character is under 18, so the underwear always stays on.',
+      confirmTitle: 'Show uncensored?',
+      confirmBody:
+        'Adult characters (18 and over) will be shown without underwear in this view. Characters under 18 always stay covered, and saved portraits and thumbnails are always censored.',
+      confirmOk: 'Show uncensored'
+    },
     photoPortrait: 'Portrait',
     photoFull: 'Full body',
     photoView: 'This view',
@@ -1666,8 +1751,23 @@ export default {
       'chin-prominent-decr-incr': 'Chin projection',
       'chin-cleft-decr-incr': 'Cleft',
       'chin-jaw-drop-decr-incr': 'Jaw depth',
-      'chin-bones-decr-incr': 'Jaw width',
+      'chin-bones-decr-incr': 'Jaw angle height',
       'chin-prognathism-decr-incr': 'Underbite',
+      'x-chin-shape': 'Chin shape',
+      'x-jaw-angle-in-out': 'Jaw angle width',
+      'x-jaw-angle-backward-forward': 'Jaw angle position',
+      'x-jawline-decr-incr': 'Jawline definition',
+      'x-vline-decr-incr': 'V-line taper',
+      'x-jowl-decr-incr': 'Jowls',
+      'x-lowerface-decr-incr': 'Lower face length',
+      'x-chinfront': 'Chin front',
+      'x-chinpoint-decr-incr': 'Chin point',
+      'x-chinpad-decr-incr': 'Chin pad',
+      'x-sulcus-decr-incr': 'Lip–chin crease',
+      'x-chintilt-back-forward': 'Chin tilt',
+      'x-facesize-decr-incr': 'Lower face size',
+      'x-cheekhollow-decr-incr': 'Cheek hollows',
+      'x-aegyosal-decr-incr': 'Aegyo-sal (eye smile)',
       'ear-scale-decr-incr': 'Size',
       'ear-scale-vert-decr-incr': 'Height',
       'ear-scale-depth-decr-incr': 'Depth',
@@ -1748,7 +1848,26 @@ export default {
       proportions: 'Proportions',
       breastSize: 'Bust',
       breastFirmness: 'Bust firmness',
-      ideal: 'Idealize'
+      ideal: 'Idealize',
+      stylize: 'Style strength'
+    },
+    bodyStyleTitle: 'Body style',
+    bodyStyle: {
+      realistic: 'Realistic',
+      natural: 'Natural',
+      heroic: 'Heroic',
+      idol: 'Idol',
+      stylized: 'Stylized'
+    },
+    bodyStyleHint: {
+      realistic: 'Measured proportions of real people (about 7.5 heads tall).',
+      natural:
+        'Game-character proportions: about 8 heads, longer legs, a cleaner waist. Still reads as a real person.',
+      heroic:
+        'Action-hero build: a small head, broad shoulders, a narrow waist and athletic definition.',
+      idol: 'Slim and long-legged like a pop idol or an MMO character: a small head, a long neck, fine hands and feet.',
+      stylized: 'Feature-animation shapes: a pushed hourglass or V-taper on slender limbs.',
+      age: 'Children keep a child’s proportions; the style softens with age.'
     },
     anc: {
       african: 'African',
@@ -1779,14 +1898,20 @@ export default {
       fast: 'Fast'
     },
     skin: {
-      flush: 'Rosiness',
+      flush: 'Rosy cheeks',
       freckles: 'Freckles',
       moles: 'Moles & beauty marks',
       circles: 'Under-eye shadows',
       wrinkles: 'Lines & wrinkles',
       sheen: 'Dewiness',
       detail: 'Pores & texture',
-      sss: 'Translucency'
+      sss: 'Translucency',
+      smooth: 'Smoothing',
+      evenness: 'Even tone',
+      glow: 'Glow',
+      poreSize: 'Pore size',
+      undertone: 'Undertone',
+      redness: 'Nose & ear redness'
     },
     makeup: {
       lips: 'Lipstick',
@@ -1838,6 +1963,7 @@ export default {
       buzz: 'Buzz cut',
       crew: 'Crew cut',
       'side-part': 'Side part',
+      'two-block': 'Two-block',
       'slick-back': 'Slicked back',
       pompadour: 'Pompadour',
       undercut: 'Undercut',
@@ -1857,11 +1983,18 @@ export default {
       'twin-tails': 'Twin tails',
       bun: 'Top bun',
       'man-bun': 'Man bun',
-      braid: 'Braid'
+      braid: 'Braid',
+      topknot: 'Crowned topknot',
+      'half-up': 'Half-up with knot',
+      'twin-buns': 'Twin buns',
+      'hanging-loops': 'Hanging loops',
+      'tang-high-bun': 'Tang high bun',
+      'side-bun': 'Low side bun'
     },
     fringe: {
       none: 'None',
       blunt: 'Blunt bangs',
+      'see-through': 'See-through',
       side: 'Side-swept',
       curtain: 'Curtain',
       wispy: 'Wispy'
@@ -1903,6 +2036,7 @@ export default {
     },
     light: {
       studio: 'Studio',
+      beauty: 'Beauty',
       atelier: 'Atelier',
       cinematic: 'Cinematic',
       daylight: 'Daylight',
@@ -1920,7 +2054,13 @@ export default {
       athlete: 'Athlete',
       scholar: 'Scholar',
       royal: 'Royalty',
-      knight: 'Knight'
+      knight: 'Knight',
+      wuxia: 'Wuxia hero',
+      'tang-lady': 'Tang lady',
+      'idol-f': 'Idol (woman)',
+      'idol-m': 'Idol (man)',
+      actress: 'Screen actress',
+      cute: 'Sweetheart'
     },
     region: {
       portrait: 'Portrait',
@@ -1951,7 +2091,15 @@ export default {
       crop: 'Crop top',
       dress: 'Dress',
       gown: 'Gown',
-      robe: 'Robe',
+      oversized: 'Oversized shirt',
+      blouse: 'Blouse',
+      hoodie: 'Hoodie',
+      cardigan: 'Cardigan',
+      blazer: 'Blazer',
+      coat: 'Coat',
+      qipao: 'Qipao',
+      ruqun: 'Hanfu ruqun',
+      robe: 'Hanfu robe',
       armor: 'Plate armour'
     },
     bottom: {
@@ -1962,6 +2110,9 @@ export default {
       leggings: 'Leggings',
       skirt: 'Skirt',
       'midi-skirt': 'Midi skirt',
+      'wide-leg': 'Wide-leg trousers',
+      pleated: 'Pleated skirt',
+      'a-line': 'A-line skirt',
       'long-skirt': 'Long skirt'
     },
     shoes: {
@@ -2086,6 +2237,8 @@ export default {
       squeezeShort: 'Squeeze shorter',
       fitAll: 'Fit all',
       resetView: 'Reset view',
+      frameSelection: 'Frame selection',
+      frameSelectionTitle: 'Frame the selected people and their closest family (F)',
       refreshTitle: 'Refresh layout — re-run the family tree algorithm',
       refresh: 'Refresh layout',
       lockNodes: 'Lock node clicks',
@@ -2172,6 +2325,58 @@ export default {
       off: 'Off',
       orbitOne: '{n} hop around the selection',
       orbitOther: '{n} hops around the selection'
+    },
+    loops: {
+      title: 'Family loops',
+      around: 'Around',
+      anchor: { mother: 'Mother', father: 'Father', parents: 'Parents' },
+      children: 'Children',
+      kids: { all: 'All', daughters: 'Daughters', sons: 'Sons' },
+      depth: 'Depth',
+      gensOne: '{n} generation',
+      gensOther: '{n} generations',
+      show: 'Show',
+      scope: { all: 'Everyone', selection: 'Selection' },
+      style: 'Loop style',
+      styles: {
+        halo: 'Halo',
+        lasso: 'Lasso',
+        ants: 'Marching',
+        aurora: 'Aurora',
+        bubble: 'Bubble',
+        comet: 'Comet'
+      },
+      colour: 'Colour',
+      colours: { spectrum: 'Spectrum', lineage: 'Lineage', accent: 'Accent' },
+      countOne: '{n} loop',
+      countOther: '{n} loops',
+      hint: 'Hover a loop, or a person, to lift the families they belong to.',
+      needSel: 'Select people to loop the families they belong to.',
+      label: '{name} · {n} people · {g} gen',
+      line: {
+        one: {
+          mother: {
+            all: 'Each mother with all her children',
+            daughters: 'Each mother with her daughters',
+            sons: 'Each mother with her sons'
+          },
+          father: {
+            all: 'Each father with all his children',
+            daughters: 'Each father with his daughters',
+            sons: 'Each father with his sons'
+          },
+          parents: {
+            all: 'Each couple with all their children',
+            daughters: 'Each couple with their daughters',
+            sons: 'Each couple with their sons'
+          }
+        },
+        deep: {
+          daughters: 'Down {n} generations, through the daughters',
+          sons: 'Down {n} generations, through the sons',
+          all: 'Down {n} generations, through every child'
+        }
+      }
     },
     rel: {
       rowTitle: '{count} in use — click to isolate on the canvas',
@@ -2378,7 +2583,70 @@ export default {
   minimap: {
     title: 'Overview — drag to move the view'
   },
+  brand: {
+    tagline: 'Everyone is tied to someone.'
+  },
+  loadingTips: {
+    label: 'Tip',
+    list: [
+      'Hold Tab on the graph to open the action wheel of edit modes.',
+      'Shift-click two people to trace the thread that connects them.',
+      'Double-click anyone to open their profile.',
+      'Ctrl+Z undoes anything — even moving people around the graph.',
+      'Ctrl+S saves a checkpoint you can always return to.',
+      'Press T on the graph to tilt it into a board; Q and E turn it.',
+      'Alt+1 to Alt+7 jump straight between the views.',
+      'In the Sheet view, paste rows from any spreadsheet — rows past the end become new people.',
+      'Roll the dice beside the name field for a name that fits the family.',
+      'The Kinship lens names what everyone is to one person — in English, Norsk or Chinese.',
+      'Spotlight puts one person centre stage, with everyone else on rings by closeness.',
+      'The census on the Time slider counts who was alive in whatever year you scrub to.',
+      'Give a tag or a trait a special effect — a halo, flames, frost — in the Style studio.',
+      'Every project has its own fingerprint: a mandala drawn from the shape of the family.',
+      'On the map, drag a person at a given year to record a stop on their journey.',
+      'Add a whole set of eras at once — world history, centuries, fantasy ages — from the Chronicle.',
+      'The Dynamics lens colours every bond from warm to cold.',
+      'Click the 墨 seal in the top bar for the ink-painting theme, or the shield for the medieval codex.',
+      'Change how every icon is drawn — ink brush, seal, gold leaf, neon — in Style studio → Icons.',
+      'Opening a tree from Browse is a read-only visit: look around all you like.'
+    ]
+  },
   styleStudio: {
+    icons: {
+      title: 'Icon style',
+      intro:
+        'Every icon in the app, drawn in one of ten families. Seal, paper-cut and soft tile also dress the view rail; elsewhere they keep the line with an accent knot.',
+      styles: {
+        line: 'Line',
+        knot: 'Knot accent',
+        tile: 'Soft tile',
+        duo: 'Duotone',
+        seal: 'Seal',
+        paper: 'Paper-cut',
+        stitch: 'Stitched',
+        brush: 'Ink brush',
+        gilt: 'Gilded',
+        neon: 'Neon'
+      }
+    },
+    loading: {
+      title: 'Loading animation',
+      intro:
+        'What plays while Kith gets things ready: signing in, switching projects, opening a profile.',
+      motions: {
+        weave: 'Weave',
+        heartbeat: 'Heartbeat',
+        bloom: 'Thousand threads',
+        knotspin: 'Turning knot',
+        ripple: 'Ripple',
+        sway: 'Lantern',
+        rotate: 'A different one each time'
+      },
+      preview: 'Preview',
+      previewLabel: 'Just a preview',
+      tips: 'Show tips while loading',
+      tipsHint: 'A short tip about something you can do, under the loading animation'
+    },
     title: 'Style studio',
     close: 'Close the style studio',
     search: 'Find a style setting…',
@@ -2396,6 +2664,8 @@ export default {
       bringForward: 'Bring this layer to the front'
     },
     chapters: {
+      icons: 'Icons',
+      loading: 'Loading',
       theme: 'Theme',
       palette: 'Palette',
       profiles: 'Profiles',
@@ -2475,6 +2745,76 @@ export default {
     }
   },
   auras: {
+    pieces: 'Pieces',
+    pieceTabs: { crest: 'Crest', sides: 'Sides', underline: 'Underline' },
+    pieceHints: {
+      crest: 'A shape floating above the node, bobbing gently.',
+      sides: 'Shapes sticking out of the node’s sides.',
+      underline: 'A line under the name, in the Graph and the Timeline.'
+    },
+    crests: {
+      none: { label: 'None', hint: 'Nothing above the node' },
+      cross: { label: 'Cross', hint: 'A swaying cross with radiant beams' },
+      arrow: { label: 'Arrow', hint: 'A bouncing quest marker pointing down at them' },
+      star: { label: 'Star', hint: 'A star turning like a coin' },
+      heart: { label: 'Heart', hint: 'A beating heart' },
+      diamond: { label: 'Diamond', hint: 'A faceted gem, spinning and glinting' },
+      crescent: { label: 'Crescent', hint: 'A rocking moon with a star in its arms' },
+      flame: { label: 'Flame', hint: 'A floating wisp of fire' },
+      sword: { label: 'Sword', hint: 'A sword hanging point-down, gleaming' },
+      eye: { label: 'Eye', hint: 'An all-seeing eye that looks around and blinks' }
+    },
+    sides: {
+      none: { label: 'None', hint: 'Nothing on the sides' },
+      wings: { label: 'Wings', hint: 'Feathered wings, flapping slowly' },
+      batwings: { label: 'Bat wings', hint: 'Membrane wings with a nervous flutter' },
+      horns: { label: 'Horns', hint: 'Ridged horns with glowing tips' },
+      laurel: { label: 'Laurel', hint: 'A laurel wreath budding leaf by leaf' },
+      blades: { label: 'Blades', hint: 'Two crossed swords behind the node' },
+      spikes: { label: 'Spikes', hint: 'A frill of spikes pulsing out in turn' },
+      ribbons: { label: 'Ribbons', hint: 'Streamers rippling in the wind' }
+    },
+    underlines: {
+      none: { label: 'None', hint: 'No line under the name' },
+      glow: { label: 'Neon', hint: 'A glowing neon tube that breathes' },
+      gradient: { label: 'Gradient', hint: 'Colour to colour, with a sweeping shimmer' },
+      wave: { label: 'Wave', hint: 'A flowing wave' },
+      double: { label: 'Double', hint: 'Two fine rules and a running bead of light' },
+      sparkle: { label: 'Sparkle', hint: 'A fine rule with twinkling glints' },
+      brush: { label: 'Brush', hint: 'A calligraphic brush stroke' },
+      flourish: { label: 'Flourish', hint: 'A swash with curled ends' },
+      rainbow: { label: 'Rainbow', hint: 'Every hue, drifting along' }
+    },
+    color2: 'Second colour',
+    color2Hint: 'Used by the underline’s gradient. Leave it to get a matching partner colour.',
+    panel: {
+      title: 'Special effects · {trait}',
+      studio: 'Open in the Style Studio',
+      close: 'Close special effects',
+      introSelect:
+        'Give each option its own look — everyone whose value matches wears it in the Graph and the Timeline.',
+      introOrdered:
+        'This trait has an order, so the effect can follow the value: stronger and shifting colour as it rises, or tiers across the range.',
+      introBoolean: 'Everyone with this checked wears the effect in the Graph and the Timeline.',
+      introText: 'Everyone with a value — or one containing certain words — wears the effect.',
+      wears: 'This {noun}',
+      chip: 'Special effects',
+      chipLive: 'This value wears a special effect',
+      chipAdd: 'Add a special effect to this trait',
+      addRule: 'Add a rule',
+      ideas: 'Ideas',
+      starters: {
+        glow: 'Glow with the value',
+        glowHint: 'Swells and runs cool → hot as the value rises',
+        tiers: 'Gold, silver, bronze',
+        tiersHint: 'Three tiers across {lo} – {hi}',
+        options: 'One per option',
+        optionsHint: 'Each of the {n} options gets its own look',
+        single: 'Single effect',
+        singleHint: 'Pick a look and who wears it',
+        singleOrdered: 'One look, scaled and coloured by the value'
+      }
+    },
     intro:
       'Give a tag or a trait a special effect. Everyone who carries it wears it in the Graph and the Timeline.',
     active: 'Active effects',
@@ -2508,11 +2848,20 @@ export default {
     saveFailed: 'Couldn’t save the effect',
     tagMembers: 'Everyone with this tag',
     preview: {
+      name: 'Aurelia',
       label: 'Live preview',
       replay: 'Replay the ignition',
       sample: 'A sample {noun} wearing this effect'
     },
     presets: {
+      seraph: 'Seraph',
+      fiend: 'Fiend',
+      nightwing: 'Nightwing',
+      champion: 'Champion',
+      knight: 'Knight',
+      sweetheart: 'Sweetheart',
+      oracle: 'Oracle',
+      questgiver: 'Quest marker',
       title: 'Presets',
       royal: 'Royal',
       saint: 'Saint',
@@ -2548,6 +2897,12 @@ export default {
     lineHint: 'Runs down their lifeline, and along bonds between two bearers.',
     noLine: 'Plain',
     when: {
+      ramp: 'Colour follows value',
+      rampHint: 'Low values wear the first colour, high values the second — blended in between',
+      rampLow: 'Low end',
+      rampHigh: 'High end',
+      rampLowest: 'lowest',
+      rampHighest: 'highest',
       title: 'Who wears it',
       any: 'Any value',
       is: 'Is one of',
@@ -2627,6 +2982,7 @@ export default {
       glowOnHover: 'Glow on hover',
       starTwinkle: 'Departed stars twinkle',
       unknown: 'Unknown',
+      lineType: 'Line type',
       lineStyle: 'Line style',
       lineOpacity: 'Line opacity',
       lineCurvature: 'Line curvature',
@@ -2721,6 +3077,55 @@ export default {
       mist: 'Mist',
       plum: 'Plum',
       nightsky: 'Night sky'
+    },
+    lineLooks: {
+      hint: 'How lines are painted: where they start, the line itself and where they end. Style every relationship at once, or pick one to give it its own look.',
+      scope: 'Relationship',
+      all: 'All relationships',
+      custom: 'Has its own style',
+      reset: 'Use the shared style',
+      inherit: 'As all',
+      inheritHint: 'Follows All relationships ({style})',
+      natural: 'Natural',
+      reverse: 'Reverse',
+      reverseHint: "Run the line's style the other way: from the end back to the start",
+      reverseOff: 'Only tapered, fading, brush and arrow lines run one way',
+      fxNote:
+        'A relationship given its own line keeps it; the line effect only dresses natural lines.',
+      parts: {
+        start: 'Start',
+        body: 'Line',
+        end: 'End'
+      },
+      naturalHint: {
+        start: 'No mark at the start',
+        body: "The relationship's usual line: solid, or dashed for couples, adoption and social bonds",
+        end: 'An arrow on one-way relationships (parent to child, likes, mentor…)'
+      },
+      bodies: {
+        auto: 'Natural',
+        solid: 'Solid',
+        dashed: 'Dashed',
+        dotted: 'Dotted',
+        double: 'Double',
+        glow: 'Glow',
+        taper: 'Taper',
+        fade: 'Fade out',
+        brush: 'Brush',
+        arrows: 'Arrows'
+      },
+      caps: {
+        auto: 'Natural',
+        none: 'None',
+        arrow: 'Arrow',
+        chevron: 'Open arrow',
+        dart: 'Dart',
+        dot: 'Dot',
+        circle: 'Ring',
+        diamond: 'Diamond',
+        bar: 'Bar',
+        fade: 'Fade'
+      }
     },
     fxScopes: {
       lineage: {
@@ -3046,6 +3451,7 @@ export default {
     undatedHint:
       'People without a birth year cannot be placed on the timeline. Add a birth year in their profile to include them.',
     hint: 'Drag a life to move it · Drag empty space to pan · Scroll to zoom · 1–6: edit tools',
+    hintReadOnly: 'Drag empty space to pan · Scroll to zoom · Click a life to see who it is',
     empty: {
       noDatable: 'No datable people',
       noPeople: 'No people yet',
@@ -3384,6 +3790,11 @@ export default {
     mortality: 'Deaths per decade',
     noDeaths: 'No deaths recorded',
     mortalityAria: 'Recorded deaths per decade. Click to travel to a year.',
+    ages: 'Ages',
+    pyramidAria: 'Age pyramid of the living in {year}: men on the left, women on the right.',
+    pyramidRow: 'Ages {band}: {male} men · {female} women · {other} other',
+    band: '{from}–{to}',
+    bandOpen: '{from}+',
     hoverValue: '{year}: {value}',
     hoverDeaths: '{decade}: {value}'
   },
@@ -3410,6 +3821,10 @@ export default {
       addFailed: 'Could not add the eras'
     },
     editor: {
+      discardTitle: 'Discard your changes?',
+      discardBody: 'What you typed here hasn’t been saved yet.',
+      discard: 'Discard',
+      keepEditing: 'Keep editing',
       newEra: 'New era',
       editEra: 'Edit era',
       newEvent: 'New event',
@@ -3994,7 +4409,8 @@ export default {
   directory: {
     toolbar: {
       search: 'Search people…',
-      filters: 'Filters'
+      filters: 'Filters',
+      countOf: '{n} of {total} shown'
     },
     sort: {
       name: 'A–Z',
@@ -4550,6 +4966,16 @@ export default {
     }
   },
   dock: {
+    resize: 'Resize the side panel (arrow keys; double-click to reset)',
+    family: 'Family',
+    selectKin: 'Select {name}',
+    otherTies: '+ {n} other ties',
+    kin: {
+      parents: 'Parents',
+      partners: 'Partners',
+      siblings: 'Siblings',
+      children: 'Children'
+    },
     expand: 'Expand panel',
     collapse: 'Collapse panel',
     inspector: 'Inspector',
@@ -5112,10 +5538,19 @@ export default {
     remove: 'Delete scene'
   },
   commands: {
-    searchPh: 'Jump to a person…',
+    searchPh: 'Search people or run a command…',
     unnamed: 'Unnamed',
     born: 'b. {year}',
-    noMatches: 'No matches'
+    noMatches: 'No matches',
+    goTo: 'Go to {view}',
+    openStyle: 'Open the Style Studio',
+    theme: 'theme appearance',
+    help: 'help keys',
+    sectionActions: 'Commands',
+    sectionPeople: 'People',
+    footMove: 'move',
+    footOpen: 'open',
+    footSelect: 'select only'
   },
   starChart: {
     section: 'Star chart poster',
@@ -5240,7 +5675,7 @@ export default {
     welcome: 'Welcome',
     welcomeName: 'Welcome, {name}',
     welcomeGuest: 'Welcome, guest',
-    growingTree: 'Growing your family tree…',
+    growingTree: 'Weaving your threads…',
     notProjectFile: 'Not a project file',
     opening: 'Opening {name}',
     switchingProject: 'Switching project…',
@@ -5674,6 +6109,26 @@ export default {
     }
   },
   // Name generator (WILD_IDEAS C2) — the dice beside the name slot
+  // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  arrange: {
+    siblings: 'Sort siblings by age',
+    siblingsTitle: 'Sort siblings by age — children of the same father or mother in birth order',
+    couples: 'Arrange couples',
+    couplesTitle: 'Arrange couples — partners side by side',
+    ltr: 'Eldest on the left',
+    ltrHint: 'Left to right',
+    rtl: 'Eldest on the right',
+    rtlHint: 'Right to left',
+    maleLeft: 'Man left, woman right',
+    maleRight: 'Woman left, man right',
+    random: 'Random sides',
+    scopeAll: 'Applies to everyone — select people to limit it',
+    scopeSel: 'Applies to the {n} selected',
+    scopeSelSiblings: 'Applies to the {n} selected and their children',
+    noSiblings: 'No siblings to sort here',
+    noCouples: 'No couples to arrange here',
+    refreshSel: 'Refresh layout of the {n} selected'
+  },
   nameGen: {
     dice: 'Suggest a name',
     title: 'Name generator',
@@ -5823,7 +6278,7 @@ export default {
       canvasLabel: 'Family graph',
       altLabel: 'Family graph as a list',
       altSummary:
-        '{count} people. Arrow keys pan the view; Shift makes bigger steps. Alt plus an arrow key moves the selected person. Ctrl plus an arrow key jumps to the nearest person in that direction. Enter opens the profile, Space adds or removes the current person from the selection, Escape clears it. Plus, minus, zero and Home zoom and fit; square brackets or Page Up and Page Down move between people; holding W opens the action wheel (single-key shortcuts can be turned off in Settings). Tab leaves the canvas.',
+        '{count} people. Arrow keys pan the view; Shift makes bigger steps. Alt plus an arrow key moves the selected person. Ctrl plus an arrow key jumps to the nearest person in that direction. Enter opens the profile, Space adds or removes the current person from the selection, Escape clears it. Plus, minus, zero and Home zoom and fit; F frames the selection; square brackets or Page Up and Page Down move between people; holding W opens the action wheel (single-key shortcuts can be turned off in Settings). Tab leaves the canvas.',
       altNoSelection: 'Nobody is selected.',
       altSelected: 'Selected: {names}.',
       altOpenDirectory: 'Open the Directory',

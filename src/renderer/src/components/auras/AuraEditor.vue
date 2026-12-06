@@ -1,5 +1,5 @@
 <template>
-  <div class="aura-ed" :style="{ '--aura-c': draft.color }">
+  <div class="aura-ed" :style="{ '--aura-c': draft.color, '--aura-c2': color2Shown }">
     <AuraStage :aura="draft" />
 
     <!-- ── Who wears it (trait rules only) ── -->
@@ -131,6 +131,34 @@
           :model-value="!!draft.scale"
           @update:model-value="commit({ scale: $event })"
         />
+        <StSwitch
+          v-if="scalable"
+          :label="t('auras.when.ramp')"
+          :hint="t('auras.when.rampHint')"
+          :model-value="!!draft.ramp"
+          @update:model-value="setRamp"
+        />
+        <Transition name="ae-ramp">
+          <div v-if="scalable && draft.ramp" class="ae-ramp" :style="rampStyle">
+            <div class="ae-ramp-bar" aria-hidden="true"><i class="ae-ramp-glint"></i></div>
+            <div class="ae-ramp-ends">
+              <span>{{ rampEnds.lo }}</span>
+              <span>{{ rampEnds.hi }}</span>
+            </div>
+            <div class="ae-ramp-wells">
+              <StColor
+                :label="t('auras.when.rampLow')"
+                :model-value="draft.color"
+                @update:model-value="onColor"
+              />
+              <StColor
+                :label="t('auras.when.rampHigh')"
+                :model-value="color2Shown"
+                @update:model-value="onColor2"
+              />
+            </div>
+          </div>
+        </Transition>
       </template>
     </section>
 
@@ -178,10 +206,71 @@
       </div>
     </section>
 
+    <!-- ── Pieces: a crest above, shapes on the sides, a line under the name ── -->
+    <section class="st-section">
+      <h4 class="st-sec-title">{{ t('auras.pieces') }}</h4>
+      <div v-tablist class="seg ae-ops ae-tabs" role="tablist" :aria-label="t('auras.pieces')">
+        <button
+          v-for="pt in PIECE_TABS"
+          :id="'ae-tab-' + uid + '-' + pt.id"
+          :key="pt.id"
+          type="button"
+          class="seg-btn"
+          :class="{ active: pieceTab === pt.id }"
+          role="tab"
+          :aria-selected="pieceTab === pt.id"
+          :aria-controls="'ae-panel-' + uid"
+          @click="pieceTab = pt.id"
+        >
+          <UiIcon :name="pt.icon" :size="13" />{{ t(pt.labelKey) }}
+          <i v-if="pieceOf(pt.id) !== 'none'" class="ae-tab-dot" aria-hidden="true"></i>
+        </button>
+      </div>
+      <p class="st-hint">{{ t('auras.pieceHints.' + pieceTab) }}</p>
+      <Transition name="ae-swap" mode="out-in">
+        <div
+          :id="'ae-panel-' + uid"
+          :key="pieceTab"
+          class="ae-orns"
+          role="tabpanel"
+          :aria-labelledby="'ae-tab-' + uid + '-' + pieceTab"
+        >
+          <button
+            v-for="(o, i) in pieceChoices"
+            :key="o.id"
+            type="button"
+            class="ae-orn"
+            :class="{ on: pieceOf(pieceTab) === o.id }"
+            :style="{ '--i': i }"
+            :title="t(o.hintKey)"
+            :aria-pressed="pieceOf(pieceTab) === o.id"
+            :disabled="
+              o.id === 'none' && pieceOf(pieceTab) !== 'none' && wouldEmpty({ [pieceTab]: 'none' })
+            "
+            @click="pickPiece(o.id)"
+          >
+            <span class="ae-orn-ic" :class="'ae-pv-' + pieceTab"
+              ><UiIcon :name="o.icon" :size="18"
+            /></span>
+            <span class="ae-orn-name">{{ t(o.labelKey) }}</span>
+          </button>
+        </div>
+      </Transition>
+    </section>
+
     <section class="st-section">
       <StColor :label="t('auras.color')" :model-value="draft.color" @update:model-value="onColor">
         <template #lead><i class="ae-swatch" aria-hidden="true"></i></template>
       </StColor>
+      <StColor
+        v-if="!(scalable && draft.ramp)"
+        :label="t('auras.color2')"
+        :model-value="color2Shown"
+        @update:model-value="onColor2"
+      >
+        <template #lead><i class="ae-swatch ae-swatch-2" aria-hidden="true"></i></template>
+      </StColor>
+      <p v-if="!(scalable && draft.ramp)" class="st-hint">{{ t('auras.color2Hint') }}</p>
       <StSwitch
         :label="t('auras.tint')"
         :hint="t('auras.tintHint')"
@@ -231,13 +320,17 @@ import StColor from '../style/StColor.vue'
 import StSwitch from '../style/StSwitch.vue'
 import AuraStage from './AuraStage.vue'
 import { LINE_FX } from '../graph/webgl/lineFx.js'
-import { canScale, whenOpsFor } from '../../../../shared/auras'
+import { canScale, secondColor, whenOpsFor } from '../../../../shared/auras'
 import { optionLabel } from '../../lib/dataLabels'
 import {
   AURA_PRESETS,
+  CRESTS,
   ORNAMENTS,
+  SIDES,
+  UNDERLINES,
   colorAfterOrnament,
   isEmptyLook,
+  presetLook,
   presetOf,
   whenComplete
 } from './auraCatalog.js'
@@ -253,6 +346,15 @@ const { t } = useI18n()
 
 const DEBOUNCE_MS = 350
 const clone = (o) => JSON.parse(JSON.stringify(o))
+const uid = Math.random().toString(36).slice(2, 8)
+
+/** The three piece slots, one tab each. */
+const PIECE_TABS = [
+  { id: 'crest', icon: 'arrow-big-down', labelKey: 'auras.pieceTabs.crest' },
+  { id: 'sides', icon: 'feather', labelKey: 'auras.pieceTabs.sides' },
+  { id: 'underline', icon: 'underline', labelKey: 'auras.pieceTabs.underline' }
+]
+const PIECE_LISTS = { crest: CRESTS, sides: SIDES, underline: UNDERLINES }
 
 function fromProp(a) {
   const d = clone(a)
@@ -260,12 +362,33 @@ function fromProp(a) {
     d.when = d.when || { op: 'any', values: [], min: null, max: null }
     d.when.values = Array.isArray(d.when.values) ? d.when.values : []
     d.scale = !!d.scale
+    d.ramp = !!d.ramp
   }
   return d
 }
 
 const draft = reactive(fromProp(props.aura))
 const wordDraft = ref('')
+// Open on the first piece in use (else the crest).
+const pieceTab = ref(PIECE_TABS.find((p) => (draft[p.id] || 'none') !== 'none')?.id || 'crest')
+const pieceChoices = computed(() => PIECE_LISTS[pieceTab.value])
+function pieceOf(slot) {
+  return draft[slot] || 'none'
+}
+/** The second colour as shown: the saved one, else the derived partner. */
+const color2Shown = computed(() => secondColor({ color: draft.color, color2: draft.color2 }))
+/** The ramp's ends as read by people: the rule's range → the trait's → "lowest". */
+const rampEnds = computed(() => {
+  const w = draft.when || {}
+  const c = props.def?.config || {}
+  const lo = w.min ?? c.min
+  const hi = w.max ?? c.max
+  return {
+    lo: lo != null ? String(lo) : t('auras.when.rampLowest'),
+    hi: hi != null ? String(hi) : t('auras.when.rampHighest')
+  }
+})
+const rampStyle = computed(() => ({ '--r1': draft.color, '--r2': color2Shown.value }))
 let timer = 0
 
 // External changes (undo/redo, the sanitized write coming back) re-sync the
@@ -324,7 +447,19 @@ function flush() {
 }
 
 function applyPreset(p) {
-  commit({ ...p.aura })
+  commit(presetLook(p, draft))
+}
+function pickPiece(id) {
+  if (pieceOf(pieceTab.value) === id) return
+  commit({ [pieceTab.value]: id })
+}
+function onColor2(hex) {
+  commit({ color2: hex }, { soon: true })
+}
+function setRamp(on) {
+  // A ramp needs two ends: pin the derived partner as the high end.
+  if (on && !draft.color2) commit({ ramp: true, color2: color2Shown.value })
+  else commit({ ramp: on })
 }
 function pickOrnament(id) {
   if (id === draft.ornament) return
@@ -702,9 +837,126 @@ onBeforeUnmount(() => {
   text-overflow: ellipsis;
 }
 
+.ae-swatch-2 {
+  background: var(--aura-c2);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--aura-c2) 60%, transparent);
+}
+
+/* ── piece tabs ── */
+.ae-tabs .seg-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  position: relative;
+}
+.ae-tab-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--aura-c);
+  box-shadow: 0 0 6px var(--aura-c);
+}
+/* the chosen piece's icon floats gently, in the effect's colours */
+.ae-orn.on .ae-pv-crest {
+  animation: ae-bob 1.8s ease-in-out infinite;
+}
+.ae-orn.on .ae-pv-sides {
+  animation: ae-flap 1.4s ease-in-out infinite;
+}
+.ae-orn.on .ae-pv-underline {
+  background: linear-gradient(90deg, var(--aura-c), var(--aura-c2), var(--aura-c));
+  background-size: 200% 100%;
+  color: var(--surface);
+  animation: ae-sheen 2.4s linear infinite;
+}
+@keyframes ae-bob {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes ae-flap {
+  50% {
+    transform: scaleX(1.14);
+  }
+}
+@keyframes ae-sheen {
+  to {
+    background-position: -200% 0;
+  }
+}
+.ae-swap-enter-active,
+.ae-swap-leave-active {
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease;
+}
+.ae-swap-enter-from {
+  opacity: 0;
+  transform: translateY(4px);
+}
+.ae-swap-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
+/* ── colour ramp ── */
+.ae-ramp {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border);
+  background: var(--elevated);
+}
+.ae-ramp-bar {
+  position: relative;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: linear-gradient(90deg, var(--r1), var(--r2));
+  background: linear-gradient(90deg in oklab, var(--r1), var(--r2));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--t1) 12%, transparent);
+}
+.ae-ramp-glint {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 40%, rgba(255, 255, 255, 0.55), transparent 60%);
+  background-size: 250% 100%;
+  animation: ae-sheen 2.8s linear infinite;
+}
+.ae-ramp-ends {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.ae-ramp-wells {
+  display: flex;
+  flex-direction: column;
+}
+.ae-ramp-enter-active,
+.ae-ramp-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s var(--ease-out);
+}
+.ae-ramp-enter-from,
+.ae-ramp-leave-to {
+  opacity: 0;
+  transform: translateY(-4px);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ae-preset,
-  .ae-orn {
+  .ae-orn,
+  .ae-orn.on .ae-pv-crest,
+  .ae-orn.on .ae-pv-sides,
+  .ae-orn.on .ae-pv-underline,
+  .ae-ramp-glint {
     animation: none;
   }
 }

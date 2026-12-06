@@ -878,6 +878,22 @@ kbd {
   .sm-nav-title {
     display: none;
   }
+  /* tabs stay one-line chips in a scrolling strip */
+  .sm-nav-item {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+  .sm-panel {
+    padding: 18px 16px;
+  }
+  /* the close button floats so the first heading wraps around it */
+  .sm-close {
+    position: sticky;
+    top: 0;
+    float: right;
+    margin: -6px -4px 0 8px;
+    z-index: 1;
+  }
 }
 
 /* ── Accent swatches ──────────────────────────────────────────────────────── */

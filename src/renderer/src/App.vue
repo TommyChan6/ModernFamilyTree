@@ -1,5 +1,5 @@
 <template>
-  <div class="app-shell">
+  <div class="app-shell" :class="{ 'workspace-covered': workspaceCovered }">
     <a class="sr-only-focusable skip-link" href="#main" @click.prevent="focusMain">{{
       t('a11y.shell.skipToContent')
     }}</a>
@@ -10,9 +10,9 @@
         :aria-label="t('app.homepage')"
         @click="homeOpen = true"
       >
-        <UiIcon class="home-btn-mark" name="tree-deciduous" :size="18" />
+        <KithMark class="home-btn-mark" :size="24" />
       </button>
-      <div class="project-btn-area">
+      <div class="project-btn-area" :class="{ visiting: store.readOnly }">
         <button class="projects-btn" :title="t('topbar.projectsHint')" @click="openProjectsPage">
           <span class="projects-btn-icon" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
@@ -30,45 +30,39 @@
           </span>
           <span class="projects-btn-label">{{ t('topbar.projects') }}</span>
           <span class="projects-btn-count">{{ store.projects.length }}</span>
-          <span class="projects-btn-divider"></span>
-          <span class="projects-btn-live-dot"></span>
-          <span class="projects-btn-current">{{
-            defaultNameLabel(store.activeProject?.name)
-          }}</span>
+          <!-- While visiting, the visit strip names the tree instead. -->
+          <template v-if="!store.readOnly">
+            <span class="projects-btn-divider"></span>
+            <span :key="store.activeProjectId" class="projects-btn-live-dot"></span>
+            <span class="projects-btn-current">{{
+              defaultNameLabel(store.activeProject?.name)
+            }}</span>
+          </template>
           <UiIcon class="projects-btn-chevron" name="chevron-right" :size="14" />
         </button>
+        <!-- (While visiting, the visit strip's Back to Browse takes its place.) -->
         <button
+          v-if="!store.readOnly"
           class="browse-btn"
           :title="t('browse.buttonHint')"
           :aria-label="t('browse.button')"
           @click="openBrowsePage"
         >
-          <span class="browse-btn-compass" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="16" height="16">
-              <circle
-                cx="12"
-                cy="12"
-                r="9.5"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.6"
-              />
-              <g class="browse-btn-needle">
-                <path d="M12 5.2 14.2 12h-4.4z" fill="currentColor" />
-                <path d="M12 18.8 9.8 12h4.4z" fill="currentColor" opacity="0.4" />
-              </g>
-            </svg>
-          </span>
+          <UiIcon class="browse-btn-icon" name="browse" :size="15" />
           <span class="browse-btn-label">{{ t('browse.button') }}</span>
         </button>
       </div>
+      <!-- Visiting someone else's tree (read-only): the visit strip stands in
+           for the project menu and undo/redo, which belong to your own trees. -->
+      <VisitBar v-if="store.readOnly" />
       <ProjectMenu
+        v-if="!store.readOnly"
         @save="handleSave"
         @revert="handleRevert"
         @export="handleExport"
         @import="handleImport"
       />
-      <div class="history-ctrl">
+      <div v-if="!store.readOnly" class="history-ctrl">
         <button
           class="history-btn"
           :class="{ 'kick-undo': undoKick }"
@@ -139,7 +133,12 @@
         <span class="topbar-search-label">{{ t('topbar.search') }}</span>
         <kbd>{{ MOD === '⌘' ? '⌘K' : 'Ctrl K' }}</kbd>
       </button>
-      <button class="btn btn-ghost" :title="t('topbar.exportImage')" @click="exportOpen = true">
+      <button
+        v-if="!store.readOnly || store.visiting?.canExport"
+        class="btn btn-ghost"
+        :title="t('topbar.exportImage')"
+        @click="exportOpen = true"
+      >
         <UiIcon name="image" :size="16" />
         {{ t('topbar.export') }}
       </button>
@@ -296,10 +295,21 @@
         <!-- Style Studio: the whole-app layer + the current view's own style -->
         <StyleStudio />
       </div>
+      <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
       <div
         v-if="!dockCollapsed"
         class="resize-handle resize-handle-right"
+        role="separator"
+        tabindex="0"
+        aria-orientation="vertical"
+        :aria-label="t('dock.resize')"
+        :title="t('dock.resize')"
+        :aria-valuenow="rightWidth"
+        :aria-valuemin="MIN_WIDTH"
+        :aria-valuemax="MAX_WIDTH"
         @mousedown="startResizeRight"
+        @dblclick="resetDockWidth"
+        @keydown="onResizeKey"
       ></div>
       <RightDock
         :collapsed="dockCollapsed"
@@ -309,7 +319,7 @@
     </main>
     <PersonModal />
     <PersonForm />
-    <CommandPalette ref="paletteRef" />
+    <CommandPalette ref="paletteRef" :actions="paletteActions" :blocked="paletteBlocked" />
     <ExportModal :open="exportOpen" :capture="captureViewImage" @close="exportOpen = false" />
     <SettingsModal />
     <UserPage />
@@ -377,9 +387,11 @@ import { defaultNameLabel } from './lib/dataLabels'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import { useMainStore } from './store/index.js'
 import { useI18n } from './i18n'
+import { appLockup } from './lib/appInfo'
 import { api, onPlanLimit } from './api'
 import IconRail from './components/IconRail.vue'
 import ProjectMenu from './components/ProjectMenu.vue'
+import VisitBar from './components/browse/VisitBar.vue'
 import CommandPalette from './components/CommandPalette.vue'
 import GraphCanvas from './components/GraphCanvas.vue'
 import PeopleView from './components/PeopleView.vue'
@@ -410,12 +422,13 @@ import TimeSlider from './components/time/TimeSlider.vue'
 import DialogHost from './components/ui/DialogHost.vue'
 import ChronicleEditor from './components/chronicle/ChronicleEditor.vue'
 import UiIcon from './components/ui/UiIcon.js'
+import KithMark from './components/ui/KithMark.vue'
 import { confirmDialog, toast } from './lib/dialogs.js'
 import { recentPointer } from './lib/themeReveal.js'
 import { singleKeyAllowed } from './lib/shortcuts'
 
 const store = useMainStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const graphRef = ref(null)
 const timelineRef = ref(null)
 const factionsRef = ref(null)
@@ -435,6 +448,12 @@ const pageOpen = computed(
   () => store.userPageOpen || store.projectsPageOpen || store.browsePageOpen
 )
 const viewName = computed(() => t('rail.' + store.activeView))
+// A full-screen page, the landing/sign-in screens or the curtain hides the
+// workspace: its looping chrome animations (toggle auras, header hairline…)
+// are paused meanwhile so they don't restyle every frame unseen.
+const workspaceCovered = computed(
+  () => pageOpen.value || !store.authUser || homeOpen.value || store.curtain.active
+)
 // The name of what the user is looking at: a full-screen page, else the view.
 const pageName = computed(() => {
   if (!store.authUser) return store.authReady ? t('app.homepage') : ''
@@ -445,14 +464,14 @@ const pageName = computed(() => {
   return viewName.value
 })
 watch(
-  [pageName, () => store.activeProject?.name, () => store.authUser],
+  [pageName, () => store.activeProject?.name, () => store.authUser, locale],
   () => {
     const parts = []
     if (pageName.value) parts.push(pageName.value)
     if (store.authUser && store.activeProject?.name) {
       parts.push(defaultNameLabel(store.activeProject.name))
     }
-    parts.push('FamilyTree')
+    parts.push(appLockup(locale.value))
     document.title = parts.join(' — ')
   },
   { immediate: true }
@@ -517,6 +536,19 @@ watch(
 function openPalette() {
   paletteRef.value?.show?.()
 }
+
+// The palette's commands that App owns (it builds the rest from the store).
+const paletteActions = {
+  save: () => handleSave(),
+  undo: () => doUndo(),
+  redo: () => doRedo(),
+  projects: () => openProjectsPage(),
+  browse: () => openBrowsePage(),
+  exportImage: () => (exportOpen.value = true)
+}
+// Ctrl+K never opens over the landing page, the sign-in gate, the curtain or
+// a full-screen page (same gate as the undo/redo hotkeys).
+const paletteBlocked = () => historyHotkeysBlocked()
 
 // Image export: hand the modal a capture function so it can render any of the
 // WebGL views (they all stay mounted) offscreen at the requested size.
@@ -712,13 +744,41 @@ async function openBrowsePage() {
 }
 
 // ── Right-dock resize ───────────────────────────────────────────────────────
-const rightWidth = ref(260)
+// Width + collapsed state are per-viewer conveniences (localStorage), so the
+// dock comes back the way it was left.
+const DOCK_KEY = 'familytree.dock'
+const DEFAULT_WIDTH = 260
 const MIN_WIDTH = 200
 const MAX_WIDTH = 500
+const clampWidth = (w) => Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, Math.round(w)))
+function readDock() {
+  try {
+    const v = JSON.parse(localStorage.getItem(DOCK_KEY) || 'null')
+    return {
+      width: Number.isFinite(v?.width) ? clampWidth(v.width) : DEFAULT_WIDTH,
+      collapsed: v?.collapsed === true
+    }
+  } catch {
+    return { width: DEFAULT_WIDTH, collapsed: false }
+  }
+}
+const savedDock = readDock()
+const rightWidth = ref(savedDock.width)
+dockCollapsed.value = savedDock.collapsed
+watch([rightWidth, dockCollapsed], ([width, collapsed]) => {
+  if (resizing) return // saved once on release
+  try {
+    localStorage.setItem(DOCK_KEY, JSON.stringify({ width, collapsed }))
+  } catch {
+    /* private window / blocked storage: just not remembered */
+  }
+})
 
 let resizing = null
 let startX = 0
 let startW = 0
+let resizeRaf = 0
+let pendingX = 0
 
 function startResizeRight(e) {
   resizing = 'right'
@@ -730,18 +790,55 @@ function startResizeRight(e) {
   window.addEventListener('mouseup', onResizeEnd)
 }
 
+// One grid re-layout (and WebGL canvas resize) per frame, however fast the
+// mouse reports — every mousemove used to relayout the whole workspace.
 function onResizeMove(e) {
   if (!resizing) return
-  const dx = e.clientX - startX
-  rightWidth.value = Math.min(MAX_WIDTH, Math.max(MIN_WIDTH, startW - dx))
+  pendingX = e.clientX
+  if (resizeRaf) return
+  resizeRaf = requestAnimationFrame(() => {
+    resizeRaf = 0
+    if (resizing) rightWidth.value = clampWidth(startW - (pendingX - startX))
+  })
 }
 
 function onResizeEnd() {
+  if (resizeRaf) cancelAnimationFrame(resizeRaf)
+  resizeRaf = 0
+  if (resizing) rightWidth.value = clampWidth(startW - (pendingX - startX))
   resizing = null
   document.body.style.cursor = ''
   document.body.style.userSelect = ''
   window.removeEventListener('mousemove', onResizeMove)
   window.removeEventListener('mouseup', onResizeEnd)
+  // persist the final width (the watcher skipped the drag frames)
+  try {
+    localStorage.setItem(
+      DOCK_KEY,
+      JSON.stringify({ width: rightWidth.value, collapsed: dockCollapsed.value })
+    )
+  } catch {
+    /* not remembered */
+  }
+}
+
+function resetDockWidth() {
+  rightWidth.value = DEFAULT_WIDTH
+}
+
+// Keyboard alternative to dragging the splitter (WCAG 2.5.7): ←/→ by 16px,
+// Shift for 48px, Home/End to the limits. The dock is on the right, so ← widens.
+function onResizeKey(e) {
+  const step = e.shiftKey ? 48 : 16
+  let w = null
+  if (e.key === 'ArrowLeft') w = rightWidth.value + step
+  else if (e.key === 'ArrowRight') w = rightWidth.value - step
+  else if (e.key === 'Home') w = MIN_WIDTH
+  else if (e.key === 'End') w = MAX_WIDTH
+  else if (e.key === 'Enter') w = DEFAULT_WIDTH
+  if (w == null) return
+  e.preventDefault()
+  rightWidth.value = clampWidth(w)
 }
 
 const workspaceStyle = computed(() => ({
@@ -825,6 +922,15 @@ onMounted(async () => {
   if (globalRes.success && globalRes.data.accent) {
     store.setAccent(globalRes.data.accent, { persist: false })
   }
+  if (globalRes.success && globalRes.data.iconStyle) {
+    store.setIconStyle(globalRes.data.iconStyle, { persist: false })
+  }
+  if (globalRes.success && globalRes.data.loaderMotion) {
+    store.setLoaderMotion(globalRes.data.loaderMotion, { persist: false })
+  }
+  if (globalRes.success && globalRes.data.loadingTips) {
+    store.setLoadingTips(globalRes.data.loadingTips !== 'off', { persist: false })
+  }
   if (globalRes.success && globalRes.data.programMode) {
     store.setProgramMode(globalRes.data.programMode)
   }
@@ -851,7 +957,12 @@ onMounted(async () => {
   }
 
   // Exit-dialog hooks for the Electron main process (src/main/index.js)
-  window.__hasUnsavedChanges = () => store.hasUnsavedChanges
+  // Main asks this as the window closes: send any still-coalescing style
+  // writes first (IPC keeps order, so they land before the close goes on).
+  window.__hasUnsavedChanges = () => {
+    store.flushSettingWrites?.()
+    return store.hasUnsavedChanges
+  }
   window.__saveCheckpoint = () => handleSave()
   window.__discardChanges = () => handleRevert(true)
   window.addEventListener('keydown', onKeydown)
@@ -932,6 +1043,9 @@ onUnmounted(() => {
     transform 0.2s ease;
 }
 
+.home-btn-mark {
+  color: var(--t1);
+}
 .home-btn:hover {
   border-color: rgba(var(--accent-rgb), 0.55);
   box-shadow: 0 0 12px rgba(var(--accent-rgb), 0.3);
@@ -945,6 +1059,10 @@ onUnmounted(() => {
   min-width: 0;
   flex: 1;
   padding: 0 4px;
+}
+/* Visiting: the Projects button is compact and the visit strip takes the room. */
+.project-btn-area.visiting {
+  flex: 0 0 auto;
 }
 
 .projects-btn {
@@ -1003,9 +1121,19 @@ onUnmounted(() => {
   transform: translateY(-1px) scale(1.03);
 }
 
+/* Glints a few times after sign-in, then again whenever it is hovered (an
+   endless glint kept an idle window repainting the topbar). */
 .upgrade-pill-spark {
   flex-shrink: 0;
-  animation: upgrade-glint 3.2s ease-in-out infinite;
+  animation: upgrade-glint 3.2s ease-in-out 3;
+}
+.upgrade-pill:hover .upgrade-pill-spark {
+  animation: upgrade-glint-hover 0.9s ease-in-out;
+}
+@keyframes upgrade-glint-hover {
+  50% {
+    transform: rotate(90deg) scale(1.35);
+  }
 }
 
 @keyframes upgrade-glint {
@@ -1031,7 +1159,7 @@ onUnmounted(() => {
   }
 }
 
-/* Browse: a compass whose needle swings to a new heading on hover */
+/* Browse: a plain toolbar button, same family as Labs */
 .browse-btn {
   display: inline-flex;
   align-items: center;
@@ -1039,40 +1167,39 @@ onUnmounted(() => {
   flex-shrink: 0;
   margin-left: 8px;
   height: var(--ctl-md);
-  padding: 0 12px 0 10px;
-  border: 1px solid rgba(var(--accent-rgb), 0.35);
-  border-radius: 10px;
-  background: linear-gradient(135deg, rgba(var(--accent-rgb), 0.16), rgba(var(--accent-rgb), 0.04));
-  color: var(--t1);
+  padding: 0 11px 0 9px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  color: var(--t2);
   font-family: var(--font);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
   transition:
-    border-color 0.22s ease,
-    box-shadow 0.28s ease,
-    transform 0.2s ease;
+    color 0.15s ease,
+    background 0.15s ease;
 }
 
 .browse-btn:hover {
-  border-color: rgba(var(--accent-rgb), 0.7);
-  box-shadow: 0 0 14px rgba(var(--accent-rgb), 0.3);
-  transform: translateY(-1px);
+  color: var(--t1);
+  background: var(--hover);
 }
 
-.browse-btn-compass {
-  display: grid;
-  place-items: center;
+.browse-btn-icon {
+  flex-shrink: 0;
   color: var(--accent-text);
+  transition: transform 0.4s var(--ease-out);
 }
 
-.browse-btn-needle {
-  transform-origin: 12px 12px;
-  transition: transform 0.7s var(--ease-spring);
+.browse-btn:hover .browse-btn-icon {
+  transform: rotate(-20deg);
 }
 
-.browse-btn:hover .browse-btn-needle {
-  transform: rotate(215deg);
+@media (prefers-reduced-motion: reduce) {
+  .browse-btn:hover .browse-btn-icon {
+    transform: none;
+  }
 }
 
 @media (max-width: 900px) {
@@ -1151,21 +1278,37 @@ onUnmounted(() => {
 }
 
 .projects-btn-live-dot {
+  position: relative;
   flex-shrink: 0;
   width: 6px;
   height: 6px;
   border-radius: 50%;
   background: var(--green, #2bb385);
-  animation: projects-live-pulse 2.2s ease-in-out infinite;
+}
+
+/* The "live" ring pulses a few times when a project opens (the dot is keyed
+   on the project), then rests — an endless pulse kept the compositor
+   producing frames forever on an otherwise idle window. Transform + opacity
+   only, so it never repaints. */
+.projects-btn-live-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--green, #2bb385);
+  opacity: 0;
+  animation: projects-live-pulse 2.2s ease-out 0.4s 3;
 }
 
 @keyframes projects-live-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 rgba(43, 179, 133, 0.6);
+  0% {
+    opacity: 0.6;
+    transform: scale(1);
   }
-  55% {
-    box-shadow: 0 0 0 5px rgba(43, 179, 133, 0);
+  55%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
   }
 }
 
@@ -1193,7 +1336,12 @@ onUnmounted(() => {
   flex: 0;
 }
 
+/* Same 32px step as every other topbar control (a .btn with a <kbd> inside
+   grew to 34px). */
 .topbar-search {
+  height: var(--ctl-md);
+  min-height: var(--ctl-md);
+  padding-block: 0;
   color: var(--t2);
   gap: 7px;
   padding-right: 7px;
@@ -1603,6 +1751,12 @@ onUnmounted(() => {
   transform: scale(0.85);
 }
 
+.workspace-covered .workspace :deep(*),
+.workspace-covered .workspace :deep(*::before),
+.workspace-covered .workspace :deep(*::after) {
+  animation-play-state: paused !important;
+}
+
 .workspace {
   flex: 1 1 0;
   display: grid;
@@ -1677,6 +1831,11 @@ onUnmounted(() => {
 .resize-handle:active {
   background: var(--accent);
   opacity: 0.4;
+}
+.resize-handle:focus-visible {
+  background: var(--accent);
+  outline: 2px solid var(--focus-color);
+  outline-offset: -1px;
 }
 
 /* Sign-in gate dissolve: the workspace is revealed as the gate fades away */

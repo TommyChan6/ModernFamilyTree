@@ -23,6 +23,10 @@ export function createCssColorCache() {
           elevated: v('--elevated', '#1f2437'),
           accent: v('--accent', '#6c8ef5'),
           adim: v('--adim', 'rgba(108,142,245,0.14)'),
+          // accessible pair for text / solid fills (docs/accessibility.md)
+          accentText: v('--accent-text', v('--accent', '#6c8ef5')),
+          accentStrong: v('--accent-strong', v('--accent', '#6c8ef5')),
+          onAccent: v('--on-accent', '#ffffff'),
           bg: v('--bg', '#0f1117')
         }
       }

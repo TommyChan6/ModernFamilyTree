@@ -412,15 +412,29 @@ const marqueeButtons = computed(() => [
 }
 .ct-btn.on .ct-dot {
   transform: scale(1);
-  animation: ct-dot-pulse 1.8s ease-in-out infinite 0.3s;
+}
+/* The pulse is a ring scaling out of the dot — transform + opacity only, so it
+   runs on the compositor (a box-shadow pulse repainted every frame). */
+.ct-dot::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--tint);
+  opacity: 0;
+}
+.ct-btn.on .ct-dot::after {
+  animation: ct-dot-pulse 1.8s ease-out infinite 0.3s;
 }
 @keyframes ct-dot-pulse {
-  0%,
-  100% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--tint) 70%, transparent);
+  0% {
+    opacity: 0.7;
+    transform: scale(1);
   }
-  50% {
-    box-shadow: 0 0 0 4px transparent;
+  50%,
+  100% {
+    opacity: 0;
+    transform: scale(2.6);
   }
 }
 
@@ -428,7 +442,7 @@ const marqueeButtons = computed(() => [
   .ct-rail,
   .ct-btn,
   .ct-btn.on .ct-aura,
-  .ct-btn.on .ct-dot {
+  .ct-btn.on .ct-dot::after {
     animation: none;
   }
 }

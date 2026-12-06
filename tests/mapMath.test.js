@@ -31,6 +31,9 @@ import {
   snapPoint,
   foldText,
   matchScore,
+  staticSignature,
+  mergeMarkers,
+  matchPlace,
   MAX_ZOOM
 } from '../src/renderer/src/components/map/mapMath'
 import { generateWorld } from '../src/renderer/src/components/map/mapGen'
@@ -485,5 +488,69 @@ describe('map search + layers', () => {
     const keys = ALL_TOOLS.filter((tl) => tl.hotkey).map((tl) => tl.hotkey)
     expect(new Set(keys).size).toBe(keys.length) // no hotkey clash
     for (const st of STYLE_LIST) expect(MAP_UNITS[st.unit], st.id).toBeGreaterThan(0)
+  })
+})
+
+describe('map render caching', () => {
+  const ids = new WeakMap()
+  let n = 0
+  const idOf = (f) => {
+    if (!ids.has(f)) ids.set(f, ++n)
+    return ids.get(f)
+  }
+  const a = { id: 'a', kind: 'land', pts: [0, 0, 10, 0, 10, 10] }
+  const b = { id: 'b', kind: 'territory', pts: [0, 0, 5, 0, 5, 5], from: 1800, to: 1850 }
+  const z = { id: 'z', kind: 'zone', pts: [0, 0, 5, 0, 5, 5], from: 1820 }
+
+  it('static signature ignores pans, live kinds and years where nothing fades', () => {
+    const live = new Set(['zone'])
+    const s0 = staticSignature([a, b], 1810, idOf, live)
+    expect(staticSignature([a, b], 1830, idOf, live)).toBe(s0) // fully shown both years
+    expect(staticSignature([a, b, z], 1810, idOf, live)).toBe(s0) // a live zone isn't static
+    expect(staticSignature([a, b], 1799.8, idOf, live)).not.toBe(s0) // b fading in
+    expect(staticSignature([a, b], 1790, idOf, live)).not.toBe(s0) // b gone
+  })
+
+  it('static signature changes when a feature is replaced or reordered', () => {
+    const s0 = staticSignature([a, b], null, idOf)
+    expect(staticSignature([{ ...a }, b], null, idOf)).not.toBe(s0)
+    expect(staticSignature([b, a], null, idOf)).not.toBe(s0)
+    expect(staticSignature([a], null, idOf)).not.toBe(s0)
+  })
+
+  it('merges time-bar ticks that share a spot', () => {
+    const more = (k) => `+${k}`
+    const ms = [
+      { t: 1800, color: 'r', type: 'stop', label: 'A' },
+      { t: 1800, color: 'g', type: 'stop', label: 'B' },
+      { t: 1800, color: 'g', type: 'stop', label: 'C' },
+      { t: 1800, color: 'g', type: 'stop', label: 'D' },
+      { t: 1800, color: 'b', type: 'event', label: 'E' },
+      { t: 1900, color: 'b', type: 'stop', label: 'F' }
+    ]
+    const out = mergeMarkers(ms, { min: 1700, max: 2000 }, more)
+    expect(out).toHaveLength(3)
+    expect(out[0]).toMatchObject({ t: 1800, color: 'r', type: 'stop', label: 'A\nB\nC\n+1' })
+    expect(out[1].label).toBe('E')
+    expect(out[2].label).toBe('F')
+  })
+})
+
+describe('map place matching', () => {
+  const places = [
+    { name: 'Kerrow' },
+    { name: 'Old Kerrow' },
+    { name: 'Ash' },
+    { name: 'Montréal' },
+    { name: '洛阳' }
+  ]
+  it('prefers exact names, then the longest name inside the text, then a containing name', () => {
+    expect(matchPlace(places, 'kerrow')).toBe(places[0])
+    expect(matchPlace(places, 'Old Kerrow, the harbour')).toBe(places[1])
+    expect(matchPlace(places, 'montreal')).toBe(places[3]) // accents folded
+    expect(matchPlace(places, 'Kerr')).toBe(places[0]) // a name that contains the text
+    expect(matchPlace(places, '东都洛阳')).toBe(places[4])
+    expect(matchPlace(places, 'Nowhere')).toBe(null)
+    expect(matchPlace(places, '  ')).toBe(null)
   })
 })

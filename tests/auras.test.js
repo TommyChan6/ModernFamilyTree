@@ -1,20 +1,41 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { randomUUID } from 'crypto'
 import {
+  AURA_CRESTS,
   AURA_LINES,
   AURA_ORNAMENTS,
+  AURA_SIDES,
+  auraIsEmpty,
   auraLineBetween,
+  auraOnNode,
   matchStrength,
+  mixColor,
   resolveAuras,
   sanitizeAura,
   sanitizeTraitAuras,
   sanitizeWhen,
+  secondColor,
+  valuePosition,
   whenOpsFor
 } from '../src/shared/auras'
 import { channelHandlers, EMPTY_DB, seedSampleData } from '../src/shared/dbCore'
 import { LINE_FX } from '../src/renderer/src/components/graph/webgl/lineFx.js'
-import { AURA_SHADER_IDS } from '../src/renderer/src/components/graph/webgl/NodeMaterial.js'
-import { packRGB } from '../src/renderer/src/components/graph/webgl/NodeLayer.js'
+import {
+  AURA_CREST_IDS,
+  AURA_SHADER_IDS,
+  AURA_SIDES_IDS,
+  packAuraId
+} from '../src/renderer/src/components/graph/webgl/NodeMaterial.js'
+import { packAuraK, packRGB } from '../src/renderer/src/components/graph/webgl/NodeLayer.js'
+import {
+  AURA_PRESETS,
+  newRuleFor,
+  optionRules,
+  presetLook,
+  presetOf,
+  tierRules,
+  valueGlowRule
+} from '../src/renderer/src/components/auras/auraCatalog.js'
 
 const env = {
   uuid: () => randomUUID(),
@@ -311,5 +332,216 @@ describe('auras — channels', () => {
     const file = await channelHandlers['projects:export'](db, { id: db.activeProjectId }, env)
     const json = JSON.stringify(file)
     expect(json).toContain('"ornament":"flame"')
+  })
+})
+
+// ── Pieces (crest / sides / underline), second colour, value ramps ──────────
+
+describe('auras — pieces', () => {
+  it('sanitizes pieces and a second colour; a piece alone is an effect', () => {
+    const a = sanitizeAura({
+      ornament: 'none',
+      line: 'none',
+      tint: false,
+      crest: 'heart',
+      sides: 'lava-wings',
+      underline: 'wave',
+      color: '#FF0000',
+      color2: '#00FF00'
+    })
+    expect(a).toEqual({
+      ornament: 'none',
+      color: '#ff0000',
+      line: 'none',
+      tint: false,
+      crest: 'heart',
+      underline: 'wave',
+      color2: '#00ff00'
+    })
+    expect(sanitizeAura({ ornament: 'none', sides: 'wings' })).toMatchObject({ sides: 'wings' })
+    expect(sanitizeAura({ ornament: 'none', crest: 'nope', underline: 'x' })).toBeNull()
+    expect(auraIsEmpty({ ornament: 'none', underline: 'glow' })).toBe(false)
+    expect(auraIsEmpty({ ornament: 'none', line: 'none' })).toBe(true)
+  })
+
+  it('every crest / side piece has a unique shader id that fits its 4 bits', () => {
+    for (const [list, ids] of [
+      [AURA_CRESTS, AURA_CREST_IDS],
+      [AURA_SIDES, AURA_SIDES_IDS]
+    ]) {
+      expect(ids.none).toBe(0)
+      const nums = list.filter((x) => x !== 'none').map((x) => ids[x])
+      expect(nums.every((n) => n > 0 && n < 16)).toBe(true)
+      expect(new Set(nums).size).toBe(nums.length)
+    }
+    expect(AURA_ORNAMENTS.every((o) => (AURA_SHADER_IDS[o] ?? -1) < 32)).toBe(true)
+  })
+
+  it('packs ornament + crest + sides into one float-exact id (shader decode mirrored)', () => {
+    const x = packAuraId(14, 9, 7)
+    expect(Math.fround(x)).toBe(x)
+    expect([x % 32, Math.floor(x / 32) % 16, Math.floor(x / 512)]).toEqual([14, 9, 7])
+    expect(packAuraId(3)).toBe(3) // an ornament alone keeps its old id
+  })
+
+  it('packs strengths + the piece colour into iAura.y (23 bits)', () => {
+    const y = packAuraK(1, 0.4, [1, 0.5, 0])
+    expect(Math.fround(y)).toBe(y)
+    expect(y).toBeLessThan(2 ** 24)
+    expect(y % 16).toBe(15)
+    expect(Math.floor(y / 16) % 16).toBe(6)
+    const pc = Math.floor(y / 256)
+    expect([Math.floor(pc / 1024), Math.floor(pc / 32) % 32, pc % 32]).toEqual([31, 16, 0])
+  })
+
+  it('pieces resolve slot by slot across sources', () => {
+    const tags = [
+      { id: 't1', aura: { ornament: 'none', color: '#e8b931', line: 'none', crest: 'star' } }
+    ]
+    const entityTags = [{ id: 'e1', entity_id: 'p1', tag_id: 't1' }]
+    const defs = [
+      sel({
+        auras: [
+          {
+            id: 'r',
+            ornament: 'none',
+            color: '#3366ff',
+            line: 'none',
+            sides: 'wings',
+            underline: 'glow',
+            color2: '#ff00aa',
+            when: { op: 'is', values: ['fire'] }
+          }
+        ]
+      })
+    ]
+    const { byPerson } = resolveAuras({ tags, entityTags, defs, values: [val('p1', 'el', 'fire')] })
+    const p1 = byPerson.get('p1')
+    expect(p1).toMatchObject({
+      ornament: 'none',
+      crest: 'star',
+      sides: 'wings',
+      underline: 'glow',
+      underlineColor: '#3366ff',
+      underlineColor2: '#ff00aa'
+    })
+    expect(p1.pieceColor).toBe('#e8b931') // the crest's source colours the pieces
+    expect(auraOnNode(p1)).toBe(true)
+    expect(auraOnNode({ ornament: 'none', crest: 'none', sides: 'none' })).toBe(false)
+  })
+})
+
+describe('auras — value ramps and scales', () => {
+  it('ramp / scale only stick on ordered traits (numbers, ranges, dates)', () => {
+    const rule = { ...flame, when: { op: 'any' }, scale: true, ramp: true }
+    expect(sanitizeTraitAuras([rule], sel())[0]).toMatchObject({ scale: false })
+    expect(sanitizeTraitAuras([rule], sel())[0].ramp).toBeUndefined()
+    expect(sanitizeTraitAuras([rule], num())[0]).toMatchObject({ scale: true, ramp: true })
+    expect(sanitizeTraitAuras([rule], { type: 'date', config: {} })[0].ramp).toBe(true)
+  })
+
+  it('valuePosition: the rule range, then the trait range, then the data', () => {
+    const any = { when: { op: 'any', values: [], min: null, max: null } }
+    expect(valuePosition(any, num(), 25)).toBeCloseTo(0.25)
+    const r = { when: { op: 'range', values: [], min: 50, max: 70 } }
+    expect(valuePosition(r, num(), 60)).toBeCloseTo(0.5)
+    const free = { type: 'number', config: {} }
+    expect(valuePosition(any, free, 7)).toBeNull()
+    expect(valuePosition(any, free, 7, { lo: 5, hi: 9 })).toBeCloseTo(0.5)
+  })
+
+  it('a ramped rule colours each bearer by their value; scale uses the data span', () => {
+    const defs = [
+      {
+        id: 'pow',
+        type: 'number',
+        order: 0,
+        config: {},
+        auras: [
+          {
+            id: 'r',
+            ornament: 'aura',
+            color: '#0000ff',
+            color2: '#ff0000',
+            line: 'none',
+            when: { op: 'any' },
+            scale: true,
+            ramp: true
+          }
+        ]
+      }
+    ]
+    const values = [val('lo', 'pow', 10), val('mid', 'pow', 20), val('hi', 'pow', 30)]
+    const { byPerson } = resolveAuras({ tags: [], entityTags: [], defs, values })
+    expect(byPerson.get('lo').color).toBe('#0000ff')
+    expect(byPerson.get('hi').color).toBe('#ff0000')
+    const mid = byPerson.get('mid').color
+    expect(mid).not.toBe('#0000ff')
+    expect(mid).not.toBe('#ff0000')
+    expect(byPerson.get('lo').intensity).toBeCloseTo(0.3)
+    expect(byPerson.get('hi').intensity).toBeCloseTo(1)
+  })
+
+  it('mixColor / secondColor', () => {
+    expect(mixColor('#000000', '#ffffff', 0)).toBe('#000000')
+    expect(mixColor('#000000', '#ffffff', 1)).toBe('#ffffff')
+    expect(mixColor('#ff0000', '#0000ff', 0.5)).toMatch(/^#[0-9a-f]{6}$/)
+    expect(secondColor({ color: '#123456', color2: '#ABCDEF' })).toBe('#abcdef')
+    const partner = secondColor({ color: '#3366ff' })
+    expect(partner).toMatch(/^#[0-9a-f]{6}$/)
+    expect(partner).not.toBe('#3366ff')
+  })
+})
+
+describe('auras — smart starters (catalog)', () => {
+  let n = 0
+  const id = () => 'id' + n++
+
+  it('tiers split the trait range in thirds, highest first', () => {
+    const rules = tierRules(num(), null, id)
+    expect(rules.map((r) => [r.when.min, r.when.max])).toEqual([
+      [67, null],
+      [33, 67],
+      [null, 33]
+    ])
+    expect(rules[0].ornament).toBe('crown')
+    // dates fall back to what the data spans, in whole years
+    const years = tierRules({ type: 'date', config: {} }, { lo: 1800, hi: 1950 }, id)
+    expect(years[1].when).toMatchObject({ min: 1850, max: 1900 })
+    expect(tierRules(sel(), { lo: 0, hi: 1 }, id)).toEqual([])
+    // and every tier survives sanitizing as a real range rule
+    expect(sanitizeTraitAuras(rules, num()).map((r) => r.when.op)).toEqual([
+      'range',
+      'range',
+      'range'
+    ])
+  })
+
+  it('one rule per select option, in the option colour when it has its own', () => {
+    const def = sel({
+      config: {
+        options: [
+          { id: 'fire', label: 'Fire', color: '#ff3300' },
+          { id: 'ice', label: 'Ice', color: '#6c8ef5' }
+        ]
+      }
+    })
+    const rules = optionRules(def, id)
+    expect(rules.map((r) => r.when.values)).toEqual([['fire'], ['ice']])
+    expect(rules[0].color).toBe('#ff3300')
+    expect(rules[1].color).not.toBe('#6c8ef5') // the editor's default blue → a preset colour
+    expect(rules[1].ornament).toBe('frost') // "Ice" suggests Frostborn
+  })
+
+  it('a new rule on an ordered trait starts scaled and ramped', () => {
+    const r = newRuleFor(num(), 'Magic', 0, id)
+    expect(r).toMatchObject({ scale: true, ramp: true })
+    expect(r.color2).toMatch(/^#[0-9a-f]{6}$/)
+    expect(newRuleFor(sel(), 'Element', 0, id)).toMatchObject({ scale: false })
+    expect(valueGlowRule(id)).toMatchObject({ scale: true, ramp: true, when: { op: 'any' } })
+  })
+
+  it('presets with pieces round-trip through presetOf', () => {
+    for (const p of AURA_PRESETS) expect(presetOf(presetLook(p))?.id).toBe(p.id)
   })
 })

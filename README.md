@@ -1,4 +1,4 @@
-# FamilyTree Desktop App
+# Kith 千丝
 
 A desktop application for building and exploring family trees — for your own family,
 historical figures, or fictional casts. Add people and relationships, arrange them in

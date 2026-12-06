@@ -4,6 +4,7 @@
       class="account-chip"
       :class="{ open }"
       :title="shownName"
+      :aria-label="shownName"
       aria-haspopup="dialog"
       :aria-expanded="open"
       @click="toggle"

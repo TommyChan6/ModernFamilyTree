@@ -24,6 +24,7 @@
         class="card"
         @mousemove="tilt"
         @mouseleave="untilt"
+        @focusout="untilt"
       >
         <div class="card-inner">
           <!-- The card's one real control, stretched over it (like sits above). -->

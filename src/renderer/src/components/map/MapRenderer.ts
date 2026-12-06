@@ -3,8 +3,11 @@
 // Two layers:
 //  • STATIC — sheet, coasts, terrain + scattered symbols, territories, roads,
 //    rivers, places, labels, frame, compass, grain. Rendered into an offscreen
-//    canvas and re-rendered only when its key (camera, data version, style,
-//    year, theme, size) changes — so an idle map costs one blit per frame.
+//    canvas OVERSCANNED by `pad` px on every side, and re-rendered only when
+//    its key (zoom, the features drawn — by identity, see staticSignature —
+//    their time fades, style, theme, size) changes or a pan runs past the
+//    overscan — so an idle map, a pan, a token drag or a scrub across years
+//    where nothing fades costs one offset blit per frame.
 //  • LIVE — ambient motion (waves, clouds, mist, scanlines, radar), animated
 //    events (flowing arrows, marching zones, pulsing incidents), people and
 //    their journeys, selection/hover, and the in-progress stroke.
@@ -56,6 +59,7 @@ import {
   polylineLength,
   rng,
   scatterInPolygon,
+  staticSignature,
   toScreen,
   tokenStateAt,
   viewBox,
@@ -119,6 +123,9 @@ export interface RenderState {
   } | null
   /** The selected shape's handle under the pointer (drawn highlighted). */
   hoverHandle?: { type: 'vertex' | 'mid'; i: number } | null
+  /** A zoom is gliding (wheel / pinch): the static layer may be stretched
+   *  between a few crisp re-renders instead of re-rendered every frame. */
+  zooming?: boolean
 }
 
 /** Midpoint (insert) handles only show on segments at least this long on
@@ -165,6 +172,10 @@ const CJK_G = new RegExp(CJK.source, 'g')
 const INK_DESK = '#e4dac4'
 
 const PAINT_KINDS = new Set(['mountains', 'hills', 'forest'])
+const LAND_ONLY = new Set(['land'])
+/** More people than this on screen and only the hovered / selected show plates. */
+const CROWD = 90
+const RANGE_KINDS = new Set(['mountains', 'hills'])
 
 /** Short CJK names (<= 8 chars) are written in a vertical column. */
 const isVerticalName = (name: string) => CJK.test(name) && [...name].length <= 8
@@ -225,6 +236,23 @@ export class MapRenderer {
   private stat: HTMLCanvasElement
   private sctx: Ctx
   private staticKey = ''
+  /** Static-layer overscan (CSS px each side) and its size (CSS px). */
+  private pad = 0
+  private sw = 1
+  private sh = 1
+  /** The camera the static layer was last rendered for (pans blit it offset). */
+  private statCam: Camera = { x: 0, y: 0, k: 1 }
+  /** Feature object → small id, for staticSignature (features are immutable). */
+  private objIds = new WeakMap<object, number>()
+  private objN = 0
+  private idOf = (f: MapFeature): number => {
+    let id = this.objIds.get(f)
+    if (!id) {
+      id = ++this.objN
+      this.objIds.set(f, id)
+    }
+    return id
+  }
   private paths = new WeakMap<number[], Path2D>()
   private smooth = new WeakMap<number[], number[]>()
   private boxes = new WeakMap<number[], Box>()
@@ -233,6 +261,10 @@ export class MapRenderer {
   private waves: { key: string; pts: number[] } = { key: '', pts: [] }
   private placements = new WeakMap<number[], Placement[]>()
   private waveTiles = new Map<string, CanvasPattern | null>()
+  private shadows = new Map<number, HTMLCanvasElement | null>()
+  private keyBoxes = new WeakMap<MapKey[], Box>()
+  private pins = new Map<string, { c: HTMLCanvasElement; half: number }>()
+  private plates = new Map<string, { c: HTMLCanvasElement; w: number; h: number }>()
   private mist: { key: string; bands: number[] } = { key: '', bands: [] }
   private assetsHooked = false
   private prevStyleId = ''
@@ -252,14 +284,19 @@ export class MapRenderer {
     this.sctx = this.stat.getContext('2d') as Ctx
   }
 
-  resize(w: number, h: number, dpr: number) {
+  /** `pad` overscans the static layer (CSS px per side) so pans can reuse it;
+   *  0 for one-off stills (PNG export, thumbnails). */
+  resize(w: number, h: number, dpr: number, pad = 0) {
     this.w = Math.max(1, w)
     this.h = Math.max(1, h)
     this.dpr = dpr
-    for (const c of [this.canvas, this.stat]) {
-      c.width = Math.round(this.w * dpr)
-      c.height = Math.round(this.h * dpr)
-    }
+    this.pad = Math.max(0, Math.round(pad))
+    this.sw = this.w + this.pad * 2
+    this.sh = this.h + this.pad * 2
+    this.canvas.width = Math.round(this.w * dpr)
+    this.canvas.height = Math.round(this.h * dpr)
+    this.stat.width = Math.round(this.sw * dpr)
+    this.stat.height = Math.round(this.sh * dpr)
     this.canvas.style.width = this.w + 'px'
     this.canvas.style.height = this.h + 'px'
     this.staticKey = ''
@@ -411,14 +448,17 @@ export class MapRenderer {
     )
       this.startReveal(s)
     this.prevStyleId = s.style.id
+    const cam = s.cam
+    // everything the static layer depends on EXCEPT the pan (cam.x / cam.y)
     const key = [
-      s.version,
+      staticSignature(s.doc.features, s.year, this.idOf, LIVE_KINDS),
+      s.doc.id,
+      s.doc.name,
+      s.doc.base,
+      s.doc.width,
+      s.doc.height,
       s.style.id,
       s.theme,
-      s.cam.x.toFixed(2),
-      s.cam.y.toFixed(2),
-      s.cam.k.toFixed(5),
-      s.year == null ? 'n' : s.year.toFixed(3),
       s.showLabels ? 1 : 0,
       this.w,
       this.h,
@@ -426,16 +466,78 @@ export class MapRenderer {
       s.hiddenKey || '',
       inkMapAssetsReady() ? 1 : 0
     ].join('|')
-    if (key !== this.staticKey) {
+    const sc = this.statCam
+    const pad = this.pad
+    const panned = Math.abs(cam.x - sc.x) > pad || Math.abs(cam.y - sc.y) > pad
+    const zoomed = Math.abs(cam.k - sc.k) > sc.k * 1e-5
+    // mid-zoom (wheel glide / pinch / fly-to): stretch the last static frame
+    // while it still covers the screen and isn't scaled past ~1.45× — a full
+    // re-render per frame of a glide was the zoom jank on big maps. The
+    // settled frame (zooming off) is always rendered crisp.
+    const r = cam.k / sc.k
+    const ox = cam.x - (sc.x + pad) * r
+    const oy = cam.y - (sc.y + pad) * r
+    const stretch =
+      !!s.zooming &&
+      zoomed &&
+      key === this.staticKey &&
+      r > 0.7 &&
+      r < 1.45 &&
+      ox <= 0 &&
+      oy <= 0 &&
+      ox + this.sw * r >= this.w &&
+      oy + this.sh * r >= this.h
+    if (!stretch && (key !== this.staticKey || zoomed || panned)) {
       this.staticKey = key
-      this.renderStatic(s)
+      this.statCam = { x: cam.x, y: cam.y, k: cam.k }
+      // the static canvas's origin sits `pad` px above-left of the screen's
+      this.renderStatic({ ...s, cam: { x: cam.x + pad, y: cam.y + pad, k: cam.k } })
     }
     const ctx = this.ctx
+    const d = this.dpr
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, this.canvas.width, this.canvas.height)
-    ctx.drawImage(this.stat, 0, 0)
+    const st = this.statCam
+    if (Math.abs(cam.k - st.k) > st.k * 1e-5) {
+      const r = cam.k / st.k
+      ctx.drawImage(
+        this.stat,
+        (cam.x - (st.x + pad) * r) * d,
+        (cam.y - (st.y + pad) * r) * d,
+        this.stat.width * r,
+        this.stat.height * r
+      )
+    } else {
+      // whole device pixels: an offset blit stays sharp
+      ctx.drawImage(
+        this.stat,
+        Math.round((cam.x - st.x - pad) * d),
+        Math.round((cam.y - st.y - pad) * d)
+      )
+    }
+    this.vignette(s)
     this.renderLive(s)
     if (this.reveal) this.drawReveal(s)
+  }
+
+  /** The style's screen-anchored vignette (over the blitted static layer). */
+  private vignette(s: RenderState) {
+    const v = s.style.vignette
+    if (!(v > 0)) return
+    const ctx = this.ctx
+    this.screenTransform(ctx)
+    const g = ctx.createRadialGradient(
+      this.w / 2,
+      this.h / 2,
+      Math.min(this.w, this.h) * 0.35,
+      this.w / 2,
+      this.h / 2,
+      Math.max(this.w, this.h) * 0.75
+    )
+    g.addColorStop(0, 'rgba(0,0,0,0)')
+    g.addColorStop(1, `rgba(0,0,0,${v})`)
+    ctx.fillStyle = g
+    ctx.fillRect(0, 0, this.w, this.h)
   }
 
   /** The doc's features minus the kinds hidden in the Layers menu. */
@@ -451,9 +553,69 @@ export class MapRenderer {
     return !!this.reveal
   }
 
+  /** World bounding box of a journey (key arrays are replaced, never mutated). */
+  private keysBox(keys: MapKey[]): Box {
+    let b = this.keyBoxes.get(keys)
+    if (!b) {
+      b = { x0: Infinity, y0: Infinity, x1: -Infinity, y1: -Infinity }
+      for (const kk of keys) {
+        if (kk.x < b.x0) b.x0 = kk.x
+        if (kk.x > b.x1) b.x1 = kk.x
+        if (kk.y < b.y0) b.y0 = kk.y
+        if (kk.y > b.y1) b.y1 = kk.y
+      }
+      this.keyBoxes.set(keys, b)
+    }
+    return b
+  }
+
+  /** A soft round drop shadow for a pin of radius r (CSS px), blurred once
+   *  and cached per half-pixel radius. Drawn centred, 2·(r + blur) wide. */
+  private pinShadow(r: number): HTMLCanvasElement | null {
+    const rr = Math.round(r * 2) / 2
+    const key = rr * 100 + this.dpr
+    let c = this.shadows.get(key)
+    if (c === undefined) {
+      const blur = 8 // device px, like the canvas shadowBlur it replaces
+      const half = Math.ceil(rr * this.dpr + blur * 1.25)
+      c = document.createElement('canvas')
+      c.width = c.height = half * 2
+      const g = c.getContext('2d')
+      if (!g) {
+        this.shadows.set(key, null)
+        return null
+      }
+      // the shape sits far off-canvas so only its (blurred) shadow lands
+      g.shadowColor = 'rgba(0,0,0,0.45)'
+      g.shadowBlur = blur
+      g.shadowOffsetX = 10000
+      g.fillStyle = '#000'
+      g.beginPath()
+      g.arc(half - 10000, half, rr * this.dpr, 0, Math.PI * 2)
+      g.fill()
+      this.shadows.set(key, c)
+    }
+    return c
+  }
+
+  /** Identity signature of the doc's features of some kinds (cache keys). */
+  private kindSig(doc: MapDoc, kinds: Set<string>): string {
+    let h = 0
+    let n = 0
+    for (const f of doc.features) {
+      if (!kinds.has(f.kind)) continue
+      h = (Math.imul(h, 31) + this.idOf(f)) | 0
+      n++
+    }
+    return n + ':' + (h >>> 0).toString(36)
+  }
+
   /** Force the static layer to re-render next frame (e.g. an avatar loaded). */
   invalidate() {
     this.staticKey = ''
+    // sprites may have been drawn before a web font arrived
+    this.pins.clear()
+    this.plates.clear()
   }
 
   private worldTransform(ctx: Ctx, cam: Camera) {
@@ -482,7 +644,7 @@ export class MapRenderer {
           : style.desk.dark
     ctx.fillRect(0, 0, this.stat.width, this.stat.height)
 
-    const vb = viewBox(cam, this.w, this.h)
+    const vb = viewBox(cam, this.sw, this.sh)
     const visible = (f: MapFeature) => boxesOverlap(this.boxOf(f), vb, 80)
 
     // sheet shadow + base
@@ -523,8 +685,12 @@ export class MapRenderer {
       .map((f) => ({ f, a: windowAlpha(f, s.year) }))
       .filter((e) => e.a > 0.01)
       .sort((a, b) => (KIND_Z[a.f.kind] ?? 0) - (KIND_Z[b.f.kind] ?? 0))
-    const lands = feats.filter((e) => e.f.kind === 'land')
-    const waters = feats.filter((e) => e.f.kind === 'water')
+    // off-screen coasts draw nothing but cost a full path stroke / fill each
+    // (ripples, glow, outline) — cull them with room for the glow's blur
+    const coastM = Math.max(80, 60 / Math.max(k, 0.01))
+    const near = (f: MapFeature) => boxesOverlap(this.boxOf(f), vb, coastM)
+    const lands = feats.filter((e) => e.f.kind === 'land' && near(e.f))
+    const waters = feats.filter((e) => e.f.kind === 'water' && near(e.f))
 
     const landPath = new Path2D()
     for (const e of lands) landPath.addPath(this.pathOf(e.f))
@@ -648,10 +814,12 @@ export class MapRenderer {
     }
 
     // ── territories (kingdoms / factions) ──────────────────────────────────────
-    const terr = feats.filter((e) => e.f.kind === 'territory')
+    const terr = feats.filter((e) => e.f.kind === 'territory' && visible(e.f))
     if (terr.length) {
       ctx.save()
-      if (doc.base === 'sea' && lands.length) ctx.clip(landPath)
+      // realms only colour land (when the map has any — the off-screen land
+      // is culled, so an empty clip path still means "no land here")
+      if (doc.base === 'sea' && feats.some((e) => e.f.kind === 'land')) ctx.clip(landPath)
       for (const e of terr) {
         const f = e.f
         const p = this.pathOf(f)
@@ -703,19 +871,22 @@ export class MapRenderer {
     this.worldTransform(ctx, cam)
     this.frame(ctx, s)
 
-    // ── grain + vignette (screen space) ────────────────────────────────────────
+    // ── grain (screen-sized, anchored to the sheet so it never swims) ──────────
+    // (the vignette is screen-anchored, so render() lays it over the blit)
     this.screenTransform(ctx)
     const pat = this.grainPattern(ctx, style.grain)
     if (pat) {
       const [sx0, sy0] = toScreen(cam, 0, 0)
       const [sx1, sy1] = toScreen(cam, W, H)
+      if (typeof DOMMatrix !== 'undefined')
+        pat.setTransform(new DOMMatrix([1, 0, 0, 1, Math.round(sx0), Math.round(sy0)]))
       ctx.save()
       ctx.beginPath()
       ctx.rect(sx0, sy0, sx1 - sx0, sy1 - sy0)
       ctx.clip()
       ctx.globalAlpha = style.grainAlpha
       ctx.fillStyle = pat
-      ctx.fillRect(0, 0, this.w, this.h)
+      ctx.fillRect(0, 0, this.sw, this.sh)
       ctx.restore()
     }
 
@@ -746,21 +917,6 @@ export class MapRenderer {
       for (const l of labels) l()
     }
     ctx.globalAlpha = 1
-
-    if (style.vignette > 0) {
-      const g = ctx.createRadialGradient(
-        this.w / 2,
-        this.h / 2,
-        Math.min(this.w, this.h) * 0.35,
-        this.w / 2,
-        this.h / 2,
-        Math.max(this.w, this.h) * 0.75
-      )
-      g.addColorStop(0, 'rgba(0,0,0,0)')
-      g.addColorStop(1, `rgba(0,0,0,${style.vignette})`)
-      ctx.fillStyle = g
-      ctx.fillRect(0, 0, this.w, this.h)
-    }
   }
 
   private graticule(ctx: Ctx, W: number, H: number, k: number, color: string) {
@@ -1088,7 +1244,7 @@ export class MapRenderer {
 
   private freeLabel(ctx: Ctx, f: MapFeature, style: MapStyle, cam: Camera, alpha: number) {
     const [sx, sy] = toScreen(cam, f.pts[0], f.pts[1])
-    if (sx < -400 || sy < -200 || sx > this.w + 400 || sy > this.h + 200) return
+    if (sx < -400 || sy < -200 || sx > this.sw + 400 || sy > this.sh + 200) return
     const px = clamp(26 * (f.size || 1) * cam.k, 0, 140)
     if (px < 7) return
     const sea = f.icon === 'sea'
@@ -1128,7 +1284,7 @@ export class MapRenderer {
     if (k < appear) return
     const fade = clamp((k - appear) / (appear * 0.5 + 0.05), 0, 1)
     const [sx, sy] = toScreen(cam, f.pts[0], f.pts[1])
-    if (sx < -50 || sy < -50 || sx > this.w + 50 || sy > this.h + 50) return
+    if (sx < -50 || sy < -50 || sx > this.sw + 50 || sy > this.sh + 50) return
     const zs = clamp(Math.pow(k * 2, 0.35), 0.7, 1.9)
     const sz = (4.2 + rank * 1.2) * zs * (f.size || 1)
     ctx.globalAlpha = alpha * fade
@@ -1413,6 +1569,8 @@ export class MapRenderer {
       this.worldTransform(ctx, cam)
       for (const tk of s.tokens) {
         if (tk.keys.length < 2 || tk.life < 0.02) continue
+        // a journey wholly off screen draws nothing (hundreds of dashed routes)
+        if (!boxesOverlap(this.keysBox(tk.keys), vb, 40 / k)) continue
         const sel = tk.id === s.selectedTokenId || tk.id === s.hoverTokenId
         this.drawTrail(ctx, tk, s, sel)
       }
@@ -1435,13 +1593,22 @@ export class MapRenderer {
       const pb = states[b].tk.id === s.selectedTokenId || states[b].tk.id === s.hoverTokenId ? 1 : 0
       return pa - pb || placed[a].y - placed[b].y
     })
+    const onScreen = (i: number) => {
+      const p = placed[i]
+      return !(p.x < -60 || p.y < -60 || p.x > this.w + 60 || p.y > this.h + 60)
+    }
+    // a crowd on screen keeps its name plates to the hovered / selected one
+    // (hundreds of overlapping plates read as noise; zoom in to read them)
+    let shown = 0
+    for (let i = 0; i < states.length; i++) if (states[i].tk.life >= 0.02 && onScreen(i)) shown++
+    const crowd = !s.exporting && shown > CROWD
     for (const i of order) {
       const { tk, st } = states[i]
       if (tk.life < 0.02) continue
       const p = placed[i]
-      if (p.x < -60 || p.y < -60 || p.x > this.w + 60 || p.y > this.h + 60) continue
+      if (!onScreen(i)) continue
       const bob = st.leg >= 0 ? Math.sin(time * 14 + i) * 1.6 : 0
-      this.drawToken(ctx, tk, p.x, p.y + bob, R, st, s, time)
+      this.drawToken(ctx, tk, p.x, p.y + bob, R, st, s, time, crowd)
       this.tokenHits.push({ id: tk.id, x: p.x, y: p.y, r: R + 3 })
     }
 
@@ -1494,13 +1661,20 @@ export class MapRenderer {
 
   private ambientWaves(ctx: Ctx, s: RenderState, vb: Box) {
     const { doc, style, cam, time } = s
-    const key = s.version + '|' + doc.width + 'x' + doc.height
+    // keyed on the land shapes only — not every edit (a token drag bumps the
+    // doc version each pointer move; re-scattering a big map took ~100s of ms)
+    const key = this.kindSig(doc, LAND_ONLY) + '|' + doc.base + doc.width + 'x' + doc.height
     if (this.waves.key !== key) {
       // wave marks scattered over open water only
-      const lands = doc.features.filter((f) => f.kind === 'land').map((f) => f.pts)
+      const lands = doc.features
+        .filter((f) => f.kind === 'land')
+        .map((f) => ({ p: f.pts, b: this.boxOf(f) }))
       const rand = rng(hashStr(doc.id))
       const pts: number[] = []
-      const inLand = (x: number, y: number) => lands.some((p) => pointInPolygon(x, y, p))
+      const inLand = (x: number, y: number) =>
+        lands.some(
+          ({ p, b }) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1 && pointInPolygon(x, y, p)
+        )
       const count = Math.round((doc.width * doc.height) / 26000)
       for (let i = 0; i < count * 3 && pts.length < count * 3; i++) {
         const x = rand() * doc.width
@@ -1758,18 +1932,30 @@ export class MapRenderer {
     ctx.setLineDash([])
     // stops
     this.screenTransform(ctx)
-    keys.forEach((kk) => {
-      const [x, y] = toScreen(cam, kk.x, kk.y)
-      const reached = year == null || kk.t <= year
-      ctx.globalAlpha = base * (reached ? 1 : 0.5)
-      ctx.fillStyle = reached ? color : style.token.plate
-      ctx.strokeStyle = color
-      ctx.lineWidth = 1.5
+    // reached and upcoming stops each go out as ONE path (a fill + stroke
+    // per stop was thousands of draw calls a frame with hundreds of journeys)
+    const rStop = sel ? 4.5 : 3.2
+    ctx.strokeStyle = color
+    ctx.lineWidth = 1.5
+    for (const reachedPass of [false, true]) {
       ctx.beginPath()
-      ctx.arc(x, y, sel ? 4.5 : 3.2, 0, Math.PI * 2)
+      let any = false
+      for (const kk of keys) {
+        if ((year == null || kk.t <= year) !== reachedPass) continue
+        const [x, y] = toScreen(cam, kk.x, kk.y)
+        ctx.moveTo(x + rStop, y)
+        ctx.arc(x, y, rStop, 0, Math.PI * 2)
+        any = true
+      }
+      if (!any) continue
+      ctx.globalAlpha = base * (reachedPass ? 1 : 0.5)
+      ctx.fillStyle = reachedPass ? color : style.token.plate
       ctx.fill()
       ctx.stroke()
-      if (sel)
+    }
+    if (sel)
+      keys.forEach((kk) => {
+        const [x, y] = toScreen(cam, kk.x, kk.y)
         this.text(
           ctx,
           String(Math.round(kk.t)) + (kk.note ? ` · ${kk.note}` : ''),
@@ -1779,7 +1965,7 @@ export class MapRenderer {
           style,
           { color, bold: true, alpha: base }
         )
-    })
+      })
     ctx.restore()
     this.worldTransform(ctx, cam)
   }
@@ -1792,11 +1978,12 @@ export class MapRenderer {
     R: number,
     st: ReturnType<typeof tokenStateAt>,
     s: RenderState,
-    time: number
+    time: number,
+    crowd = false
   ) {
     const { style } = s
     if (style.calligraphy) {
-      this.sealToken(ctx, tk, x, y, R, st, s, time)
+      this.sealToken(ctx, tk, x, y, R, st, s, time, crowd)
       return
     }
     const sel = tk.id === s.selectedTokenId
@@ -1833,67 +2020,200 @@ export class MapRenderer {
       ctx.stroke()
       ctx.globalAlpha = tk.life
     }
-    // pin shadow + body
-    ctx.shadowColor = 'rgba(0,0,0,0.45)'
-    ctx.shadowBlur = 8
-    ctx.shadowOffsetY = 3
-    ctx.fillStyle = ring
-    ctx.beginPath()
-    ctx.arc(x, y, R + 2.5, 0, Math.PI * 2)
-    ctx.fill()
-    ctx.shadowColor = 'transparent'
-    ctx.save()
-    ctx.beginPath()
-    ctx.arc(x, y, R, 0, Math.PI * 2)
-    ctx.clip()
-    if (tk.img && tk.img.complete && tk.img.naturalWidth) {
+    // the pin (shadow, ring, portrait / initial, † badge) and its name plate
+    // are cached bitmaps: hundreds of clipped portraits, gradients, blurred
+    // shadows and text runs per frame were the live layer's raster cost
+    const pin = this.pinSprite(tk, R, ring, style)
+    if (pin) ctx.drawImage(pin.c, x - pin.half, y - pin.half, pin.half * 2, pin.half * 2)
+    if ((s.showLabels && !crowd) || sel || hov) {
+      const pl = this.plateSprite(tk.name, style)
+      if (pl) ctx.drawImage(pl.c, x - pl.w / 2, y + R + 3, pl.w, pl.h)
+    }
+    ctx.restore()
+  }
+
+  /** A token's pin, drawn once per (person look, radius) into a bitmap. */
+  private pinSprite(
+    tk: TokenView,
+    R: number,
+    ring: string,
+    style: MapStyle
+  ): { c: HTMLCanvasElement; half: number } | null {
+    const Rq = Math.round(R * 2) / 2
+    const ready = !!(tk.img && tk.img.complete && tk.img.naturalWidth)
+    const key = [
+      tk.id,
+      Rq,
+      this.dpr,
+      ring,
+      tk.dead ? 1 : 0,
+      ready ? tk.img?.src : tk.initial,
+      style.fontLabel
+    ].join('|')
+    const hit = this.pins.get(key)
+    if (hit) return hit
+    if (this.pins.size > 1500) this.pins.clear()
+    const d = this.dpr
+    const half = Rq + 2.5 + 7 // ring + room for the soft shadow
+    const c = document.createElement('canvas')
+    c.width = c.height = Math.ceil(half * 2 * d)
+    const g = c.getContext('2d')
+    if (!g) return null
+    g.setTransform(d, 0, 0, d, 0, 0)
+    const x = half
+    const y = half
+    const sh = this.pinShadow(Rq + 2.5)
+    if (sh) {
+      const sh2 = sh.width / d / 2
+      g.drawImage(sh, x - sh2, y + 3 / d - sh2, sh2 * 2, sh2 * 2)
+    }
+    g.fillStyle = ring
+    g.beginPath()
+    g.arc(x, y, Rq + 2.5, 0, Math.PI * 2)
+    g.fill()
+    g.save()
+    g.beginPath()
+    g.arc(x, y, Rq, 0, Math.PI * 2)
+    g.clip()
+    if (ready && tk.img) {
       const iw = tk.img.naturalWidth
       const ih = tk.img.naturalHeight
-      const sc = (R * 2) / Math.min(iw, ih)
-      if (tk.dead) ctx.filter = 'grayscale(1)'
-      ctx.drawImage(tk.img, x - (iw * sc) / 2, y - (ih * sc) / 2, iw * sc, ih * sc)
-      ctx.filter = 'none'
+      const sc = (Rq * 2) / Math.min(iw, ih)
+      if (tk.dead) g.filter = 'grayscale(1)'
+      g.drawImage(tk.img, x - (iw * sc) / 2, y - (ih * sc) / 2, iw * sc, ih * sc)
+      g.filter = 'none'
     } else {
-      const g = ctx.createLinearGradient(x - R, y - R, x + R, y + R)
-      g.addColorStop(0, tk.dead ? '#888' : ring)
-      g.addColorStop(1, tk.dead ? '#555' : this.darken(ring, 0.55))
-      ctx.fillStyle = g
-      ctx.fillRect(x - R, y - R, R * 2, R * 2)
-      ctx.fillStyle = '#fff'
-      ctx.font = `700 ${Math.round(R * 0.95)}px ${style.fontLabel}`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(tk.initial, x, y + 1)
+      const gr = g.createLinearGradient(x - Rq, y - Rq, x + Rq, y + Rq)
+      gr.addColorStop(0, tk.dead ? '#888' : ring)
+      gr.addColorStop(1, tk.dead ? '#555' : this.darken(ring, 0.55))
+      g.fillStyle = gr
+      g.fillRect(x - Rq, y - Rq, Rq * 2, Rq * 2)
+      g.fillStyle = '#fff'
+      g.font = `700 ${Math.round(Rq * 0.95)}px ${style.fontLabel}`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText(tk.initial, x, y + 1)
     }
-    ctx.restore()
+    g.restore()
     if (tk.dead) {
-      ctx.fillStyle = 'rgba(20,20,20,0.85)'
-      ctx.beginPath()
-      ctx.arc(x + R * 0.72, y - R * 0.72, R * 0.42, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.fillStyle = '#fff'
-      ctx.font = `700 ${Math.round(R * 0.55)}px sans-serif`
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText('†', x + R * 0.72, y - R * 0.7)
+      g.fillStyle = 'rgba(20,20,20,0.85)'
+      g.beginPath()
+      g.arc(x + Rq * 0.72, y - Rq * 0.72, Rq * 0.42, 0, Math.PI * 2)
+      g.fill()
+      g.fillStyle = '#fff'
+      g.font = `700 ${Math.round(Rq * 0.55)}px sans-serif`
+      g.textAlign = 'center'
+      g.textBaseline = 'middle'
+      g.fillText('†', x + Rq * 0.72, y - Rq * 0.7)
     }
-    // name plate
-    if (s.showLabels || sel || hov) {
-      const px = 11
-      ctx.font = `600 ${px}px ${style.fontLabel}`
-      const name = tk.name.length > 22 ? tk.name.slice(0, 21) + '…' : tk.name
-      const tw = ctx.measureText(name).width
-      const py = y + R + 11
-      ctx.fillStyle = style.token.plate
-      ctx.beginPath()
-      ctx.roundRect(x - tw / 2 - 6, py - 8, tw + 12, 16, 8)
-      ctx.fill()
-      ctx.fillStyle = style.token.text
-      ctx.textAlign = 'center'
-      ctx.textBaseline = 'middle'
-      ctx.fillText(name, x, py + 0.5)
+    const out = { c, half }
+    this.pins.set(key, out)
+    return out
+  }
+
+  /** A calligraphy style's seal token (portrait in a red ring, or a carved
+   *  name seal) with its soft shadow, drawn once per (person look, radius). */
+  private sealSprite(
+    tk: TokenView,
+    R: number,
+    red: string
+  ): { c: HTMLCanvasElement; half: number } | null {
+    const Rq = Math.round(R * 2) / 2
+    const ready = !!(tk.img && tk.img.complete && tk.img.naturalWidth)
+    const ch = (tk.name.match(CJK_G) || [])[0] || tk.initial || '?'
+    const key = ['seal', tk.id, Rq, this.dpr, red, tk.dead ? 1 : 0, ready ? tk.img?.src : ch].join(
+      '|'
+    )
+    const hit = this.pins.get(key)
+    if (hit) return hit
+    if (this.pins.size > 1500) this.pins.clear()
+    const d = this.dpr
+    const half = (Rq + 3) * 1.07 + 6
+    const c = document.createElement('canvas')
+    c.width = c.height = Math.ceil(half * 2 * d)
+    const g = c.getContext('2d')
+    if (!g) return null
+    g.setTransform(d, 0, 0, d, 0, 0)
+    const x = half
+    const y = half
+    g.shadowColor = 'rgba(40,20,10,0.28)'
+    g.shadowBlur = 5
+    g.shadowOffsetY = 1.5
+    if (ready && tk.img) {
+      g.fillStyle = red
+      g.beginPath()
+      g.arc(x, y, Rq + 3, 0, Math.PI * 2)
+      g.fill()
+      g.shadowColor = 'transparent'
+      g.save()
+      g.beginPath()
+      g.arc(x, y, Rq - 0.5, 0, Math.PI * 2)
+      g.clip()
+      const iw = tk.img.naturalWidth
+      const ih = tk.img.naturalHeight
+      const sc = (Rq * 2) / Math.min(iw, ih)
+      g.filter = tk.dead ? 'grayscale(1) contrast(0.9)' : 'sepia(0.4) saturate(0.75)'
+      g.drawImage(tk.img, x - (iw * sc) / 2, y - (ih * sc) / 2, iw * sc, ih * sc)
+      g.filter = 'none'
+      g.restore()
+      g.strokeStyle = 'rgba(246,236,222,0.75)'
+      g.lineWidth = 1.1
+      g.beginPath()
+      g.arc(x, y, Rq + 1.3, 0, Math.PI * 2)
+      g.stroke()
+    } else {
+      const sc = sealCanvas(ch, {
+        size: 96,
+        mode: 'yin',
+        round: true,
+        seed: hashStr(tk.id),
+        color: red
+      })
+      const dd = (Rq + 3) * 2.13
+      g.drawImage(sc, x - dd / 2, y - dd / 2, dd, dd)
     }
-    ctx.restore()
+    const out = { c, half }
+    this.pins.set(key, out)
+    return out
+  }
+
+  /** A person's name plate as a bitmap (CSS-px size in w / h). */
+  private plateSprite(
+    rawName: string,
+    style: MapStyle
+  ): { c: HTMLCanvasElement; w: number; h: number } | null {
+    const key = [rawName, this.dpr, style.fontLabel, style.token.plate, style.token.text].join('|')
+    const hit = this.plates.get(key)
+    if (hit) return hit
+    if (this.plates.size > 1500) this.plates.clear()
+    const d = this.dpr
+    const font = `600 11px ${style.fontLabel}`
+    const name = rawName.length > 22 ? rawName.slice(0, 21) + '…' : rawName
+    const mctx = this.ctx
+    mctx.save()
+    mctx.font = font
+    const tw = mctx.measureText(name).width
+    mctx.restore()
+    const w = Math.ceil(tw + 12)
+    const h = 16
+    const c = document.createElement('canvas')
+    c.width = Math.ceil(w * d)
+    c.height = Math.ceil(h * d)
+    const g = c.getContext('2d')
+    if (!g) return null
+    g.setTransform(d, 0, 0, d, 0, 0)
+    g.fillStyle = style.token.plate
+    g.beginPath()
+    g.roundRect(0, 0, w, h, 8)
+    g.fill()
+    g.fillStyle = style.token.text
+    g.font = font
+    g.textAlign = 'center'
+    g.textBaseline = 'middle'
+    g.fillText(name, w / 2, h / 2 + 0.5)
+    const out = { c, w, h }
+    this.plates.set(key, out)
+    return out
   }
 
   private outline(ctx: Ctx, f: MapFeature, s: RenderState, selected: boolean) {
@@ -2513,7 +2833,8 @@ export class MapRenderer {
     R: number,
     st: ReturnType<typeof tokenStateAt>,
     s: RenderState,
-    time: number
+    time: number,
+    crowd = false
   ) {
     const { style } = s
     const sel = tk.id === s.selectedTokenId
@@ -2555,46 +2876,12 @@ export class MapRenderer {
       ctx.stroke()
       ctx.globalAlpha = tk.life
     }
-    ctx.shadowColor = 'rgba(40,20,10,0.28)'
-    ctx.shadowBlur = 5
-    ctx.shadowOffsetY = 1.5
-    if (tk.img && tk.img.complete && tk.img.naturalWidth) {
-      ctx.fillStyle = red
-      ctx.beginPath()
-      ctx.arc(x, y, R + 3, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.shadowColor = 'transparent'
-      ctx.save()
-      ctx.beginPath()
-      ctx.arc(x, y, R - 0.5, 0, Math.PI * 2)
-      ctx.clip()
-      const iw = tk.img.naturalWidth
-      const ih = tk.img.naturalHeight
-      const sc = (R * 2) / Math.min(iw, ih)
-      ctx.filter = tk.dead ? 'grayscale(1) contrast(0.9)' : 'sepia(0.4) saturate(0.75)'
-      ctx.drawImage(tk.img, x - (iw * sc) / 2, y - (ih * sc) / 2, iw * sc, ih * sc)
-      ctx.filter = 'none'
-      ctx.restore()
-      ctx.strokeStyle = 'rgba(246,236,222,0.75)'
-      ctx.lineWidth = 1.1
-      ctx.beginPath()
-      ctx.arc(x, y, R + 1.3, 0, Math.PI * 2)
-      ctx.stroke()
-    } else {
-      const ch = (tk.name.match(CJK_G) || [])[0] || tk.initial || '?'
-      const c = sealCanvas(ch, {
-        size: 96,
-        mode: 'yin',
-        round: true,
-        seed: hashStr(tk.id),
-        color: red
-      })
-      const d = (R + 3) * 2.13
-      ctx.drawImage(c, x - d / 2, y - d / 2, d, d)
-    }
-    ctx.shadowColor = 'transparent'
+    // the seal itself is a cached bitmap: a shadowBlur + a sepia filter on the
+    // portrait per seal per frame cost ~70 ms a frame with 400 people
+    const seal = this.sealSprite(tk, R, red)
+    if (seal) ctx.drawImage(seal.c, x - seal.half, y - seal.half, seal.half * 2, seal.half * 2)
     // name slip
-    if (s.showLabels || sel || hov) {
+    if ((s.showLabels && !crowd) || sel || hov) {
       const px = 12
       ctx.font = `${px}px ${style.fontLabel}`
       const name = tk.name.length > 22 ? tk.name.slice(0, 21) + '…' : tk.name
@@ -2616,7 +2903,7 @@ export class MapRenderer {
   /** Mist bands drifting across the feet of the painted ranges. World transform. */
   private inkMist(ctx: Ctx, s: RenderState, vb: Box, t: number) {
     const { doc, style } = s
-    const key = s.version + '|' + doc.id
+    const key = this.kindSig(doc, RANGE_KINDS) + '|' + doc.id
     if (this.mist.key !== key) {
       const bands: number[] = []
       for (const f of doc.features) {

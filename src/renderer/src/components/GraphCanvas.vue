@@ -12,9 +12,9 @@
         :kinship="kinOpen"
         :show-chronicle="!spaceActive"
         :chronicle="chronOpen"
-        :show-time-drag="!spaceActive"
+        :show-time-drag="!spaceActive && !store.readOnly"
         :time-drag="timeDragOn"
-        :modes="spaceActive ? null : pillModes"
+        :modes="spaceActive || store.readOnly ? null : pillModes"
         :active-mode-id="editMode?.id || null"
         @update:focus="focusOpen = $event"
         @update:legend="legendOpen = $event"
@@ -86,6 +86,7 @@
         :scene-id="activeSceneId"
         :working="spaceWorking"
         :search-query="searchQuery"
+        :active="graphShown"
         @persist="(id) => schedulePersist(id || activeSceneId)"
       />
       <div class="graph-search" :class="{ 'clean-hide-up': store.cleanView }">
@@ -211,6 +212,16 @@
             <UiIcon name="maximize" :size="16" />
           </button>
           <button
+            v-if="!spaceActive"
+            class="ctrl-btn"
+            :disabled="!hasSelection"
+            :title="t('graph.ctrl.frameSelectionTitle')"
+            :aria-label="t('graph.ctrl.frameSelection')"
+            @click="frameSelection"
+          >
+            <UiIcon name="scan" :size="16" />
+          </button>
+          <button
             class="ctrl-btn"
             :title="t('graph.ctrl.resetView')"
             :aria-label="t('graph.ctrl.resetView')"
@@ -245,12 +256,16 @@
           <button
             class="ctrl-btn ctrl-btn-refresh"
             :class="{ 'ctrl-btn-refreshing': refreshSpinning }"
-            :title="t('graph.ctrl.refreshTitle')"
-            :aria-label="t('graph.ctrl.refresh')"
+            :title="refreshTitle"
+            :aria-label="refreshTitle"
             @click="spaceActive ? graph3dRef?.refreshLayout() : refreshLayout()"
           >
             <UiIcon class="refresh-icon" name="refresh-cw" :size="16" />
           </button>
+          <template v-if="canArrange">
+            <ArrangeMenu kind="siblings" :scope-count="selIds.length" @pick="arrangeSiblings" />
+            <ArrangeMenu kind="couples" :scope-count="selIds.length" @pick="arrangeCouples" />
+          </template>
           <div class="ctrl-sep"></div>
           <button
             class="ctrl-btn"
@@ -663,6 +678,15 @@
                 </button>
               </div>
             </div>
+            <div class="highlight-divider"></div>
+            <!-- Family loops: soft loops around mothers / fathers / couples + their line -->
+            <FamilyLoopsSection
+              v-model:prefs="loopPrefs"
+              :count="familyLoopList ? familyLoopList.length : 0"
+              :has-selection="!!selectionSet"
+              :female-color="store.graphSettings.femaleColor"
+              :male-color="store.graphSettings.maleColor"
+            />
           </div>
         </Transition>
 
@@ -874,7 +898,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, toRaw } from 'vue'
 import * as d3 from 'd3'
 import { useMainStore } from '../store/index.js'
 import { api } from '../api'
@@ -887,8 +911,25 @@ import {
   getDashArray,
   ENDED_STATUSES
 } from './graph/linkHelpers.js'
+import { lookFor, resolveCap, dashFor } from './graph/lineLooks'
 import { computeAgeYPositions, yearAtAgeY } from './graph/layoutAge.js'
-import { computeGenLayout } from './graph/familyTreeLayout'
+import {
+  computeGenLayout,
+  SPOUSE_GAP,
+  NODE_GAP,
+  FAMILY_GAP,
+  BASE_NODE_RADIUS
+} from './graph/familyTreeLayout'
+import {
+  familyIndex,
+  scopeOf,
+  siblingClusters,
+  couplePairs,
+  arrangeSiblingsXY,
+  arrangeCouplesXY,
+  scopedRefreshTargets
+} from './graph/arrangeFamily'
+import ArrangeMenu from './arrange/ArrangeMenu.vue'
 import {
   shortestPath,
   egoDistances,
@@ -916,7 +957,7 @@ import { useTimeTravel } from './time/useTimeTravel'
 import { toOrdinal } from '../../../shared/calendarMath'
 import { auraLineBetween } from '../../../shared/auras'
 import { WebGLGraphRenderer } from './graph/webgl/WebGLGraphRenderer.js'
-import { auraShaderId } from './graph/webgl/NodeMaterial.js'
+import { auraNodeVisual, auraUnderline } from './auras/auraVisual.js'
 import { descendantCounts, starMagnitude, starSizeMul } from './graph/constellation'
 import { inkLook, inkLinkColor, inkNodeFill } from './graph/inkStyle.js'
 import {
@@ -969,6 +1010,8 @@ import { computeSpotlightLayout, defaultMainCharacter } from './graph/spotlightL
 import { chronicleViewModel } from './chronicle/chronicleModel.js'
 import ChroniclePane from './chronicle/ChroniclePane.vue'
 import DynamicsLegend from './graph/DynamicsLegend.vue'
+import FamilyLoopsSection from './graph/FamilyLoopsSection.vue'
+import { buildFamilyLoops, sanitizeLoopPrefs, loopHue } from './graph/familyLoops'
 import {
   dynamicsWidth,
   effectiveIntensity,
@@ -1160,10 +1203,10 @@ const { cancelAnimation, finishAnimation, animateToPositionsWithReset } = useGra
 // Scene switches use the bloom so a whole new arrangement unfolds from the
 // middle outward.
 function centerOf(nodes) {
-  if (!nodes.length) return { x: 0, y: 0 }
-  const xs = nodes.map((n) => n.x),
-    ys = nodes.map((n) => n.y)
-  return { x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2 }
+  // nodesExtent loops (Math.min(...xs) overflows the call stack on huge trees).
+  const e = nodesExtent(nodes)
+  if (!e) return { x: 0, y: 0 }
+  return { x: (e.minX + e.maxX) / 2, y: (e.minY + e.maxY) / 2 }
 }
 function bloomStagger(spread = 260) {
   const c = centerOf(ctx.nodesData)
@@ -1575,18 +1618,30 @@ function kinRevealP(k) {
   const t = (kinNow - kinRevealT0 - Math.min(kinRank(k), 10) * KIN_STEP_MS) / 380
   return t <= 0 ? 0 : t >= 1 ? 1 : 1 - Math.pow(1 - t, 3)
 }
+// The reveal itself runs in the renderer (setRankReveal): nodeVisual /
+// linkVisual tag each lens member with its closeness rank and the renderer
+// fades the ranks in per frame — no full restyle of every person and bond on
+// every frame of the 2.6 s ripple. This loop only keeps the clock for the
+// overlay (ripple ring + pills) and hands back to plain styling at the end.
 function startKinReveal() {
   if (kinReduced()) return
   kinRevealT0 = performance.now()
   kinNow = kinRevealT0
   const total = 10 * KIN_STEP_MS + 1500
+  ctx.renderer?.setRankReveal({
+    t0: kinRevealT0,
+    step: KIN_STEP_MS,
+    dur: 380,
+    nodeFloor: 0.08,
+    linkFloor: 0.2
+  })
   const loop = () => {
     kinNow = performance.now()
-    markNodeStyles()
-    markLinkStyles()
+    ctx.renderer?.requestRedraw()
     if (kinNow - kinRevealT0 < total && kinLabelLens.value) requestAnimationFrame(loop)
     else {
       kinRevealT0 = 0
+      ctx.renderer?.setRankReveal(null)
       markNodeStyles()
       markLinkStyles()
     }
@@ -1705,6 +1760,152 @@ const selectedRelIdSet = computed(() => {
   if (one) set.add(one)
   return set.size ? set : null
 })
+
+// ── Family loops (Focus pane) ───────────────────────────────────────────────
+// Soft formless loops around a mother / father / couple and their line, drawn
+// on the overlay (graph/webgl/familyLoopsDraw.js). Who goes in a loop is pure
+// (graph/familyLoops.ts) over the shared kinship index; the choice is
+// per viewer (localStorage), like the census.
+const LOOP_PREFS_KEY = 'familytree.familyLoops'
+function loadLoopPrefs() {
+  try {
+    return sanitizeLoopPrefs(JSON.parse(localStorage.getItem(LOOP_PREFS_KEY) || 'null'))
+  } catch {
+    return sanitizeLoopPrefs(null)
+  }
+}
+const loopPrefs = ref(loadLoopPrefs())
+watch(loopPrefs, (v) => {
+  try {
+    localStorage.setItem(LOOP_PREFS_KEY, JSON.stringify(v))
+  } catch {
+    /* storage full or blocked: the choice just will not persist */
+  }
+})
+let loopHoverId = null // the family loop under the pointer (overlay hit test)
+
+const familyLoopList = computed(() => {
+  const p = loopPrefs.value
+  if (!p.on || spaceActive.value) return null
+  const sel = p.scope === 'selection' ? selectionSet.value || new Set() : null
+  return buildFamilyLoops(kinship.index.value, {
+    anchor: p.anchor,
+    kids: p.kids,
+    generations: p.generations,
+    selection: sel
+  })
+})
+
+/** '#rrggbb' -> [r, g, b] (null when it is not a plain hex colour). */
+function loopRgb(hex) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(String(hex || '').trim())
+  if (!m) return null
+  const n = parseInt(m[1], 16)
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255]
+}
+function hslRgb(h, s, l) {
+  const k = (n) => (n + h / 30) % 12
+  const a = s * Math.min(l, 1 - l)
+  const f = (n) => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)))
+  return [Math.round(f(0) * 255), Math.round(f(8) * 255), Math.round(f(4) * 255)]
+}
+/** Nudge a colour's lightness by d (-1..1) so neighbouring loops part a little. */
+function shade(rgb, d) {
+  return rgb.map((v) => Math.round(d > 0 ? v + (255 - v) * d : v * (1 + d)))
+}
+
+// Loops + their colour and hover label, rebuilt only when the data, the
+// options, the palette or the language change (never per frame).
+const familyLoopsDecorated = computed(() => {
+  const list = familyLoopList.value
+  if (!list) return null
+  void locale.value
+  const p = loopPrefs.value
+  const gs = store.graphSettings
+  const light = store.isLightTheme
+  void store.accent
+  let accent = [168, 50, 33]
+  try {
+    const v = getComputedStyle(document.documentElement).getPropertyValue('--accent-rgb')
+    const parts = v.split(',').map((x) => Number(x.trim()))
+    if (parts.length === 3 && parts.every(Number.isFinite)) accent = parts
+  } catch {
+    /* tests / no DOM */
+  }
+  const fem = loopRgb(gs.femaleColor) || [217, 112, 159]
+  const mal = loopRgb(gs.maleColor) || [91, 143, 224]
+  const names = new Map(store.persons.map((x) => [x.id, x.name]))
+  const nameOf = (id) => names.get(id) || tr('graph.unnamed')
+  return list.map((l) => {
+    const h = loopHue(l.id)
+    let color
+    if (p.color === 'spectrum') color = hslRgb(h, 0.7, light ? 0.46 : 0.64)
+    else {
+      const base =
+        p.color === 'accent'
+          ? accent
+          : l.anchor === 'mother'
+            ? fem
+            : l.anchor === 'father'
+              ? mal
+              : fem.map((v, i) => Math.round((v + mal[i]) / 2))
+      color = shade(base, ((h / 360) * 2 - 1) * 0.22)
+    }
+    const who = l.roots.map(nameOf).join(' & ')
+    const label = t('graph.loops.label', {
+      name: who,
+      n: l.members.length,
+      g: Math.max(1, l.depth)
+    })
+    return { ...l, color, label }
+  })
+})
+const familyLoopsKey = computed(() => {
+  const p = loopPrefs.value
+  return [p.anchor, p.kids, p.generations, p.scope, p.style].join('|')
+})
+// The overlay keeps no reactive deps: repaint when the loops change.
+watch([familyLoopsDecorated, () => loopPrefs.value.style], () => {
+  loopHoverId = null
+  ctx.renderer?.requestRedraw()
+})
+
+let loopNodeMap = null
+let loopNodeSrc = null
+let loopNodeLen = -1
+function loopNodeById() {
+  const nodes = ctx.nodesData
+  if (nodes !== loopNodeSrc || nodes.length !== loopNodeLen) {
+    loopNodeMap = new Map(nodes.map((n) => [n.id, n]))
+    loopNodeSrc = nodes
+    loopNodeLen = nodes.length
+  }
+  return loopNodeMap
+}
+function familyLoopsOverlay() {
+  const loops = familyLoopsDecorated.value
+  if (!loops || spaceActive.value) return null
+  const light = store.isLightTheme
+  return {
+    loops,
+    style: loopPrefs.value.style,
+    key: familyLoopsKey.value,
+    hoverLoopId: loopHoverId,
+    hoverPersonId: hoverId,
+    nodeById: loopNodeById(),
+    radiusOf: (n) => ctx.renderer?.drawnRadius(n) ?? nodeVisual(n).radius,
+    hidden: (n) => nodeTimeHidden(n),
+    baseRadius: store.graphSettings.nodeRadius || 18,
+    light,
+    reduced: prefersReducedMotion(),
+    labelBg: store.isInk
+      ? 'rgba(245,239,224,0.95)'
+      : light
+        ? 'rgba(255,255,255,0.94)'
+        : 'rgba(15,17,23,0.86)',
+    labelFg: light ? '#1d2230' : '#eef0f8'
+  }
+}
 
 // ── Romance intel (likes edges) ─────────────────────────────────────────────
 const mutualLikes = computed(() => mutualLikesKeys(store.relationships))
@@ -1861,6 +2062,8 @@ function applyCurves() {
         ? { a: [1 - rec.b[0], -rec.b[1]], b: [1 - rec.a[0], -rec.a[1]] }
         : { a: rec.a, b: rec.b }
   }
+  ctx.renderer?.markGeometryDirty()
+  ctx.renderer?.requestRedraw()
 }
 
 // The one link whose curve is editable right now: the selected bond, while
@@ -2056,6 +2259,7 @@ function togglePinSelected() {
 
 /** Glide the camera to a person (kept at ≥1.1× so the arrival feels close). */
 function focusOnPerson(id) {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   const n = ctx.nodesData.find((x) => x.id === id)
   const el = ctx.containerRef
   if (!n || !el || !ctx.zoomBehavior) return
@@ -2187,6 +2391,7 @@ function onWheelKeyDown(e) {
   const isTab = e.key === 'Tab'
   const isW = (e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey
   if (!isTab && !isW) return
+  if (store.readOnly) return // a visited tree has no edit modes
   if (store.modalOpen || store.formOpen || wheelConfigOpen.value || nameBubble.value) return
   if (spaceActive.value) return // the 3D stage owns its own controls (for now)
   // Full-screen overlays (landing page, auth, curtain, profile) own the stage —
@@ -2227,7 +2432,7 @@ function onWheelKeyUp(e) {
 function openWheel() {
   const el = containerEl.value
   if (!el) return
-  const { width, height } = el.getBoundingClientRect()
+  const { width, height } = areaSize(el)
   const mx = 150,
     mTop = 168,
     mBot = 168
@@ -2825,9 +3030,76 @@ async function persistScene(sceneId) {
 function ticked() {
   if (!ctx.renderer) return
   ctx.renderer.invalidatePicker()
+  // Moved nodes are detected by the renderer itself; this covers link shapes
+  // that change with the nodes standing still (a reshaped bezier curve).
+  ctx.renderer.markGeometryDirty()
   ctx.renderer.requestRedraw()
-  minimapRef.value?.redraw()
+  if (graphShown.value) minimapRef.value?.redraw()
 }
+
+// ── Paused while hidden ─────────────────────────────────────────────────────
+// The graph stays mounted under the other views (its arrangement survives a
+// view switch), but it must cost nothing there: no simulation ticks, no WebGL
+// frames, no minimap. The renderer drops frames while hidden (setHidden) and
+// the d3 simulation is parked: anything that restarts it meanwhile (a data
+// edit, a project load, a scene entry) only marks it pending, and it resumes
+// with its alpha intact when the graph comes back on screen.
+const graphShown = computed(
+  () =>
+    store.activeView === 'graph' &&
+    !store.userPageOpen &&
+    !store.projectsPageOpen &&
+    !store.browsePageOpen
+)
+let simLive = false // the d3 timer is running
+let simParked = false // it should be running, but the graph is hidden
+function parkWhileHidden(sim) {
+  const rawRestart = sim.restart.bind(sim)
+  const rawStop = sim.stop.bind(sim)
+  sim.restart = () => {
+    if (!graphShown.value) {
+      simParked = true
+      return sim
+    }
+    simLive = true
+    return rawRestart()
+  }
+  sim.stop = () => {
+    simLive = false
+    simParked = false
+    return rawStop()
+  }
+  sim.on('end.park', () => {
+    simLive = false
+    if (autoFitPending) runAutoFit()
+  })
+  // d3.forceSimulation() starts its timer on creation.
+  simLive = true
+  if (!graphShown.value) {
+    rawStop()
+    simLive = false
+    simParked = true
+  }
+  ctx.parkSim = () => {
+    if (!simLive) return
+    rawStop()
+    simLive = false
+    simParked = true
+  }
+  ctx.resumeSim = () => {
+    if (!simParked) return
+    simParked = false
+    if (sim.alpha() > sim.alphaMin() || sim.alphaTarget() > 0) sim.restart()
+  }
+}
+watch(graphShown, (on) => {
+  ctx.renderer?.setHidden(!on)
+  if (on) {
+    ctx.resumeSim?.()
+    if (autoFitPending) scheduleAutoFit(450)
+    nextTick(() => minimapRef.value?.redraw())
+  } else ctx.parkSim?.()
+})
 ctx.ticked = ticked
 ctx.requestRedraw = () => ctx.renderer?.requestRedraw()
 
@@ -2955,6 +3227,7 @@ function nodeVisual(n) {
   // Kinship lens: kin ring in their class colour and ripple in; outsiders
   // recede. The Kin walker's matches glow instead while its tab is up.
   let kinRing = null
+  let revealRank = null // kin reveal: the renderer fades this rank in (setRankReveal)
   if (!pathActive.value && !egoMap.value && kinLensMap.value) {
     const k = kinLensMap.value.get(n.id)
     if (k?.kind === 'self') {
@@ -2964,7 +3237,8 @@ function nodeVisual(n) {
     } else if (k && kinIncluded(k)) {
       const cls = kinClass(k)
       kinRing = kinColors.value[cls]
-      opacityMul *= (cls === 'distant' ? 0.35 : 1) * (0.08 + 0.92 * kinRevealP(k))
+      opacityMul *= cls === 'distant' ? 0.35 : 1
+      if (kinRevealT0) revealRank = Math.min(kinRank(k), 10)
       if (cls === 'blood' && k.up + k.down <= 2) radiusMul = Math.max(radiusMul, 1.08)
     } else {
       opacityMul *= 0.07
@@ -3030,7 +3304,7 @@ function nodeVisual(n) {
   // Aura (a tag's / trait's special effect): the ornament rides in the shader;
   // a tint is the weakest ring, so every lens and highlight still reads over it.
   const au = store.auraOf.get(n.id)
-  const auraId = au ? auraShaderId(au.ornament) : 0
+  const auraNode = auraNodeVisual(au)
   const tint = !selected && !wheelRing && !kinRing && !hl ? au?.tint || null : null
   const star = starOf(n, gs)
   return {
@@ -3045,22 +3319,11 @@ function nodeVisual(n) {
     selected,
     glow: selected || timeGlow || pathGlow || (hoverId === n.id && gs.glowOnHover) ? 1 : 0,
     imageUrl: n.primary_image ? getImageUrl(n.primary_image) : null,
-    aura: auraId ? { id: auraId, k: au.intensity, color: au.color } : null,
+    aura: auraNode,
+    underline: auraUnderline(au),
+    revealRank,
     star
   }
-}
-
-const MARKER_COLORS = {
-  'url(#arr-pat)': '#4a90d9',
-  'url(#arr-mat)': '#d94a8a',
-  'url(#arr-pat-ad)': '#7bb8f0',
-  'url(#arr-mat-ad)': '#eda0c4'
-}
-function markerColor(marker, gs, def) {
-  // Directed registry types (likes, mentor, custom…) arrow in their own color.
-  if (marker === 'url(#arr)') return def?.color || gs.parentChildColor
-  if (marker === 'url(#arr-a)') return gs.adoptedColor
-  return MARKER_COLORS[marker] || gs.parentChildColor
 }
 
 function linkVisual(d) {
@@ -3128,13 +3391,22 @@ function linkVisual(d) {
     }
   }
 
-  const dashStr = getDashArray(d, def)
+  // ── Line look (Style → Lines → Line style; lineLooks.ts) ────────────────────
+  // The main line: 'auto' keeps the type's natural dashes (couples, adoption,
+  // affinity overlays); an ended bond keeps its short dash on plain/dashed lines.
+  const lineLook = lookFor(gs.lineLooks, d.type)
+  let body = lineLook.body
   let dashLen = 0,
     dashGap = 0
-  if (dashStr) {
-    const p = dashStr.split(',').map(Number)
-    dashLen = p[0]
-    dashGap = p[1]
+  if (body === 'auto' || body === 'solid' || body === 'dashed') {
+    const dashStr = body === 'auto' || inkEnded ? getDashArray(d, def) : null
+    if (dashStr) {
+      const p = dashStr.split(',').map(Number)
+      dashLen = p[0]
+      dashGap = p[1]
+    } else if (body === 'dashed') {
+      ;[dashLen, dashGap] = dashFor(width / 2)
+    }
   }
   if (timeDissolved) {
     dashLen = 3
@@ -3204,6 +3476,7 @@ function linkVisual(d) {
     lensDash = true
   }
 
+  let revealRank = null
   // Kinship lens: bonds between two people in view stay (fading in with the
   // ripple); the rest recede. On Ancestors / Descendants the direct line
   // streams like ink down the generations.
@@ -3214,7 +3487,8 @@ function linkVisual(d) {
       opacity *= 0.06
       arrowHide = true // arrowheads don't fade with opacity — shrink them away
     } else {
-      opacity *= 0.2 + 0.8 * Math.min(kinRevealP(ka), kinRevealP(kb))
+      // Fades in with its later end (the renderer runs the reveal per frame).
+      if (kinRevealT0) revealRank = Math.min(Math.max(kinRank(ka), kinRank(kb)), 10)
       const f = kinFilter.value
       if (
         (f === 'ancestors' || f === 'descendants') &&
@@ -3319,9 +3593,13 @@ function linkVisual(d) {
   let fx = 0
   let fxPad = 1
   const auraLine = auraLineBetween(store.auraOf.get(d.person_a_id), store.auraOf.get(d.person_b_id))
+  // A relationship given its own line style keeps it: the global effect only
+  // dresses natural ('auto') lines. Aura lines still win.
   const fxId =
     auraLine ||
-    (lineFxApplies(gs.lineFxScope, store.relTypeRoles.get(d.type) || 'none') ? gs.lineFx : null)
+    (body === 'auto' && lineFxApplies(gs.lineFxScope, store.relTypeRoles.get(d.type) || 'none')
+      ? gs.lineFx
+      : null)
   const fxSpec = lineFxSpec(fxId)
   if (
     fxSpec.n &&
@@ -3341,25 +3619,29 @@ function linkVisual(d) {
 
   const marker = getLinkMarker(d, emph, persons, def)
   const isPatMat = marker && (marker.includes('pat') || marker.includes('mat'))
-  // A brush stroke already says which way it runs (pressed at the parent,
-  // trailing off into the child) — plain lineage arrowheads would only clutter.
+  // 'auto' ends: an arrow at the end of a directed bond. A brush stroke already
+  // says which way it runs (pressed at the parent, trailing off into the child)
+  // and an effect already flows parent → child, so lineage gets no natural arrow
+  // there. Ends the user picked always show. Both ends wear the line's colour.
   const inkNoArrow = look.links && inkRole === 'vertical' && !isPatMat
-  let arrowColor = marker && !inkNoArrow ? markerColor(marker, gs, def) : null
-  if (arrowColor && look.links) arrowColor = inkLinkColor(arrowColor, inkRole, look.mode)
-  if (arrowColor && dyn) arrowColor = dyn.color // Dynamics lens: the arrow shares the feeling
+  const directed = !!marker && !inkNoArrow && !(fx && !isPatMat)
+  if (body === 'auto' || body === 'dashed') body = 'solid'
   return {
     colorHex,
     width,
     opacity,
+    revealRank,
     dashLen,
     dashGap,
     flow,
     fadeTo,
     halo,
-    arrowColor,
-    // An effect already flows parent → child; lineage arrowheads would clutter it.
-    arrowSize:
-      timeHidden || arrowHide || (fx && !isPatMat) ? 0 : isPatMat ? 14 : look.links ? 8 : 9,
+    body,
+    bodyReverse: lineLook.reverse, // the main line's style runs end → start
+    startCap: resolveCap(lineLook.start, false, directed),
+    endCap: resolveCap(lineLook.end, true, directed),
+    // Size of the line's ends (0 = hidden: lenses fade a bond's ends away with it).
+    capSize: timeHidden || arrowHide ? 0 : isPatMat ? 14 : look.links ? 8 : 9,
     fx,
     fxPad
   }
@@ -3370,7 +3652,7 @@ function initGraph() {
   const container = containerEl.value
   if (!container) return
   ctx.containerRef = container
-  const { width, height } = container.getBoundingClientRect()
+  const { width, height } = areaSize(container)
 
   const hooks = {
     getSettings: () => store.graphSettings,
@@ -3387,13 +3669,19 @@ function initGraph() {
       showLabels: store.graphSettings.showLabels,
       showAge: store.graphSettings.showAge,
       selectedId: store.selectedPersonId,
-      labelOpacityOf: (n) => Math.min(1, nodeVisual(n).opacity),
-      radiusOf: (n) => nodeVisual(n).radius,
+      // The renderer's tweened values (cheap per frame; names fade with their
+      // node) — nodeVisual() only before a node's first style sync.
+      labelOpacityOf: (n) => Math.min(1, ctx.renderer?.drawnOpacity(n) ?? nodeVisual(n).opacity),
+      radiusOf: (n) => ctx.renderer?.drawnRadius(n) ?? nodeVisual(n).radius,
       ageOf,
+      // Aura name underlines (the renderer adds the decor clock as auraTime).
+      underlineOf: (n) => auraUnderline(store.auraOf.get(n.id)),
       curveHandles: curveHandlesOpts(),
+      ...peekOpts(),
       kinLens: kinOverlay(),
       spotlight: spotlightOverlay(),
-      chronicle: birthChronicle()
+      chronicle: birthChronicle(),
+      familyLoops: familyLoopsOverlay()
     })
   }
   ctx.renderer = new WebGLGraphRenderer({
@@ -3403,6 +3691,7 @@ function initGraph() {
     medBackdropEl: medBackdropEl.value,
     hooks
   })
+  ctx.renderer.setHidden(!graphShown.value) // mounted under another view: stay idle
   ctx.renderer.resize(width, height)
   ctx.renderer.setTheme(store.isLightTheme, store.theme)
 
@@ -3412,6 +3701,7 @@ function initGraph() {
     .scaleExtent([0.1, 4])
     .filter(zoomFilter)
     .on('zoom', (e) => {
+      if (e.sourceEvent) cameraTouched = true // a real gesture: stop auto-fitting
       // d3 owns pan/uniform-zoom (x,y,k); the per-axis stretch (sx,sy) is layered
       // on outside d3 by onStretchWheel — carry it across so it isn't wiped here.
       ctx.transform = {
@@ -3455,16 +3745,42 @@ function initGraph() {
     .force('center', d3.forceCenter(width / 2, height / 2))
     .force('collide', d3.forceCollide(52))
     .on('tick', ticked)
+  parkWhileHidden(ctx.simulation)
   applyLinkForceParams()
+  // Record the force knobs as they are now, so the first cosmetic settings
+  // change after mount doesn't read as a force change and re-heat the layout.
+  {
+    const g = store.graphSettings
+    ctx.simulation.force('charge').strength(g.chargeStrength ?? -380)
+    ctx.simulation.force('collide').radius((g.nodeRadius || 22) + 30)
+    lastForceKey = `${g.linkDistance}|${g.chargeStrength}|${g.nodeRadius}`
+    lastShapeKey = `${g.linkDistance}|${g.chargeStrength}`
+    lastLinkDist = g.linkDistance
+  }
 
+  let lastAreaW = width,
+    lastAreaH = height
+  let centerAimed = width > 0 && height > 0
   ctx.resizeObserver = new ResizeObserver(() => {
     if (!container) return
-    const r = container.getBoundingClientRect()
+    const r = areaSize(container)
+    // Hidden under another view the area collapses to 0×0: ignore that, or the
+    // centring force would chase the origin and reheat the layout on every
+    // view switch (the organic arrangement visibly drifted).
+    if (!r.width || !r.height) return
+    if (r.width === lastAreaW && r.height === lastAreaH) return
+    lastAreaW = r.width
+    lastAreaH = r.height
     ctx.renderer.resize(r.width, r.height)
     if (ctx.transform.tl || ctx.transform.yw) setViewTilt(ctx.transform.tl, ctx.transform.yw)
-    if (currentMode.value === 'auto') {
+    // The centring force is aimed once, at the first real size (a graph
+    // mounted under another view starts at 0×0). Re-aiming + re-heating on
+    // every resize restarted the whole simulation whenever a pane opened
+    // beside the graph — 2 000 people re-settling for seconds, the layout
+    // jumping by half the pane's width; the camera already handles framing.
+    if (!centerAimed) {
+      centerAimed = true
       ctx.simulation.force('center', d3.forceCenter(r.width / 2, r.height / 2))
-      ctx.simulation.alpha(0.1).restart()
     }
   })
   ctx.resizeObserver.observe(container)
@@ -3483,6 +3799,7 @@ function linkWeightOf(d) {
  *  gs.linkDistance or a type's weight changes. */
 function applyLinkForceParams() {
   if (!ctx.simulation) return
+  ctx.simulation.force('repelLinks')?.refresh?.()
   const link = ctx.simulation.force('link')
   if (!link) return
   // Social gravity (Relationships pane): boosts affinity-band springs so
@@ -3506,11 +3823,19 @@ function applyLinkForceParams() {
  *  with a negative strength is unstable in d3, so rivals get this instead). */
 function repelLinksForce() {
   let links = []
+  // The negative-weight links + their weights, resolved once (not per link per
+  // tick through the store): rebuilt when the links or the type weights change.
+  let neg = null
   const R = 420 // influence radius (world px)
   const force = (alpha) => {
-    for (const l of links) {
-      const w = linkWeightOf(l)
-      if (w >= 0) continue
+    if (!neg) {
+      neg = []
+      for (const l of links) {
+        const w = linkWeightOf(l)
+        if (w < 0) neg.push([l, w])
+      }
+    }
+    for (const [l, w] of neg) {
       const s = l.source
       const t = l.target
       if (typeof s !== 'object' || typeof t !== 'object') continue
@@ -3534,7 +3859,11 @@ function repelLinksForce() {
   }
   force.links = (l) => {
     links = l
+    neg = null
     return force
+  }
+  force.refresh = () => {
+    neg = null
   }
   return force
 }
@@ -3547,11 +3876,41 @@ function updateGraph() {
     existingById[n.id] = n
   })
 
+  // Each newcomer starts beside its first relative. That used to be a
+  // relationships.find() per new person through the reactive proxies — O(n·e),
+  // ~1 s of a 2 400-person project switch. One raw pass builds the same
+  // "first bond in list order" lookup, only when someone is new.
+  let firstRelOf = null
+  const firstRel = (id) => {
+    if (!firstRelOf) {
+      firstRelOf = new Map()
+      for (const r of toRaw(store.relationships)) {
+        if (!firstRelOf.has(r.person_a_id)) firstRelOf.set(r.person_a_id, r)
+        if (!firstRelOf.has(r.person_b_id)) firstRelOf.set(r.person_b_id, r)
+      }
+    }
+    return firstRelOf.get(id)
+  }
+  let cx0 = null
+  let cy0 = null
+  let loose = 0
   const newNodes = store.persons.map((p) => {
     if (existingById[p.id]) return Object.assign(existingById[p.id], p)
-    const rel = store.relationships.find((r) => r.person_a_id === p.id || r.person_b_id === p.id)
-    let sx = (ctx.containerRef?.offsetWidth || 800) / 2,
-      sy = (ctx.containerRef?.offsetHeight || 600) / 2
+    const rel = firstRel(p.id)
+    if (cx0 == null) {
+      cx0 = (ctx.containerRef?.offsetWidth || 800) / 2
+      cy0 = (ctx.containerRef?.offsetHeight || 600) / 2
+    }
+    // Unanchored newcomers (everyone, on a first load) spread on a sunflower
+    // spiral around the centre, spaced about a node apart. Stacking them all
+    // on ONE point made the many-body force fling a big tree apart: 2 000
+    // people landed ±200 000 units out, links ~15 000 long, and the view
+    // opened on empty canvas.
+    const i = loose++
+    const rr = 34 * Math.sqrt(i + 0.5),
+      ang = i * 2.399963229728653 // golden angle
+    let sx = cx0 + rr * Math.cos(ang),
+      sy = cy0 + rr * Math.sin(ang)
     if (rel) {
       const cid = rel.person_a_id === p.id ? rel.person_b_id : rel.person_a_id
       const cn = existingById[cid]
@@ -3660,6 +4019,25 @@ function popNewcomers(born) {
 let drag = null // { node, moved, downX, downY }
 let grab = { dx: 0, dy: 0 } // grab offset so the node doesn't jump to the cursor
 let pending = null // potential click (press that didn't grab a node)
+
+// The graph area's LAYOUT size in CSS px. getBoundingClientRect() includes CSS
+// transforms — the view-switch fade-in (`.people-view-enter-from`) scales the
+// whole layer by 1.02, and the ResizeObserver fires right then (display:none →
+// shown). Sizing the renderer from that rect left the WebGL picture ~2% smaller
+// than the overlay canvas (guides, labels) and the pointer mapping until the
+// next window resize: nodes drifted off the guides when zooming, and link hover
+// missed by an error that grew toward the bottom-right. Keep the fractional rect
+// size when untransformed; otherwise fall back to the untransformed offset size.
+function areaSize(el) {
+  if (!el) return { width: 0, height: 0 }
+  const r = el.getBoundingClientRect()
+  const w = el.offsetWidth,
+    h = el.offsetHeight
+  return {
+    width: Math.abs(r.width - w) < 1 ? r.width : w,
+    height: Math.abs(r.height - h) < 1 ? r.height : h
+  }
+}
 
 function clientToWorld(clientX, clientY) {
   const rect = overlayEl.value.getBoundingClientRect()
@@ -4136,9 +4514,7 @@ async function commitTimeDrag(td) {
  *  entering the layout. */
 function placeNewcomersOnBirthAxis(ids) {
   const prev = ctx.yearGuideCtx
-  const height = prev
-    ? prev.usableHeight + prev.padding * 2
-    : ctx.containerRef?.getBoundingClientRect().height
+  const height = prev ? prev.usableHeight + prev.padding * 2 : areaSize(ctx.containerRef).height
   if (!height) return
   finishAnimation()
   const info = computeAgeYPositions(ctx.nodesData, height)
@@ -4159,9 +4535,7 @@ function realignAgeAxis() {
   if (currentMode.value !== 'age' || !ctx.nodesData.length) return
   const prev = ctx.yearGuideCtx
   // Same height the axis was built with (the view may be hidden right now).
-  const height = prev
-    ? prev.usableHeight + prev.padding * 2
-    : ctx.containerRef?.getBoundingClientRect().height
+  const height = prev ? prev.usableHeight + prev.padding * 2 : areaSize(ctx.containerRef).height
   if (!height) return
   finishAnimation()
   const info = computeAgeYPositions(ctx.nodesData, height)
@@ -4421,23 +4795,32 @@ function onHoverMove(e) {
   const node = pickVisibleNode(w.x, w.y)
   const id = node ? node.id : null
   if (id !== hoverId) {
-    hoverId = id
-    markNodeStyles()
+    setHoverNode(id)
   }
   // Bond hover: a halo preview of the line a click would select, so picking
-  // relationships feels precise. Skipped on huge graphs (CPU picking per move),
-  // while locked, and in edit modes that don't target bonds.
+  // relationships feels precise. Skipped on huge graphs, while locked, and in
+  // edit modes that don't target bonds. (The picker caches routed curves +
+  // their boxes between moves, so this is cheap even on thousands of bonds.)
   let overLink = null
   const mk = editMode.value?.kind
   const bondMode = !mk || mk === 'delete' || mk === 'end' || mk === 'swap'
-  if (!node && !store.lockLines && bondMode && ctx.linksData.length <= 4000) {
+  if (!node && !store.lockLines && bondMode && ctx.linksData.length <= 20000) {
     overLink = ctx.renderer?.pickLink(w.x, w.y, store.graphSettings, linkPickTol())
     if (overLink && linkTimeHidden(overLink)) overLink = null
   }
   const lid = overLink ? overLink.id : null
   if (lid !== hoverLinkId) {
-    hoverLinkId = lid
-    markLinkStyles()
+    setHoverLink(lid)
+  }
+  // Family loops: the loop under the pointer lifts (a hovered person lifts
+  // every loop they belong to; the overlay reads that from hoverId).
+  const loopId =
+    familyLoopsDecorated.value && !node && !overLink
+      ? (ctx.renderer?.overlay.loopAt(lastMouse.x, lastMouse.y) ?? null)
+      : null
+  if (loopId !== loopHoverId) {
+    loopHoverId = loopId
+    ctx.renderer?.requestRedraw()
   }
   if (overlayEl.value) {
     overlayEl.value.style.cursor = node
@@ -4452,15 +4835,44 @@ function onHoverMove(e) {
   }
 }
 
+// Hover only changes the two people / bonds involved: restyle just them (a
+// full restyle re-runs nodeVisual / linkVisual for everyone on every hover).
+// Without "glow on hover" a hovered person looks the same, so nothing to do.
+function setHoverNode(id) {
+  const prev = hoverId
+  hoverId = id
+  if (!ctx.renderer) return
+  if (store.graphSettings.glowOnHover) ctx.renderer.restyleNodes([prev, id])
+  ctx.renderer.requestRedraw() // the name peek follows the hover
+}
+
+// The name peek (TextGuideOverlay._drawPeek): the hovered person plus the
+// selection (capped), drawn only while the regular names are hidden.
+function peekOpts() {
+  const ids = new Set(store.selectedPersonIds.slice(0, 12))
+  if (store.selectedPersonId) ids.add(store.selectedPersonId)
+  const selectedIds = new Set(ids)
+  if (hoverId) ids.add(hoverId)
+  if (!ids.size) return { peek: null }
+  const peek = []
+  for (const n of ctx.nodesData) if (ids.has(n.id) && !nodeTimeHidden(n)) peek.push(n)
+  return { peek, selectedIds }
+}
+function setHoverLink(id) {
+  const prev = hoverLinkId
+  hoverLinkId = id
+  if (!ctx.renderer) return
+  ctx.renderer.restyleLinks([prev, id])
+  ctx.renderer.requestRedraw()
+}
+
 // Pointer left the canvas: drop the hover glow/halo so nothing stays lit.
 function onHoverLeave() {
-  if (hoverId) {
-    hoverId = null
-    markNodeStyles()
-  }
-  if (hoverLinkId) {
-    hoverLinkId = null
-    markLinkStyles()
+  if (hoverId) setHoverNode(null)
+  if (hoverLinkId) setHoverLink(null)
+  if (loopHoverId) {
+    loopHoverId = null
+    ctx.renderer?.requestRedraw()
   }
   if (overlayEl.value) overlayEl.value.style.cursor = ''
 }
@@ -4570,7 +4982,7 @@ function enterAgeMode() {
   ctx.simulation.stop()
   const container = ctx.containerRef
   if (!container) return
-  const { width, height } = container.getBoundingClientRect()
+  const { width, height } = areaSize(container)
   const ageInfo = computeAgeYPositions(ctx.nodesData, height)
 
   if (hasSnapshot()) {
@@ -4655,7 +5067,7 @@ function enterAgeMode() {
 // Re-position the Age-mode "current year" line (e.g. when the current year is set/changed/theme).
 function refreshCurrentYearLine(animate) {
   if (currentMode.value !== 'age' || !ctx.renderer || !ctx.containerRef) return
-  const { height } = ctx.containerRef.getBoundingClientRect()
+  const { height } = areaSize(ctx.containerRef)
   const ageInfo = computeAgeYPositions(ctx.nodesData, height)
   drawCurrentYearLine(ctx, ageInfo, store.currentDate?.year ?? null, animate)
 }
@@ -4665,7 +5077,7 @@ function enterGenerationMode() {
   removeCurrentYearLine(ctx)
   const container = ctx.containerRef
   if (!container) return
-  const { width, height } = container.getBoundingClientRect()
+  const { width, height } = areaSize(container)
 
   const w = workingOf(activeSceneId.value)
   if (hasSnapshot()) {
@@ -4786,7 +5198,7 @@ function resolveSpotlightMain() {
 
 /** Fresh ring targets around `mainId`, centred in the viewport. */
 function spotlightTargets(mainId) {
-  const { width, height } = ctx.containerRef.getBoundingClientRect()
+  const { width, height } = areaSize(ctx.containerRef)
   const R = store.graphSettings.nodeRadius || 22
   const res = computeSpotlightLayout(
     ctx.nodesData.map((n) => n.id),
@@ -4947,7 +5359,7 @@ function refreshLayout() {
     refreshSpinTimer = null
   }, 700)
 
-  const { width, height } = ctx.containerRef.getBoundingClientRect()
+  const { width, height } = areaSize(ctx.containerRef)
   const mode = currentMode.value
   if (mode === 'spotlight') {
     layoutSpotlight()
@@ -4961,6 +5373,26 @@ function refreshLayout() {
     store.relTypeRoles,
     { nodeRadius: store.graphSettings.nodeRadius }
   )
+
+  // With people selected only they move: the fresh layout is laid over the
+  // current picture and the selection glides to its spots in it.
+  const scope = scopeOf(selIds.value)
+  if (scope) {
+    let fresh = genInfo.targets
+    if (mode === 'age') {
+      const ageInfo = computeAgeYPositions(ctx.nodesData, height)
+      fresh = {}
+      ctx.nodesData.forEach((n) => {
+        fresh[n.id] = { x: genInfo.targets[n.id]?.x ?? n.x, y: ageInfo.yMap[n.id] }
+      })
+    }
+    const targets = scopedRefreshTargets(livePositions(), fresh, scope, arrangeIndex(), {
+      // Birth's year axis and Generation's rows are absolute — keep their y.
+      alignY: mode !== 'age' && mode !== 'generation'
+    })
+    animateToPositionsWithReset(targets, settleArranged(mode), ARRANGE_MOTION())
+    return
+  }
 
   if (mode === 'age') {
     const ageInfo = computeAgeYPositions(ctx.nodesData, height)
@@ -5028,6 +5460,104 @@ function refreshLayout() {
   }
 }
 
+// ── Arrange: siblings by age, couples together ─────────────────────────────
+// Two tidy-ups beside Refresh (pure math in graph/arrangeFamily.ts). They move
+// x only where the layout owns y (Generation rows, Birth's year axis), keep the
+// camera, and like Refresh are one undoable arrangement step. With people
+// selected only they (and, for siblings, a selected parent's children) move.
+const selIds = computed(() =>
+  store.selectedPersonIds.length
+    ? store.selectedPersonIds
+    : store.selectedPersonId
+      ? [store.selectedPersonId]
+      : []
+)
+// Spotlight's rings and the 3D space have no left/right to arrange.
+const canArrange = computed(() => !spaceActive.value && currentMode.value !== 'spotlight')
+const refreshTitle = computed(() =>
+  selIds.value.length && canArrange.value
+    ? t('arrange.refreshSel', { n: selIds.value.length })
+    : t('graph.ctrl.refreshTitle')
+)
+const ARRANGE_MOTION = () => ({ ease: d3.easeCubicInOut, duration: 380, keepCamera: true })
+
+function arrangeIndex() {
+  return familyIndex(ctx.nodesData, store.relationships, store.relTypeRoles)
+}
+function livePositions() {
+  return new Map(ctx.nodesData.map((n) => [n.id, { x: n.x, y: n.y }]))
+}
+/** The tree layout's gaps, grown with the node size, so an arranged row packs
+ *  like a refreshed one. Birth keeps y (it is the birth year). */
+function arrangeOptions() {
+  const r = store.graphSettings.nodeRadius ?? BASE_NODE_RADIUS
+  const s = Math.max(1, r / BASE_NODE_RADIUS)
+  return {
+    spouseGap: SPOUSE_GAP * s,
+    siblingGap: NODE_GAP * s,
+    familyGap: (NODE_GAP + FAMILY_GAP) * s,
+    reach: SPOUSE_GAP * s * 2.5,
+    keepY: currentMode.value === 'age'
+  }
+}
+/** After an arrange / scoped refresh lands: pin and save like the type's own
+ *  layout does (Organic hands the nodes back to the simulation). */
+function settleArranged(mode) {
+  return () => {
+    if (mode === 'auto') {
+      ctx.nodesData.forEach((n) => {
+        n.fx = null
+        n.fy = null
+        n.vx = 0
+        n.vy = 0
+      })
+      ctx.simulation.alpha(0.08).restart()
+      reapplyDrag()
+      return
+    }
+    ctx.nodesData.forEach((n) => {
+      n.fx = n.x
+      n.fy = n.y
+    })
+    if (mode === 'generation') snapshotGenMode()
+    else snapshotMode()
+    reapplyDrag()
+  }
+}
+/** Glide the moved nodes (id → {x, y}) into place as one undo step. */
+function applyArrangement(moved) {
+  if (!moved.size || !ctx.nodesData.length) return
+  store.recordLayoutStep(captureLayoutState(), 'arrange')
+  cancelAnimation()
+  ctx.simulation.stop()
+  const targets = {}
+  ctx.nodesData.forEach((n) => {
+    const m = moved.get(n.id)
+    targets[n.id] = m ? { x: m.x, y: m.y } : { x: n.x, y: n.y }
+  })
+  animateToPositionsWithReset(targets, settleArranged(currentMode.value), ARRANGE_MOTION())
+}
+function arrangeSiblings(order) {
+  if (!canArrange.value || !ctx.nodesData.length) return
+  const index = arrangeIndex()
+  const scope = scopeOf(selIds.value)
+  if (!siblingClusters(index, scope).length) {
+    toast(t('arrange.noSiblings'))
+    return
+  }
+  applyArrangement(arrangeSiblingsXY(livePositions(), index, order, { scope, ...arrangeOptions() }))
+}
+function arrangeCouples(order) {
+  if (!canArrange.value || !ctx.nodesData.length) return
+  const index = arrangeIndex()
+  const scope = scopeOf(selIds.value)
+  if (!couplePairs(index, scope).length) {
+    toast(t('arrange.noCouples'))
+    return
+  }
+  applyArrangement(arrangeCouplesXY(livePositions(), index, order, { scope, ...arrangeOptions() }))
+}
+
 // ── Emphasis ────────────────────────────────────────────────────────────────
 // Lineage emphasis (paternal/maternal) only affects links + arrowheads, all computed in
 // linkVisual(); switching it just re-syncs link styles and repaints.
@@ -5048,6 +5578,7 @@ function cycleEmphasis(which) {
 // These call the zoom behaviour on the overlay selection, so the 'zoom' handler drives the
 // camera transform for us (with d3's transition for smooth zoom buttons / fit / reset).
 function zoomIn() {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   ctx.zoomSelection?.transition().duration(300).call(ctx.zoomBehavior.scaleBy, 1.3)
 }
 // Directional (per-axis) zoom buttons — the button twin of hold-X/Z + scroll.
@@ -5088,9 +5619,11 @@ function stretchBy(axis, factor) {
   stretchTween = timer
 }
 function zoomOut() {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   ctx.zoomSelection?.transition().duration(300).call(ctx.zoomBehavior.scaleBy, 0.77)
 }
 function resetZoom() {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   // Clear any directional stretch too — the zoom handler preserves whatever
   // sx/sy is on ctx.transform, so reset it before re-emitting the transform.
   ctx.transform.sx = 1
@@ -5099,38 +5632,73 @@ function resetZoom() {
     ctx.zoomSelection?.transition().duration(400).call(ctx.zoomBehavior.transform, d3.zoomIdentity)
     return
   }
-  const { width, height } = ctx.containerRef.getBoundingClientRect()
-  const xs = ctx.nodesData.map((d) => d.x),
-    ys = ctx.nodesData.map((d) => d.y)
-  const cx = (Math.min(...xs) + Math.max(...xs)) / 2,
-    cy = (Math.min(...ys) + Math.max(...ys)) / 2
+  const { width, height } = areaSize(ctx.containerRef)
+  const { x: cx, y: cy } = centerOf(ctx.nodesData)
   ctx.zoomSelection
     ?.transition()
     .duration(400)
     .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(width / 2 - cx, height / 2 - cy))
 }
+// A fit may need to zoom out past the wheel's floor (0.1): lower the floor to
+// it, or the first wheel tick after a fit would snap the view back in.
+function allowZoomOutTo(k) {
+  if (!ctx.zoomBehavior || !(k > 0)) return
+  ctx.zoomBehavior.scaleExtent([Math.min(0.1, k * 0.8), 4])
+}
 function fitAll() {
+  cameraTouched = true
   if (!ctx.nodesData.length || !ctx.containerRef) return
   ctx.transform.sx = 1 // fit the undistorted layout — drop any directional stretch
   ctx.transform.sy = 1
-  const { width, height } = ctx.containerRef.getBoundingClientRect()
-  const xs = ctx.nodesData.map((d) => d.x),
-    ys = ctx.nodesData.map((d) => d.y)
-  const x0 = Math.min(...xs) - 60,
-    x1 = Math.max(...xs) + 60,
-    y0 = Math.min(...ys) - 60,
-    y1 = Math.max(...ys) + 60
-  const scale = Math.min((0.9 * width) / (x1 - x0), (0.9 * height) / (y1 - y0), 2)
+  const { width, height } = areaSize(ctx.containerRef)
+  const e = nodesExtent(ctx.nodesData)
+  const fit = fitExtent(e.minX, e.minY, e.maxX, e.maxY, width, height, 60, 2)
+  allowZoomOutTo(fit.k)
   ctx.zoomSelection
     ?.transition()
     .duration(600)
-    .call(
-      ctx.zoomBehavior.transform,
-      d3.zoomIdentity
-        .translate(width / 2 - (scale * (x0 + x1)) / 2, height / 2 - (scale * (y0 + y1)) / 2)
-        .scale(scale)
-    )
+    .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k))
 }
+/** Glide the camera onto the selection: one person with their closest family
+ *  (one hop), or a multi-selection as a group. Nothing selected → fit all. */
+const hasSelection = computed(() => !!store.selectedPersonId || store.selectedPersonIds.length > 0)
+function frameSelection() {
+  cameraTouched = true
+  const el = ctx.containerRef
+  if (!el || !ctx.zoomBehavior) return
+  const sel = store.selectedPersonIds.length
+    ? store.selectedPersonIds
+    : store.selectedPersonId
+      ? [store.selectedPersonId]
+      : []
+  if (!sel.length) return fitAll()
+  const want = new Set(sel)
+  if (sel.length === 1) {
+    const idOf = (e) => (typeof e === 'object' ? e.id : e)
+    for (const d of ctx.linksData) {
+      if (linkTimeHidden(d)) continue
+      const a = idOf(d.source),
+        b = idOf(d.target)
+      if (a === sel[0]) want.add(b)
+      else if (b === sel[0]) want.add(a)
+    }
+  }
+  const nodes = ctx.nodesData.filter((n) => want.has(n.id) && !nodeTimeHidden(n))
+  const e = nodesExtent(nodes)
+  if (!e) return
+  // Fit in render space (the per-axis stretch stays as the user set it).
+  const sx = ctx.transform.sx ?? 1,
+    sy = ctx.transform.sy ?? 1
+  const { width, height } = areaSize(el)
+  const fit = fitExtent(e.minX * sx, e.minY * sy, e.maxX * sx, e.maxY * sy, width, height, 90, 1.6)
+  allowZoomOutTo(fit.k)
+  ctx.zoomSelection
+    ?.transition()
+    .duration(560)
+    .ease(d3.easeCubicInOut)
+    .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k))
+}
+
 function highlightSearch() {
   markNodeStyles()
 }
@@ -5170,6 +5738,42 @@ async function initScenes() {
     store.setActiveScene('graph', graphScenes.value[0]?.id ?? null)
   }
   if (activeSceneId.value) enterActiveScene()
+  scheduleAutoFit()
+}
+
+// ── Fit on open ─────────────────────────────────────────────────────────────
+// The camera isn't saved, so a project used to open wherever the last one
+// left it — a big tree on an empty patch of canvas. Until the user moves the
+// camera themselves, the graph frames the whole arrangement once it lands
+// (and again when an organic layout has settled), never zooming in past 1×.
+let cameraTouched = false
+let autoFitPending = false
+let autoFitTimer = null
+function scheduleAutoFit(delay = 900) {
+  if (cameraTouched) return
+  autoFitPending = true
+  clearTimeout(autoFitTimer)
+  autoFitTimer = setTimeout(runAutoFit, delay)
+}
+function runAutoFit() {
+  autoFitTimer = null
+  if (cameraTouched || !autoFitPending) return
+  // Hidden / 3D / empty: stay pending — showing the graph retries.
+  if (!graphShown.value || spaceActive.value || !ctx.nodesData.length || !ctx.containerRef) return
+  const { width, height } = areaSize(ctx.containerRef)
+  const e = nodesExtent(ctx.nodesData)
+  if (!width || !height || !e) return
+  const sx = ctx.transform.sx ?? 1,
+    sy = ctx.transform.sy ?? 1
+  const fit = fitExtent(e.minX * sx, e.minY * sy, e.maxX * sx, e.maxY * sy, width, height, 60, 1)
+  allowZoomOutTo(fit.k)
+  ctx.zoomSelection
+    ?.transition()
+    .duration(650)
+    .ease(d3.easeCubicInOut)
+    .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k))
+  // An organic layout still spreading gets a last fit when it settles.
+  if (!simLive) autoFitPending = false
 }
 
 // After a checkpoint revert the persisted scenes ARE the truth again — drop
@@ -5200,7 +5804,7 @@ function exportImage({ width, height, light = null }) {
     transform: t,
     light,
     // Edit handles are UI, never part of the picture.
-    overlayOpts: { ...ctx.renderer.hooks.overlayOpts(), curveHandles: null }
+    overlayOpts: { ...ctx.renderer.hooks.overlayOpts(), curveHandles: null, peek: null }
   })
 }
 
@@ -5551,6 +6155,7 @@ function stepCursor(step, selectIt) {
 }
 
 function jumpDirection(dir) {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   const from = kbCurrentId()
   if (!from) return stepCursor(1, true)
   const id = nearestInDirection(liveNodes(), from, dir)
@@ -5562,6 +6167,7 @@ function jumpDirection(dir) {
 }
 
 function panByKey(dir, big) {
+  cameraTouched = true // the camera is the user's now: no auto-fit
   const { dx, dy } = panDelta(dir, big)
   const t = ctx.transform
   applyFlatCamera(t.x + dx, t.y + dy, t.k)
@@ -5717,6 +6323,11 @@ function onCanvasKeydown(e) {
       if (!plain) return
       fitAll()
       break
+    case 'f':
+    case 'F':
+      if (!plain || !singleKeyAllowed(e)) return
+      frameSelection()
+      break
     case ']':
     case '[':
       // Brackets need AltGr on many layouts (Ctrl+Alt) — accept any modifiers.
@@ -5795,6 +6406,9 @@ onMounted(() => {
   window.addEventListener('blur', cancelWheel)
 })
 onUnmounted(() => {
+  clearTimeout(autoFitTimer)
+  clearTimeout(gsReheatTimer)
+  cancelAnimationFrame(gsRaf)
   unregisterLayoutHistory?.()
   window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('keydown', onTiltKey)
@@ -5836,7 +6450,11 @@ watch(
       await initScenes()
     }
   },
-  { deep: true }
+  // Depth 1 = the arrays and which row sits at each index: the store replaces
+  // a changed row (never edits it in place), so that catches every edit. A
+  // full deep watch walked — and wrapped in proxies — every nested field of
+  // every person and bond on each change (~0.3 s of a 2 400-person switch).
+  { deep: 1 }
 )
 watch(
   () => store.selectedPersonId,
@@ -5919,27 +6537,77 @@ watch([() => store.theme, () => store.accent], () => {
   refreshCurrentYearLine(false)
 })
 let lastForceKey = ''
+let lastLinkDist = null
+let gsRaf = 0
+let gsReheatTimer = null
+let gsReheatAlpha = 0
+let lastShapeKey = ''
+let prevGs = null
+// Settings only the overlay's names read, and ones only nodeVisual reads: a
+// change confined to them skips the link restyle (or every restyle).
+const LABEL_ONLY_KEYS = new Set(['labelSize', 'showLabels', 'showAge'])
+// Simulation-only knobs (applied above): nothing to restyle at all.
+const FORCE_ONLY_KEYS = new Set(['linkDistance', 'chargeStrength'])
+const NODE_ONLY_KEYS = new Set(['nodeRadius', 'nodeOpacity', 'glowOnHover', 'decorColor'])
+function changedSettingKeys(gs) {
+  const prev = prevGs
+  prevGs = { ...gs }
+  if (!prev) return null
+  const out = []
+  for (const k of new Set([...Object.keys(prev), ...Object.keys(gs)]))
+    if (prev[k] !== gs[k]) out.push(k)
+  // Nothing at the top level changed = a nested object was edited in place:
+  // treat it as "anything may have changed".
+  return out.length ? out : null
+}
+// A Style Studio slider fires a settings change per input event. Coalesce them
+// to one restyle per frame, and re-heat the layout once the slider RESTS —
+// re-heating per tick re-settled 2 500 people (and re-tessellated every bond)
+// on every frame of the drag (~70 ms/frame).
 watch(
   () => store.graphSettings,
   () => {
-    if (!ctx.renderer || !ctx.simulation) return
-    const gs = store.graphSettings
-    // Only force-related knobs re-heat the simulation — dragging a cosmetic
-    // slider (line effect speed, glow, colours) must not jiggle the layout.
-    const forceKey = `${gs.linkDistance}|${gs.chargeStrength}|${gs.nodeRadius}`
-    const forcesChanged = forceKey !== lastForceKey
-    lastForceKey = forceKey
-    if (currentMode.value === 'auto' && forcesChanged) {
-      applyLinkForceParams()
-      ctx.simulation.force('charge').strength(gs.chargeStrength)
-      ctx.simulation.force('collide').radius(gs.nodeRadius + 30)
-      ctx.simulation.alpha(0.2).restart()
-    }
-    markNodeStyles()
-    markLinkStyles()
+    if (!gsRaf) gsRaf = requestAnimationFrame(applyGraphSettingsChange)
   },
   { deep: true }
 )
+function applyGraphSettingsChange() {
+  gsRaf = 0
+  if (!ctx.renderer || !ctx.simulation) return
+  const gs = store.graphSettings
+  // Only force-related knobs re-heat the simulation — dragging a cosmetic
+  // slider (line effect speed, glow, colours) must not jiggle the layout.
+  const forceKey = `${gs.linkDistance}|${gs.chargeStrength}|${gs.nodeRadius}`
+  const forcesChanged = forceKey !== lastForceKey
+  const shapeChanged = forceKey.split('|').slice(0, 2).join('|') !== lastShapeKey
+  lastForceKey = forceKey
+  lastShapeKey = forceKey.split('|').slice(0, 2).join('|')
+  if (currentMode.value === 'auto' && forcesChanged) {
+    // New parameters apply at once (a running simulation picks them up)...
+    if (gs.linkDistance !== lastLinkDist) applyLinkForceParams()
+    lastLinkDist = gs.linkDistance
+    ctx.simulation.force('charge').strength(gs.chargeStrength)
+    ctx.simulation.force('collide').radius(gs.nodeRadius + 30)
+    // ...the re-heat waits for the slider to rest: spacing / charge reshape
+    // the layout (a full re-heat), node size only needs collisions to make
+    // room (a gentle one).
+    gsReheatAlpha = Math.max(gsReheatAlpha, shapeChanged ? 0.2 : 0.08)
+    clearTimeout(gsReheatTimer)
+    gsReheatTimer = setTimeout(() => {
+      gsReheatTimer = null
+      const a = gsReheatAlpha
+      gsReheatAlpha = 0
+      if (currentMode.value === 'auto') ctx.simulation?.alpha(a).restart()
+    }, 220)
+  }
+  const keys = changedSettingKeys(gs)
+  if (keys && keys.every((k) => LABEL_ONLY_KEYS.has(k) || FORCE_ONLY_KEYS.has(k))) {
+    ctx.renderer.requestRedraw()
+    return
+  }
+  markNodeStyles()
+  if (!keys || !keys.every((k) => LABEL_ONLY_KEYS.has(k) || NODE_ONLY_KEYS.has(k))) markLinkStyles()
+}
 // Tuning a type's weight/color in the registry re-parameterizes the springs
 // (d3 caches per-link values, so the functions must be re-applied) and
 // restyles the links.

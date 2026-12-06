@@ -540,6 +540,12 @@ export function hitFeature(
     if (opts.hidden?.has(f.kind)) continue
     if (windowAlpha(f, year) < 0.3) continue
     const geo = geometryOf(f.kind)
+    if (geo !== 'point') {
+      // bounding-box reject first: hover runs this per pointer move over
+      // every feature (a big map's polygon tests cost several ms a move)
+      const b = cachedBox(f.pts)
+      if (wx < b.x0 - tol || wx > b.x1 + tol || wy < b.y0 - tol || wy > b.y1 + tol) continue
+    }
     if (geo === 'point') {
       const d = Math.hypot(wx - f.pts[0], wy - f.pts[1])
       if (d <= tol * 1.8 && d < bestPointD) {
@@ -726,4 +732,100 @@ export function niceLength(target: number): number {
   const p = Math.pow(10, Math.floor(Math.log10(target)))
   const m = target / p
   return (m >= 5 ? 5 : m >= 2 ? 2 : 1) * p
+}
+
+/**
+ * A cheap signature of what a map's STATIC layer shows at `year`, so the
+ * renderer can skip re-rendering it when nothing it draws changed. Features
+ * are replaced on every edit (never mutated in place), so their object
+ * identity — numbered by `idOf` — stands for their content; time-windowed
+ * features add their fade quantised to 1/255 (a scrub only re-renders while
+ * something is actually fading). Kinds in `skip` (the live layer's) are
+ * ignored. Returns two independent 32-bit hashes joined, so a collision needs
+ * both to agree.
+ */
+export function staticSignature(
+  features: MapFeature[],
+  year: number | null,
+  idOf: (f: MapFeature) => number,
+  skip?: Set<string>
+): string {
+  let a = 7
+  let b = 0x9e3779b9 | 0
+  for (const f of features) {
+    if (skip && skip.has(f.kind)) continue
+    const id = idOf(f)
+    a = (Math.imul(a, 31) + id) | 0
+    b = Math.imul(b ^ id, 0x01000193)
+    if (f.from != null || f.to != null) {
+      const q = Math.round(windowAlpha(f, year) * 255)
+      a = (Math.imul(a, 31) + q) | 0
+      b = Math.imul(b ^ (q + 0x51), 0x01000193)
+    }
+  }
+  return (a >>> 0).toString(36) + ':' + (b >>> 0).toString(36)
+}
+
+export interface TimeMarker {
+  t: number
+  color: string
+  type: string
+  label: string
+}
+
+/**
+ * Merge time-bar ticks that would land on the same spot (same type, same
+ * 1/`res` of the range) into one, whose tooltip lists the first few labels
+ * plus "+N more" (`more(n)` — translated by the caller). Keeps first-seen
+ * colour and year; output is in first-seen order.
+ */
+export function mergeMarkers(
+  markers: TimeMarker[],
+  range: YearRange,
+  more: (n: number) => string,
+  res = 500,
+  show = 3
+): TimeMarker[] {
+  const span = Math.max(1, range.max - range.min)
+  const groups = new Map<string, { m: TimeMarker; labels: string[]; n: number }>()
+  for (const m of markers) {
+    const key = m.type + ':' + Math.round(((m.t - range.min) / span) * res)
+    const g = groups.get(key)
+    if (!g) groups.set(key, { m, labels: [m.label], n: 1 })
+    else {
+      g.n++
+      if (g.labels.length < show) g.labels.push(m.label)
+    }
+  }
+  const out: TimeMarker[] = []
+  for (const { m, labels, n } of groups.values()) {
+    const extra = n - labels.length
+    out.push({ ...m, label: labels.join('\n') + (extra > 0 ? '\n' + more(extra) : '') })
+  }
+  return out
+}
+
+/**
+ * The named place (or realm) a free-text location points at — a person's
+ * Location trait, a chronicle event's "where". Exact names win (accents and
+ * case folded), then the longest map name found inside the text ("Old Town,
+ * Kerrow" → Kerrow), then a map name that contains the whole text. Pass
+ * candidates already filtered to named places/realms. null = no match.
+ */
+export function matchPlace<T extends { name?: string }>(candidates: T[], text: string): T | null {
+  const q = foldText(text || '')
+  if (!q) return null
+  let inside: T | null = null
+  let insideLen = 0
+  let around: T | null = null
+  for (const f of candidates) {
+    const n = foldText(f.name || '')
+    if (!n) continue
+    if (n === q) return f
+    if (n.length >= 2 && q.includes(n) && n.length > insideLen) {
+      inside = f
+      insideLen = n.length
+    } else if (!around && n.includes(q)) around = f
+  }
+  return inside || around
 }

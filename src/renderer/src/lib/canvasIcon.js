@@ -7,6 +7,7 @@
 import { iconNode } from '../components/ui/icons.js'
 
 const pathCache = new Map()
+const fillCache = new Map()
 
 function num(v, d = 0) {
   const n = parseFloat(v)
@@ -23,7 +24,9 @@ function points(str) {
   return out
 }
 
-/** One Path2D (in 24×24 icon space) for an icon value, or null if unknown. */
+/** One Path2D (in 24×24 icon space) for an icon value, or null if unknown.
+ *  Elements drawn filled (the app icons' knot dots, fill="currentColor") go
+ *  to iconFillPath() instead. */
 export function iconPath(value) {
   if (pathCache.has(value)) return pathCache.get(value)
   const node = iconNode(value)
@@ -31,6 +34,7 @@ export function iconPath(value) {
   if (node && typeof Path2D !== 'undefined') {
     path = new Path2D()
     for (const [tag, a] of node) {
+      if (a.fill === 'currentColor') continue
       if (tag === 'path') path.addPath(new Path2D(a.d))
       else if (tag === 'circle') {
         const cx = num(a.cx),
@@ -69,6 +73,20 @@ export function iconPath(value) {
   return path
 }
 
+/** The filled parts (knot dots) of an icon as one Path2D, or null if none. */
+export function iconFillPath(value) {
+  if (fillCache.has(value)) return fillCache.get(value)
+  let path = null
+  for (const [tag, a] of iconNode(value) || []) {
+    if (a.fill !== 'currentColor' || tag !== 'circle' || typeof Path2D === 'undefined') continue
+    path = path || new Path2D()
+    path.moveTo(num(a.cx) + num(a.r), num(a.cy))
+    path.arc(num(a.cx), num(a.cy), num(a.r), 0, Math.PI * 2)
+  }
+  fillCache.set(value, path)
+  return path
+}
+
 /**
  * Stroke an icon centred on (cx, cy) at `size` CSS px.
  * Returns false (drawing nothing) when the value isn't a known icon.
@@ -86,6 +104,11 @@ export function drawIcon(ctx, value, cx, cy, size, { color, lineWidth = 2, alpha
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
   ctx.stroke(path)
+  const dots = iconFillPath(value)
+  if (dots) {
+    ctx.fillStyle = ctx.strokeStyle
+    ctx.fill(dots)
+  }
   ctx.restore()
   return true
 }

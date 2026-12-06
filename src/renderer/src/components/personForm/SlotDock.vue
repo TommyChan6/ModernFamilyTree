@@ -12,7 +12,8 @@
           empty: bay.defs.length === 0,
           ok: dragState.active && bay.accepts,
           no: dragState.active && !bay.accepts,
-          over: dragState.overSlot === bay.slot
+          over: dragState.overSlot === bay.slot,
+          'fx-open': bay.defs.some((d) => d.id === fxOpen)
         }
       ]"
       :data-slot="bay.slot"
@@ -97,6 +98,13 @@
               :aria-label="t('personForm.dock.ringColor')"
               @input="setSlotColor(def, $event.target.value)"
             />
+            <TraitFxChip
+              :def="def"
+              :value="draft[def.id]?.value ?? null"
+              :open="fxOpen === def.id"
+              always
+              @toggle="fxOpen = fxOpen === def.id ? null : def.id"
+            />
             <button
               class="sd-mini sd-eject"
               type="button"
@@ -114,6 +122,14 @@
             :placeholder="bay.slot === 'name' ? fieldLabel(def) + '…' : ''"
             @update:model-value="emit('update', def.id, { value: $event })"
           />
+          <Transition name="sd-fx">
+            <TraitEffectsPanel
+              v-if="fxOpen === def.id"
+              :def="def"
+              :value="draft[def.id]?.value ?? null"
+              @close="fxOpen = null"
+            />
+          </Transition>
         </div>
       </TransitionGroup>
 
@@ -135,6 +151,8 @@ import { genderInfo, lerpColorHex, slotAccepts } from '../../../../shared/fields
 import { SLOT_META } from './fieldUi.js'
 import FieldInput from './FieldInput.vue'
 import NameDice from './NameDice.vue'
+import TraitFxChip from './TraitFxChip.vue'
+import TraitEffectsPanel from '../auras/TraitEffectsPanel.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { fieldLabel } from '../../lib/dataLabels'
@@ -152,6 +170,8 @@ const { t } = useI18n()
 
 const store = useMainStore()
 const dockEl = ref(null)
+/** The slotted trait whose special-effects panel is open (one at a time). */
+const fxOpen = ref(null)
 
 const bays = computed(() =>
   SLOT_META.map((m) => ({
@@ -233,7 +253,8 @@ defineExpose({ bayAt })
 }
 .sd-bay-name,
 .sd-bay-gender,
-.sd-bay-highlight {
+.sd-bay-highlight,
+.sd-bay.fx-open {
   grid-column: span 2;
 }
 
@@ -360,6 +381,20 @@ defineExpose({ bayAt })
 }
 .sd-eject:hover {
   color: var(--amber) !important;
+}
+.sd-card-head .tfx {
+  flex-shrink: 0;
+}
+.sd-fx-enter-active,
+.sd-fx-leave-active {
+  transition:
+    opacity 0.18s,
+    transform 0.18s;
+}
+.sd-fx-enter-from,
+.sd-fx-leave-to {
+  opacity: 0;
+  transform: translateY(-5px);
 }
 .sd-hl-color {
   width: 24px;

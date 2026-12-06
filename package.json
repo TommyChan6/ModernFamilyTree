@@ -1,7 +1,7 @@
 {
   "name": "family-tree",
   "version": "1.0.0",
-  "description": "Desktop family tree application",
+  "description": "Kith 千丝 — people, bonds and the worlds they live in",
   "type": "module",
   "main": "out/main/index.js",
   "scripts": {

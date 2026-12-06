@@ -42,6 +42,7 @@ import type {
 import {
   CREATABLE_FIELD_TYPES,
   adoptLegacyPersonData,
+  buildValueIndex,
   cleanTypeLabel,
   defsForProject,
   ensureProjectFields,
@@ -51,7 +52,8 @@ import {
   sanitizeConfig,
   slotAccepts,
   upsertValue,
-  valuesForPerson
+  valuesForPerson,
+  type ValueIndex
 } from './fields'
 
 export { migrateFieldSystem } from './fields'
@@ -730,19 +732,27 @@ function startSession(db: DB, user: User, env: Env): Session {
  *  the trait contract (`values: [{ field_id, value, timeframe?,
  *  display_in_graph? }]` + `removals: [fieldId]`), then refresh the person's
  *  derived snapshot columns. */
-function applyPersonPayload(db: DB, env: Env, person: Person, data: Record<string, unknown>): void {
-  adoptLegacyPersonData(db, env, person, data)
+//  Batch callers pass one ValueIndex for the whole batch (fields.ts) so each
+//  person costs O(their traits), not a scan of every value in the DB.
+function applyPersonPayload(
+  db: DB,
+  env: Env,
+  person: Person,
+  data: Record<string, unknown>,
+  index?: ValueIndex
+): void {
+  adoptLegacyPersonData(db, env, person, data, index)
   if (Array.isArray(data.values)) {
     for (const v of data.values as Array<Record<string, unknown>>) {
       const fieldId = String(v.field_id ?? v.fieldId ?? '')
       if (!db.field_defs[fieldId]) continue
-      upsertValue(db, env, person.id, fieldId, v)
+      upsertValue(db, env, person.id, fieldId, v, index)
     }
   }
   if (Array.isArray(data.removals)) {
-    for (const fieldId of data.removals as string[]) removeValue(db, person.id, fieldId)
+    for (const fieldId of data.removals as string[]) removeValue(db, person.id, fieldId, index)
   }
-  recomputeSnapshots(db, [person.id])
+  recomputeSnapshots(db, [person.id], index)
 }
 
 /** Throw when adding `count` people would pass the signed-in user's plan cap. */
@@ -756,8 +766,13 @@ function assertPersonQuota(db: DB, ctx: AuthCtx | undefined, count: number): voi
 
 /** Insert a person in the active project from a create payload (legacy
  *  columns and/or a `values` array), trait values applied. */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-function createPersonRow(db: DB, env: Env, data: Record<string, any>): Person {
+function createPersonRow(
+  db: DB,
+  env: Env,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  data: Record<string, any>,
+  index?: ValueIndex
+): Person {
   const id = env.uuid()
   const now = env.nowStr()
   const person: Person = {
@@ -774,7 +789,7 @@ function createPersonRow(db: DB, env: Env, data: Record<string, any>): Person {
     updated_at: now
   }
   db.persons[id] = person
-  applyPersonPayload(db, env, person, data)
+  applyPersonPayload(db, env, person, data, index)
   return person
 }
 
@@ -1378,6 +1393,11 @@ export const channelHandlers: Record<string, Handler> = {
       project.access = data.access
       touched = true
     }
+    if ('explore' in data) {
+      if (typeof data.explore !== 'boolean') throw new Error('Invalid explore setting')
+      project.explore = data.explore
+      touched = true
+    }
     if ('hue' in data) {
       if (data.hue == null) project.hue = null
       else {
@@ -1642,7 +1662,10 @@ export const channelHandlers: Record<string, Handler> = {
   'persons:createMany'(db, data, env, ctx) {
     const rows = Array.isArray(data?.rows) ? data.rows : []
     assertPersonQuota(db, ctx, rows.length)
-    const created = rows.map((r: Record<string, unknown>) => createPersonRow(db, env, r ?? {}))
+    const index = buildValueIndex(db)
+    const created = rows.map((r: Record<string, unknown>) =>
+      createPersonRow(db, env, r ?? {}, index)
+    )
     const ids = new Set(created.map((p: Person) => p.id))
     return {
       persons: created.map((p: Person) => ({ ...p, primary_image: null })),
@@ -1882,8 +1905,9 @@ export const channelHandlers: Record<string, Handler> = {
       if (!person || person.project_id !== db.activeProjectId) throw new Error('Person not found')
       return person
     })
+    const index = buildValueIndex(db)
     updates.forEach((u: Record<string, unknown>, i: number) =>
-      applyPersonPayload(db, env, people[i], { values: u.values, removals: u.removals })
+      applyPersonPayload(db, env, people[i], { values: u.values, removals: u.removals }, index)
     )
     const touched: string[] = [...new Set<string>(people.map((p: Person) => p.id))]
     const ids = new Set(touched)

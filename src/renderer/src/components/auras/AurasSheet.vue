@@ -209,13 +209,7 @@ import { defaultNameLabel, fieldLabel, nounLabel, optionLabel } from '../../lib/
 import { typeMeta } from '../personForm/fieldUi.js'
 import { toast } from '../../lib/dialogs.js'
 import { undoToast } from '../../lib/undoToast.js'
-import {
-  conditionSummary,
-  defaultWhen,
-  lookOf,
-  ornamentMeta,
-  suggestPreset
-} from './auraCatalog.js'
+import { conditionSummary, lookIcon, lookOf, newRuleFor, suggestPreset } from './auraCatalog.js'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -290,8 +284,7 @@ const cards = computed(() => {
 
 // ── display helpers ──
 function ornIcon(aura) {
-  if (aura.ornament !== 'none') return ornamentMeta(aura.ornament).icon
-  return aura.line !== 'none' ? 'spline' : 'palette'
+  return lookIcon(aura)
 }
 function traitIcon(def) {
   return def?.icon || typeMeta(def?.type).icon
@@ -440,13 +433,7 @@ const pickEmptyText = computed(() => {
 })
 
 function newTraitRule(def) {
-  const p = suggestPreset(fieldLabel(def), savedCount.value)
-  return {
-    id: crypto.randomUUID(),
-    ...p.aura,
-    when: defaultWhen(def),
-    scale: false
-  }
+  return newRuleFor(def, fieldLabel(def), savedCount.value, () => crypto.randomUUID())
 }
 
 async function pickTag(tg) {

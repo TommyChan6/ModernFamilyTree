@@ -18,6 +18,10 @@ export interface Project {
   /** What visitors may do with a public project (Browse page modes). Unset
    *  reads as 'glasshouse'; ignored while the project is private. */
   access?: ShareAccess
+  /** May visitors open the whole tree read-only in the app's views (Browse →
+   *  Open tree), or only see its preview? Unset reads as true; implied by any
+   *  access mode that allows downloading. Ignored while private. */
+  explore?: boolean
   /** Card accent hue (0–359) for the Projects page; null = derived from id. */
   hue?: number | null
   /** Starred on the Projects page (floats to the top of the grid). */
@@ -238,14 +242,33 @@ export type AuraOrnament =
   | 'burst'
   | 'pulse'
 
+/** A shape floating ABOVE the node (the node shader's crest branch). */
+export type AuraCrest =
+  'none' | 'cross' | 'arrow' | 'star' | 'heart' | 'diamond' | 'crescent' | 'flame' | 'sword' | 'eye'
+
+/** Shapes sticking out of the node's SIDES (the node shader's sides branch). */
+export type AuraSides =
+  'none' | 'wings' | 'batwings' | 'horns' | 'laurel' | 'blades' | 'spikes' | 'ribbons'
+
+/** A line drawn under the person's NAME (the label canvases). */
+export type AuraUnderline =
+  'none' | 'glow' | 'gradient' | 'wave' | 'double' | 'sparkle' | 'brush' | 'flourish' | 'rainbow'
+
 export interface Aura {
   ornament: AuraOrnament
-  /** '#rrggbb' — the ornament's colour (and the tint). */
+  /** '#rrggbb' — the ornament's colour (and the tint, crest, sides). */
   color: string
   /** A graph line-effect id (lineFx.js) or 'none'. */
   line: string
   /** Ring the node / pin and colour the lifeline in `color`. */
   tint: boolean
+  /** Optional pieces (absent = 'none'; sanitizeAura omits them when off). */
+  crest?: AuraCrest
+  sides?: AuraSides
+  underline?: AuraUnderline
+  /** '#rrggbb' second colour: the underline's gradient end, and the high end
+   *  of a trait rule's colour ramp. Absent = derived from `color`. */
+  color2?: string
 }
 
 /** When a trait rule applies. 'any' = has a (truthy) value; 'is' = one of
@@ -261,8 +284,11 @@ export interface AuraWhen {
 export interface TraitAura extends Aura {
   id: string
   when: AuraWhen
-  /** Numeric traits: the ornament's strength follows the value. */
+  /** Numeric / date traits: the ornament's strength follows the value. */
   scale: boolean
+  /** Numeric / date traits: the colour follows the value, from `color` (low)
+   *  to `color2` (high). Absent = off. */
+  ramp?: boolean
 }
 
 /** One person's value for one trait. A row with value null means "attached

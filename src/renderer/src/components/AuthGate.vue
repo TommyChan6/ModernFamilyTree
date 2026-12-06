@@ -16,9 +16,12 @@
     <div class="auth-card" :class="{ shake: shaking }">
       <div class="auth-logo">
         <div class="auth-logo-mark">
-          <UiIcon name="tree-deciduous" :size="28" />
+          <KithMark :size="40" draw />
         </div>
-        <h1 class="auth-title">Family Tree</h1>
+        <h1 class="auth-title">
+          {{ APP_NAME }} <span class="auth-title-zh">{{ appNameZh(locale) }}</span>
+        </h1>
+        <p class="auth-tagline">{{ t('brand.tagline') }}</p>
         <p class="auth-subtitle">
           {{ mode === 'login' ? t('auth.loginSubtitle') : t('auth.registerSubtitle') }}
         </p>
@@ -194,6 +197,8 @@ import {
 import LegalModal from './LegalModal.vue'
 import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
+import { APP_NAME, appNameZh } from '../lib/appInfo'
+import KithMark from './ui/KithMark.vue'
 
 const props = defineProps({
   // Which panel to open on: the landing page's "Sign in" vs "Get started"
@@ -202,7 +207,7 @@ const props = defineProps({
 const emit = defineEmits(['back'])
 
 const store = useMainStore()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 
 const mode = ref(props.initialMode === 'register' ? 'register' : 'login')
 const username = ref('')
@@ -319,15 +324,18 @@ async function continueAsGuest() {
   inset: 0;
   z-index: 200;
   display: flex;
-  align-items: center;
+  /* safe: on a short phone the card scrolls instead of losing its top/bottom */
+  align-items: safe center;
   justify-content: center;
+  padding: 72px 0 24px;
   background: var(--bg);
-  overflow: hidden;
+  overflow-x: hidden;
+  overflow-y: auto;
 }
 
 /* ── Ambient backdrop: drifting gradient blobs over a faint dot grid ────── */
 .auth-bg {
-  position: absolute;
+  position: fixed;
   inset: 0;
   pointer-events: none;
 }
@@ -485,7 +493,7 @@ async function continueAsGuest() {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent-text);
+  color: var(--t1);
   border-radius: 18px;
   background: linear-gradient(135deg, var(--adim), rgba(var(--accent-rgb), 0.32));
   border: 1px solid rgba(var(--accent-rgb), 0.35);
@@ -505,6 +513,21 @@ async function continueAsGuest() {
   color: var(--t1);
   letter-spacing: 0.2px;
   margin: 0;
+}
+/* the Chinese half of the lockup "Kith 千丝" — a quieter companion */
+.auth-title-zh {
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  color: var(--t2);
+  margin-left: 2px;
+}
+
+.auth-tagline {
+  margin: 4px 0 0;
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-text);
 }
 
 .auth-subtitle {

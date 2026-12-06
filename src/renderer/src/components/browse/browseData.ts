@@ -52,6 +52,9 @@ export interface BrowseProject {
   genre: Genre
   lang: Lang
   access: ShareAccess
+  /** May visitors open the whole tree read-only (Open tree)? Default true;
+   *  false = the card preview only. See canExplore in browseModel.ts. */
+  explore?: boolean
   hue: number
   crest: string // UiIcon name
   era: string
@@ -571,6 +574,8 @@ export const PROJECTS: BrowseProject[] = [
     genre: 'tv',
     lang: 'en',
     access: 'glasshouse',
+    // The Roys keep their tree under glass: the preview only, no Open tree.
+    explore: false,
     hue: 214,
     crest: 'briefcase-business',
     era: '1938 → 2023',

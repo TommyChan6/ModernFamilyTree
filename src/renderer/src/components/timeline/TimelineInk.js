@@ -179,6 +179,12 @@ export function writeInkBuffers(r) {
   r.connDots.setCount(L.marriages.length * 2 + L.branches.length + n)
 
   // Marriages: a red thread of fate hung between the two lifelines.
+  // (Flat boards cull threads wholly off screen, like the classic ribbons:
+  // zeroed once, then skipped until they come back.)
+  const cull = !r._tilted && !(r._lk > 0)
+  const fb = r.flatBounds()
+  const mOff = r._mOff,
+    fOff = r._fOff
   let dotI = 0
   for (let j = 0; j < L.marriages.length; j++) {
     const m = L.marriages[j]
@@ -189,6 +195,17 @@ export function writeInkBuffers(r) {
       x2 = r.sx(Math.max(la, lb))
     const y = r.sy(m.year)
     const sag = rv ? 3 : Math.min(34, 12 + (x2 - x1) * 0.05)
+    if (
+      cull &&
+      (x2 < fb.x0 - 40 || x1 > fb.x1 + 40 || y + sag * 2 < fb.y0 - 40 || y > fb.y1 + 40)
+    ) {
+      if (!mOff[j]) r.inkThreads.writeStyle(j, INK_GREY, 0, 0, THREAD, 0, 0, 0, 0)
+      mOff[j] = 1
+      r.connDots.set(dotI++, x1, y, 2.6, INK_GREY, 0)
+      r.connDots.set(dotI++, x2, y, 2.6, INK_GREY, 0)
+      continue
+    }
+    mOff[j] = 0
     sampleQuadratic(scratch, SEG, x1, y, (x1 + x2) / 2, y + sag * 2, x2, y)
     r._liftRope(scratch, x1, x2)
     r.inkThreads.writeCurve(j, scratch)
@@ -224,6 +241,21 @@ export function writeInkBuffers(r) {
     const o = f * 8
     const on = !!fg[o + 7]
     const sx = fg[o]
+    if (cull && on) {
+      const hasBar = !Number.isNaN(fg[o + 4])
+      const bx0 = hasBar ? Math.min(sx, fg[o + 5], fg[o + 6]) : sx
+      const bx1 = hasBar ? Math.max(sx, fg[o + 5], fg[o + 6]) : sx
+      const top = hasBar ? Math.min(fg[o + 1], fg[o + 4]) : fg[o + 1]
+      if (bx1 < fb.x0 - 40 || bx0 > fb.x1 + 40 || fg[o + 2] < fb.y0 - 40 || top > fb.y1 + 40) {
+        if (!fOff[f]) {
+          r.inkThreads.writeStyle(mCount + f * 2, INK_GREY, 0, 0, BRUSH, 0, 0, 0, 0)
+          r.inkThreads.writeStyle(mCount + f * 2 + 1, INK_GREY, 0, 0, THREAD, 0, 0, 0, 0)
+        }
+        fOff[f] = 1
+        continue
+      }
+    }
+    fOff[f] = 0
     if (on) {
       sampleQuadratic(scratch, SEG, sx, fg[o + 1], sx, fg[o + 1], sx, fg[o + 2])
       r._liftStem(scratch, f)
@@ -260,12 +292,32 @@ export function writeInkBuffers(r) {
     )
   }
   const bBase = mCount + F * 2
+  // Slots with nothing to show (no branch, no sprout, off screen) are zeroed
+  // once and then skipped — in Lanes every life's sprout slot is empty, and
+  // rewriting 2000 degenerate curves per frame was most of a pan frame.
+  const total = bBase + L.branches.length + n
+  if (!r._inkZero || r._inkZero.length !== total) r._inkZero = new Uint8Array(total)
+  const Z = r._inkZero
+  const bc = r._bc
   for (let j = 0; j < L.branches.length; j++) {
     const b = L.branches[j]
     const v = r._bVis[j]
     const a = r._bAnim.get(b.id)
     const o = j * 8
-    const drawn = !Number.isNaN(r._bc[o])
+    let drawn = !Number.isNaN(bc[o])
+    if (drawn && cull) {
+      const x0 = Math.min(bc[o], bc[o + 2], bc[o + 4], bc[o + 6]),
+        x1 = Math.max(bc[o], bc[o + 2], bc[o + 4], bc[o + 6]),
+        y0 = Math.min(bc[o + 1], bc[o + 3], bc[o + 5], bc[o + 7]),
+        y1 = Math.max(bc[o + 1], bc[o + 3], bc[o + 5], bc[o + 7])
+      if (x1 < fb.x0 - 40 || x0 > fb.x1 + 40 || y1 < fb.y0 - 40 || y0 > fb.y1 + 40) drawn = false
+    }
+    if (!drawn) {
+      if (!Z[bBase + j]) r.inkThreads.writeStyle(bBase + j, INK_GREY, 0, 0, BRUSH, 0, 0, 0, 0)
+      Z[bBase + j] = 1
+      continue
+    }
+    Z[bBase + j] = 0
     if (drawn) {
       sampleCubicRange(scratch, SEG, r._bc.subarray(o, o + 8))
       r._liftBranch(scratch, j)
@@ -292,6 +344,12 @@ export function writeInkBuffers(r) {
     const p = L.people[i]
     const a = r._pAnim.get(p.id)
     const on = !Number.isNaN(sp[o])
+    if (!on) {
+      if (!Z[sBase + i]) r.inkThreads.writeStyle(sBase + i, INK_GREY, 0, 0, BRUSH, 0, 0, 0, 0)
+      Z[sBase + i] = 1
+      continue
+    }
+    Z[sBase + i] = 0
     if (on) {
       sampleCubicRange(scratch, SEG, sp.subarray(o, o + 8))
       r._liftSprout(scratch, i)

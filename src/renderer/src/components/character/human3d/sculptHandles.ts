@@ -248,6 +248,44 @@ export const SCULPT_HANDLES: SculptHandle[] = [
     axes: { y: 'chin-height-decr-incr', z: 'chin-prominent-decr-incr' }
   },
   {
+    // the mentolabial crease (sublabiale): push in = a deeper crease
+    id: 'chinCrease',
+    label: 'Lip–chin crease',
+    zone: 'face',
+    group: 'jaw',
+    probe: { at: O, mode: 'target', target: 'x-sulcus-incr', dir: [0, 0, -1], radius: 0, xMax: C },
+    axes: { z: 'x-sulcus-decr-incr' }
+  },
+  {
+    // the chin's lower edge: forward / back tilts the chin pad about the crease
+    id: 'chinTip',
+    label: 'Chin tip',
+    zone: 'face',
+    group: 'jaw',
+    probe: { at: [0, 6.17, 1.32], dir: [0, -1, 0.6], radius: 0.12, xMax: C },
+    axes: { z: 'x-chintilt-back-forward' }
+  },
+  {
+    // the jawline half-way from the chin to the angle: in = a V-line taper
+    id: 'jawline',
+    label: 'Jawline',
+    zone: 'face',
+    group: 'jaw',
+    mirror: true,
+    probe: { at: [0.36, 6.32, 1.09], mode: 'nearest', radius: 0.2 },
+    axes: { x: 'x-vline-decr-incr' }
+  },
+  {
+    // the hollow under the cheekbone
+    id: 'cheekHollow',
+    label: 'Cheek hollow',
+    zone: 'face',
+    group: 'cheeks',
+    mirror: true,
+    probe: { at: O, mode: 'target', target: 'x-cheekhollow-incr', dir: [-1, 0, -0.4], radius: 0 },
+    axes: { x: 'x-cheekhollow-decr-incr' }
+  },
+  {
     id: 'chinSide',
     label: 'Side of chin',
     zone: 'face',
@@ -265,7 +303,13 @@ export const SCULPT_HANDLES: SculptHandle[] = [
     // the jaw ANGLE, where the lower border turns up toward the ear (traced
     // from the base mesh's lateral profile)
     probe: { at: [0.58, 6.47, 0.82], mode: 'nearest', radius: 0.35 },
-    axes: { x: 'chin-bones-decr-incr', y: 'chin-jaw-drop-decr-incr' }
+    // (sideways = the angle's width, vertical = its height — MakeHuman's
+    // chin-bones drops it — depth = its position; jawTargets.ts)
+    axes: {
+      x: 'x-jaw-angle-in-out',
+      y: 'chin-bones-decr-incr',
+      z: 'x-jaw-angle-backward-forward'
+    }
   },
   {
     id: 'ear',

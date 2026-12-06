@@ -507,7 +507,13 @@ import {
   X,
   Zap,
   ZoomIn,
-  ZoomOut
+  ZoomOut,
+  ArrowBigDown,
+  Cross,
+  Equal,
+  LineSquiggle,
+  Signature,
+  Underline
 } from 'lucide'
 
 export const LUCIDE = {
@@ -1015,5 +1021,11 @@ export const LUCIDE = {
   x: X,
   zap: Zap,
   'zoom-in': ZoomIn,
-  'zoom-out': ZoomOut
+  'zoom-out': ZoomOut,
+  'arrow-big-down': ArrowBigDown,
+  cross: Cross,
+  equal: Equal,
+  'line-squiggle': LineSquiggle,
+  signature: Signature,
+  underline: Underline
 }

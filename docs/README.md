@@ -1,6 +1,6 @@
-# FamilyTree documentation
+# Kith 千丝 documentation
 
-Developer and design documentation for the FamilyTree desktop app. If you're new
+Developer and design documentation for Kith 千丝 (formerly FamilyTree). If you're new
 here, read them roughly in this order:
 
 | Doc | What it covers |

@@ -1,5 +1,6 @@
 <template>
-  <!-- Cover: a glowing silhouette of the real tree, fitted into the card art -->
+  <!-- Cover: the real tree as a small plotted chart, fitted into the card art.
+       Colours come from --mt-* custom properties so the card can retint it per theme. -->
   <svg
     v-if="variant === 'cover'"
     class="mt-cover"
@@ -7,17 +8,79 @@
     preserveAspectRatio="xMidYMid meet"
     aria-hidden="true"
   >
+    <line
+      v-for="g in layout.generations"
+      :key="'g' + g"
+      class="mt-rule"
+      :x1="-0.9"
+      :x2="layout.width + 0.9"
+      :y1="(g - 1) * ROW"
+      :y2="(g - 1) * ROW"
+    />
     <path v-for="(l, i) in coverLinks" :key="'l' + i" :d="l.d" class="mt-clink" :class="l.kind" />
     <circle
-      v-for="(n, i) in layout.nodes"
+      v-for="n in layout.nodes"
       :key="n.id"
       :cx="n.x"
       :cy="n.y * ROW"
       :r="highlightSet.has(n.name) ? 0.3 : 0.19"
       class="mt-cnode"
       :class="[n.gender, { hit: highlightSet.has(n.name) }]"
-      :style="{ animationDelay: (i % 7) * 0.45 + 's' }"
     />
+  </svg>
+
+  <!-- Hero: a large pedigree plate — generation rules with roman numerals, the
+       lines ink themselves in generation by generation, then each person lands. -->
+  <svg
+    v-else-if="variant === 'hero'"
+    class="mt-hero"
+    :viewBox="heroBox"
+    preserveAspectRatio="xMidYMid meet"
+    aria-hidden="true"
+  >
+    <g v-for="g in layout.generations" :key="'g' + g">
+      <line
+        class="mt-rule"
+        :x1="HERO_LEFT + 0.55"
+        :x2="layout.width + 0.8"
+        :y1="(g - 1) * hrow"
+        :y2="(g - 1) * hrow"
+      />
+      <text class="mt-numeral" font-size="0.34" :x="HERO_LEFT" :y="(g - 1) * hrow" dy="0.35em">
+        {{ roman(g) }}
+      </text>
+    </g>
+    <path
+      v-for="(l, i) in heroLinks"
+      :key="'l' + i"
+      :d="l.d"
+      pathLength="1"
+      class="mt-hlink"
+      :class="l.kind"
+      :style="{ animationDelay: l.delay }"
+    />
+    <g
+      v-for="n in layout.nodes"
+      :key="n.id"
+      class="mt-hnode"
+      :class="[n.gender, { hit: highlightSet.has(n.name) }]"
+      :transform="`translate(${n.x} ${n.y * hrow})`"
+    >
+      <g class="mt-hpop" :style="{ animationDelay: nodeDelay(n) }">
+        <circle class="mt-hdot" r="0.27" />
+        <text class="mt-hinitial" font-size="0.26" dy="0.36em">{{ initial(n.name) }}</text>
+      </g>
+      <text
+        v-if="heroLabels"
+        class="mt-hname"
+        font-size="0.19"
+        y="0.56"
+        dy="0.35em"
+        :style="{ animationDelay: nodeDelay(n) }"
+      >
+        {{ firstName(n.name) }}
+      </text>
+    </g>
   </svg>
 
   <!-- Full: pan / zoom / pick -->
@@ -148,6 +211,47 @@ const coverLinks = computed(() =>
     .filter(Boolean)
 )
 
+// ── Hero ─────────────────────────────────────────────────────────────────────
+// Row height adapts to the tree's shape so a deep, narrow lineage still fills
+// the (wide) plate: aim for a ~0.55 height/width ratio, within sane bounds.
+const hrow = computed(() => {
+  const gaps = Math.max(props.layout.generations - 1, 1)
+  return Math.min(1.5, Math.max(0.62, (Math.max(props.layout.width, 3) * 0.55) / gaps))
+})
+const HERO_LEFT = -1.5 // the numeral margin, left of the first node
+const STEP = 0.17 // seconds between generations in the draw-in
+const heroBox = computed(() => {
+  const w = Math.max(props.layout.width, 3)
+  const h = Math.max((props.layout.generations - 1) * hrow.value, 1.2)
+  return `${HERO_LEFT - 0.35} -0.75 ${w - HERO_LEFT + 1.25} ${h + 1.7}`
+})
+// Names only while they can't collide into mush.
+const heroLabels = computed(() => props.layout.nodes.length <= 34 && hrow.value >= 1.1)
+const heroLinks = computed(() =>
+  props.layout.links
+    .map((l) => {
+      const a = nodeById.value.get(l.a)
+      const b = nodeById.value.get(l.b)
+      if (!a || !b) return null
+      const gen = Math.min(a.y, b.y) + (l.kind === 'parent' ? 0.5 : 0.8)
+      return { kind: l.kind, d: linkPath(a, b, l.kind, 1, hrow.value), delay: `${gen * STEP}s` }
+    })
+    .filter(Boolean)
+)
+function nodeDelay(n) {
+  return `${n.y * STEP + 0.12}s`
+}
+const ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII']
+function roman(n) {
+  return ROMAN[n - 1] || String(n)
+}
+function firstName(name) {
+  const clean = name.replace(/^[“"'(]/, '')
+  // Latin names: the first word; CJK names have no spaces, so keep a few glyphs.
+  const word = clean.includes(' ') ? clean.split(' ')[0] : clean
+  return short(word, 9)
+}
+
 // ── Full ─────────────────────────────────────────────────────────────────────
 const boxRef = ref(null)
 const view = reactive({ k: 1, tx: 0, ty: 0 })
@@ -266,57 +370,140 @@ function zoomCenter(f) {
 </script>
 
 <style scoped>
-/* Tree art sits on the (always dark) project-hue cover, like a photo would,
-   so it uses light strokes in both themes. */
-.mt-cover {
+/* Colours are custom properties so the host retints the art per theme:
+   the defaults are light ink on a dark plate (BrowseCard / BrowsePage swap
+   them for dark ink on paper in the light themes). Everything here is static
+   on purpose — dozens of covers × dozens of nodes; an infinite animation or a
+   per-node filter would keep the whole grid repainting. */
+.mt-cover,
+.mt-hero {
+  --_line: var(--mt-line, rgba(255, 255, 255, 0.34));
+  --_strong: var(--mt-strong, rgba(255, 255, 255, 0.62));
+  --_node: var(--mt-node, #eef1f8);
+  --_m: var(--mt-m, #a9c6ff);
+  --_f: var(--mt-f, #ffb9d3);
+  --_hit: var(--mt-hit, #ffd866);
+  --_rule: var(--mt-rule, rgba(255, 255, 255, 0.08));
+  --_label: var(--mt-label, rgba(255, 255, 255, 0.78));
+  --_plate: var(--mt-plate, #1a1d2a);
   width: 100%;
   height: 100%;
   display: block;
   overflow: visible;
 }
-
+.mt-rule {
+  stroke: var(--_rule);
+  stroke-width: 0.03;
+  stroke-dasharray: 0.06 0.1;
+}
 .mt-clink {
   fill: none;
-  stroke: rgba(255, 255, 255, 0.32);
-  stroke-width: 0.045;
+  stroke: var(--_line);
+  stroke-width: 0.05;
   stroke-linecap: round;
 }
 .mt-clink.spouse {
-  stroke: rgba(255, 255, 255, 0.55);
-  stroke-width: 0.06;
+  stroke: var(--_strong);
+  stroke-width: 0.065;
 }
 .mt-clink.other {
-  stroke: rgba(255, 255, 255, 0.22);
   stroke-dasharray: 0.12 0.12;
+  opacity: 0.7;
 }
-
 .mt-cnode {
-  fill: rgba(255, 255, 255, 0.92);
-  filter: drop-shadow(0 0 0.14px rgba(255, 255, 255, 0.9));
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: mt-twinkle 3.2s ease-in-out infinite;
+  fill: var(--_node);
 }
 .mt-cnode.m {
-  fill: #cfe3ff;
+  fill: var(--_m);
 }
 .mt-cnode.f {
-  fill: #ffd6e7;
+  fill: var(--_f);
 }
 .mt-cnode.hit {
-  fill: #fff6c2;
-  filter: drop-shadow(0 0 0.35px #ffe27a);
+  fill: var(--_hit);
+  stroke: var(--_plate);
+  stroke-width: 0.06;
 }
 
-@keyframes mt-twinkle {
-  0%,
-  100% {
-    opacity: 0.95;
-    transform: scale(1);
+/* ── Hero plate ──────────────────────────────────────────────────────────── */
+.mt-hero .mt-rule {
+  stroke-width: 0.022;
+}
+.mt-numeral {
+  fill: var(--_label);
+  opacity: 0.55;
+  font-family: var(--font-ink-serif);
+  font-style: italic;
+  text-anchor: start;
+}
+.mt-hlink {
+  fill: none;
+  stroke: var(--_line);
+  stroke-width: 0.035;
+  stroke-linecap: round;
+  /* drawn in once: dash = the whole (normalised) path, offset slides to 0 */
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+  animation: mt-ink 0.7s var(--ease-out) backwards;
+}
+.mt-hlink.spouse {
+  stroke: var(--_strong);
+  stroke-width: 0.05;
+}
+.mt-hlink.other {
+  opacity: 0.6;
+}
+@keyframes mt-ink {
+  from {
+    stroke-dashoffset: 1;
   }
-  50% {
-    opacity: 0.6;
-    transform: scale(0.82);
+}
+.mt-hpop {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mt-land 0.5s var(--ease-spring) backwards;
+}
+@keyframes mt-land {
+  from {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+}
+.mt-hdot {
+  fill: var(--_node);
+  stroke: var(--_plate);
+  stroke-width: 0.05;
+}
+.mt-hnode.m .mt-hdot {
+  fill: var(--_m);
+}
+.mt-hnode.f .mt-hdot {
+  fill: var(--_f);
+}
+.mt-hnode.hit .mt-hdot {
+  fill: var(--_hit);
+}
+.mt-hinitial {
+  fill: var(--_plate);
+  font-weight: 700;
+  text-anchor: middle;
+}
+.mt-hname {
+  fill: var(--_label);
+  font-weight: 600;
+  text-anchor: middle;
+  animation: mt-fade 0.5s ease backwards;
+}
+@keyframes mt-fade {
+  from {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mt-hlink,
+  .mt-hpop,
+  .mt-hname {
+    animation: none;
   }
 }
 
@@ -392,25 +579,17 @@ function zoomCenter(f) {
 }
 .mt-halo {
   fill: rgba(255, 255, 255, 0.08);
-  transition:
-    fill 0.2s ease,
-    r 0.2s ease;
 }
 .mt-dot {
   fill: #eef3ff;
   stroke: rgba(255, 255, 255, 0.9);
   stroke-width: 2;
-  transition: transform 0.25s var(--ease-spring);
 }
 .mt-node.m .mt-dot {
   fill: #cfe0ff;
 }
 .mt-node.f .mt-dot {
   fill: #ffd4e5;
-}
-.mt-node:hover .mt-dot,
-.mt-node.sel .mt-dot {
-  transform: scale(1.14);
 }
 .mt-node:hover .mt-halo {
   fill: rgba(255, 255, 255, 0.16);
@@ -419,13 +598,7 @@ function zoomCenter(f) {
   fill: rgba(255, 226, 122, 0.3);
 }
 .mt-node.hit .mt-halo {
-  fill: rgba(255, 226, 122, 0.4);
-  animation: mt-pulse 1.6s ease-in-out infinite;
-}
-@keyframes mt-pulse {
-  50% {
-    fill: rgba(255, 226, 122, 0.12);
-  }
+  fill: rgba(255, 226, 122, 0.35);
 }
 .mt-initial {
   fill: #1a1d2e;
@@ -454,13 +627,6 @@ function zoomCenter(f) {
   pointer-events: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mt-cnode,
-  .mt-node.hit .mt-halo {
-    animation: none;
-  }
-}
-
 /* ── 水墨 ink theme: covers are paper, so the tree is drawn in ink ──────── */
 :root[data-theme='ink'] .mt-clink {
   stroke: rgba(28, 26, 23, 0.42);
@@ -473,7 +639,6 @@ function zoomCenter(f) {
 }
 :root[data-theme='ink'] .mt-cnode {
   fill: #2b2722;
-  filter: none;
 }
 :root[data-theme='ink'] .mt-cnode.m {
   fill: #3d5a73;
@@ -483,7 +648,7 @@ function zoomCenter(f) {
 }
 :root[data-theme='ink'] .mt-cnode.hit {
   fill: #b3352a;
-  filter: none;
+  stroke: none;
 }
 
 :root[data-theme='ink'] .mt-link {

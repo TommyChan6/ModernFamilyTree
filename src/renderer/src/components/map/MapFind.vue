@@ -16,6 +16,7 @@
         role="option"
         :aria-selected="i === active"
         @mouseenter="active = i"
+        @focus="active = i"
         @click="emit('pick', it)"
       >
         <span v-if="it.type === 'token'" class="mf-avatar" :style="{ background: it.color }">

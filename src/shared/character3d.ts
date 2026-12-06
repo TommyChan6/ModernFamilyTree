@@ -28,6 +28,14 @@ export interface Human3DBody {
   breastFirmness: number
   /** 0 = as sculpted … 1 = idealized (the game-creator beauty pass). */
   ideal: number
+  /**
+   * Body-proportion style id (catalog.ts BODY_STYLES): 'realistic' (measured
+   * anthropometry), 'natural' (game / 3D-animation default), 'heroic',
+   * 'idol', 'animated'. Unknown ids fall back to 'natural'.
+   */
+  style: string
+  /** Style strength: 0 = realistic … 0.5 = the style as designed … 1 = 1.5×. */
+  stylize: number
 }
 
 export interface Human3DSkin {
@@ -46,6 +54,27 @@ export interface Human3DSkin {
   sss: number
   /** Age lines (forehead, crow's feet, nasolabial), on top of the age macro. */
   wrinkles: number
+  /**
+   * Skin base id (skinMaps.ts SKIN_BASES) — which photo albedo the skin is
+   * built on: 'auto' (from the heritage blend), 'classic', 'east-asian',
+   * 'african', 'clean' (no photo detail in the beard zone, any gender).
+   * Unknown ids resolve to 'auto'.
+   */
+  base: string
+  /** Skin type id (skinMaps.ts SKIN_TYPES): natural, porcelain, matte, dewy, sunkissed, freckled, rugged. */
+  type: string
+  /** Beauty filter: softens photo detail, pores and blotches. */
+  smooth: number
+  /** Tone unification (calms patchy colour). */
+  evenness: number
+  /** 0 cool pink … 0.5 neutral … 1 warm golden / olive. */
+  undertone: number
+  /** Highlighter: luminous sheen on cheekbones, nose bridge, cupid's bow, chin. */
+  glow: number
+  /** 0 fine … 1 large pores. */
+  poreSize: number
+  /** Nose tip, nostril rims and ears (cheeks are `flush`). */
+  redness: number
   /** Scar / face-paint decal ids are future work — kept as a slot. */
   tattoo: string
   tattooColor: string
@@ -163,11 +192,13 @@ export const DEFAULT_HUMAN3D: Human3DState = {
     caucasian: 0.334,
     breastSize: 0.5,
     breastFirmness: 0.5,
-    ideal: 0.6
+    ideal: 0.6,
+    style: 'natural',
+    stylize: 0.5
   },
   shape: {},
   skin: {
-    tone: '#d9a184',
+    tone: '#c7a48d',
     flush: 0.35,
     freckles: 0,
     moles: 0.15,
@@ -176,6 +207,14 @@ export const DEFAULT_HUMAN3D: Human3DState = {
     detail: 0.6,
     sss: 0.6,
     wrinkles: 0,
+    base: 'auto',
+    type: 'natural',
+    smooth: 0.25,
+    evenness: 0.45,
+    undertone: 0.5,
+    glow: 0.15,
+    poreSize: 0.5,
+    redness: 0.3,
     tattoo: '',
     tattooColor: '#1d2733'
   },
@@ -191,8 +230,8 @@ export const DEFAULT_HUMAN3D: Human3DState = {
     mascara: 0
   },
   eyes: {
-    iris: '#5b7a3a',
-    irisOuter: '#2e3b22',
+    iris: '#402a18',
+    irisOuter: '#23170d',
     irisRight: '',
     pupil: 0.4,
     pattern: 0.7,

@@ -57,7 +57,7 @@
                   class="pp-stat"
                   :style="{ '--d': 120 + i * 90 + 'ms' }"
                 >
-                  <span class="pp-stat-num">{{ s.shown }}</span>
+                  <CountUp :key="openSeq" class="pp-stat-num" :value="s.value" />
                   <span class="pp-stat-label">{{ s.label }}</span>
                 </div>
               </div>
@@ -65,12 +65,16 @@
 
             <!-- ── Toolbar: search / filters / sort / view ──────────────── -->
             <div class="pp-toolbar">
-              <SearchField
-                v-model="query"
-                class="pp-search"
-                size="sm"
-                :placeholder="t('projectsPage.searchPh')"
-              />
+              <div class="pp-search-wrap">
+                <SearchField
+                  ref="searchRef"
+                  v-model="query"
+                  class="pp-search"
+                  size="sm"
+                  :placeholder="t('projectsPage.searchPh')"
+                />
+                <kbd v-if="!query" class="pp-kbd" aria-hidden="true">/</kbd>
+              </div>
               <div class="pp-chips" role="group" :aria-label="t('a11y.projects.filter')">
                 <button
                   v-for="f in FILTERS"
@@ -679,6 +683,28 @@
                       <span class="pp-access-short">{{ t('browse.modes.' + m + '.short') }}</span>
                     </button>
                   </div>
+                  <!-- Open tree: may visitors open the whole tree read-only in
+                       the app's views, or only see the preview? Any mode that
+                       allows downloading implies it. -->
+                  <label class="pp-explore" :class="{ implied: exploreImplied }">
+                    <input
+                      type="checkbox"
+                      class="switch"
+                      :checked="exploreImplied || editDraft.explore"
+                      :disabled="exploreImplied"
+                      @change="editDraft.explore = $event.target.checked"
+                    />
+                    <span class="pp-explore-text">
+                      <span class="pp-explore-name">{{ t('projectsPage.explore') }}</span>
+                      <span class="pp-explore-note">{{
+                        exploreImplied
+                          ? t('projectsPage.exploreImplied')
+                          : editDraft.explore
+                            ? t('projectsPage.exploreOn')
+                            : t('projectsPage.exploreOff')
+                      }}</span>
+                    </span>
+                  </label>
                 </div>
               </Transition>
 
@@ -709,14 +735,16 @@
 </template>
 
 <script setup>
-import { ref, computed, reactive, watch, onMounted, onUnmounted, nextTick } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { useModalA11y } from '../lib/a11y'
+import { singleKeyAllowed } from '../lib/shortcuts'
 import { defaultNameLabel } from '../lib/dataLabels'
-import { ACCESS_ICONS, ACCESS_MODES } from './browse/browseModel'
+import { ACCESS_ICONS, ACCESS_MODES, can } from './browse/browseModel'
 import AdSlot from './billing/AdSlot.vue'
 import FingerprintMandala from './fingerprint/FingerprintMandala.vue'
+import CountUp from './ui/CountUp.js'
 import InkBackdrop from './ui/InkBackdrop.vue'
 import SearchField from './ui/SearchField.vue'
 import UiIcon from './ui/UiIcon.js'
@@ -794,8 +822,9 @@ const shown = computed(() => {
 })
 
 // ── Hero stats (count-up on open) ─────────────────────────────────────────────
-const displayed = reactive({ projects: 0, people: 0, bonds: 0, photos: 0 })
-let countRaf = 0
+// <CountUp> tweens its own text: a reactive per-frame counter here re-rendered
+// the whole page (every card) for a second on each open. Re-keyed per open.
+const openSeq = ref(0)
 
 const totals = computed(() => ({
   projects: cards.value.length,
@@ -804,30 +833,13 @@ const totals = computed(() => ({
   photos: cards.value.reduce((n, p) => n + p.counts.images, 0)
 }))
 
-const heroStats = computed(() => [
-  { key: 'projects', shown: displayed.projects, label: t('projectsPage.stats.projects') },
-  { key: 'people', shown: displayed.people, label: t('projectsPage.stats.people') },
-  { key: 'bonds', shown: displayed.bonds, label: t('projectsPage.stats.bonds') },
-  { key: 'photos', shown: displayed.photos, label: t('projectsPage.stats.photos') }
-])
-
-function animateCounts() {
-  cancelAnimationFrame(countRaf)
-  const from = { ...displayed }
-  const to = totals.value
-  const t0 = performance.now()
-  const dur = 950
-  const step = (now) => {
-    const k = Math.min(1, (now - t0) / dur)
-    const e = 1 - Math.pow(1 - k, 3)
-    for (const key of Object.keys(displayed)) {
-      displayed[key] = Math.round(from[key] + (to[key] - from[key]) * e)
-    }
-    if (k < 1) countRaf = requestAnimationFrame(step)
-  }
-  countRaf = requestAnimationFrame(step)
-}
-watch(totals, animateCounts)
+const heroStats = computed(() =>
+  ['projects', 'people', 'bonds', 'photos'].map((key) => ({
+    key,
+    value: totals.value[key],
+    label: t('projectsPage.stats.' + key)
+  }))
+)
 
 // ── Quota ring ────────────────────────────────────────────────────────────────
 const quota = computed(() => {
@@ -1051,9 +1063,12 @@ function openEdit(p) {
     description: p.description || '',
     hue: p.hue ?? null,
     visibility: p.visibility === 'public' ? 'public' : 'private',
-    access: p.access || 'glasshouse'
+    access: p.access || 'glasshouse',
+    explore: p.explore !== false
   }
 }
+// Download-or-more modes already let visitors open the tree.
+const exploreImplied = computed(() => !!editDraft.value && can(editDraft.value.access, 'export'))
 
 async function saveEdit() {
   const d = editDraft.value
@@ -1065,7 +1080,8 @@ async function saveEdit() {
     description: d.description,
     hue: d.hue,
     visibility: d.visibility,
-    access: d.access
+    access: d.access,
+    explore: !!d.explore
   })
   editSaving.value = false
   if (res.success) {
@@ -1260,7 +1276,7 @@ watch(
     renamingId.value = null
     editDraft.value = null
     toast.value = null
-    for (const key of Object.keys(displayed)) displayed[key] = 0
+    openSeq.value++
     store.refreshUsage()
     await load()
     await nextTick()
@@ -1268,8 +1284,21 @@ watch(
   }
 )
 
+const searchRef = ref(null)
+
 function onKeydown(e) {
   if (!store.projectsPageOpen || store.curtain.active) return
+  // "/" jumps to the search box, as on the Browse page.
+  if (e.key === '/' && singleKeyAllowed(e) && !e.ctrlKey && !e.metaKey && !e.altKey) {
+    const el = e.target
+    const typing =
+      el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)
+    if (!typing && !editDraft.value && !menuId.value && !store.fingerprintProjectId) {
+      e.preventDefault()
+      searchRef.value?.focus()
+    }
+    return
+  }
   if (e.key !== 'Escape') return
   if (menuId.value) {
     document.querySelector('.pp-kebab[aria-expanded="true"]')?.focus()
@@ -1299,7 +1328,6 @@ onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
   window.removeEventListener('pointerdown', onPointerdown, true)
   stopSky()
-  cancelAnimationFrame(countRaf)
   clearTimeout(toastTimer)
 })
 
@@ -1640,9 +1668,20 @@ function fmtDate(s) {
 }
 
 /* every toolbar control shares one height (--ctl-md) */
+.pp-search-wrap {
+  position: relative;
+  display: flex;
+}
 .pp-toolbar .pp-search {
   --sf-h: var(--ctl-md);
   width: 220px;
+}
+.pp-kbd {
+  position: absolute;
+  right: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
 }
 
 .pp-chips {
@@ -1829,6 +1868,8 @@ function fmtDate(s) {
     transparent 360deg
   );
   animation: pp-orbit 3.6s linear infinite;
+  /* every card carries one; only the hovered card's halo actually turns */
+  animation-play-state: paused;
   opacity: 0;
   transition: opacity 0.35s ease;
   pointer-events: none;
@@ -1836,6 +1877,7 @@ function fmtDate(s) {
 
 .pp-card:hover::before {
   opacity: 1;
+  animation-play-state: running;
 }
 
 @keyframes pp-orbit {
@@ -1991,6 +2033,17 @@ function fmtDate(s) {
   transform-box: fill-box;
   transform-origin: center;
   animation: pp-twinkle 2.4s ease-in-out infinite alternate;
+  /* Hundreds of SVG stars (a dozen per card) can't be composited: twinkling
+     them all repainted every card each frame. They rest still and twinkle
+     on the card under the pointer / keyboard focus. */
+  animation-play-state: paused;
+}
+
+.pp-card:hover .pp-const-star,
+.pp-card:focus-within .pp-const-star,
+.pp-row:hover .pp-const-star,
+.pp-row:focus-within .pp-const-star {
+  animation-play-state: running;
 }
 
 .pp-const-star.big {
@@ -2435,6 +2488,11 @@ function fmtDate(s) {
   flex-shrink: 0;
   color: var(--danger);
   animation: pp-wobble 1.6s ease-in-out infinite;
+  animation-play-state: paused; /* back faces are hidden until a delete confirm */
+}
+
+.confirming .pp-back-warn {
+  animation-play-state: running;
 }
 
 .pp-back-warn.small {
@@ -3060,6 +3118,41 @@ function fmtDate(s) {
   color: var(--t3);
   text-align: center;
   line-height: 1.3;
+}
+
+.pp-explore {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--elevated);
+  cursor: pointer;
+}
+.pp-explore.implied {
+  cursor: default;
+}
+.pp-explore .switch {
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+.pp-explore-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.pp-explore-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--t1);
+}
+.pp-explore-note {
+  font-size: 12px;
+  color: var(--t2);
+  line-height: 1.4;
 }
 
 .pp-modal-note {

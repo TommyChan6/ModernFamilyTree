@@ -372,9 +372,20 @@ export class Graph3DRenderer {
   }
 
   requestRedraw() {
-    if (this.disposed || this._scheduled) return
+    if (this.disposed || this._scheduled || this._hidden) return
     this._scheduled = true
     requestAnimationFrame(this._frame)
+  }
+
+  /** Mounted but off screen (another view is up): draw nothing until shown. */
+  setHidden(h) {
+    h = !!h
+    if (h === this._hidden) return
+    this._hidden = h
+    if (!h) {
+      this._lastT = null
+      this.requestRedraw()
+    }
   }
 
   // ── Style sync / tween (nodes tween opacity/radius/glow; links snap) ───────
@@ -444,7 +455,7 @@ export class Graph3DRenderer {
 
   _frame(ts) {
     this._scheduled = false
-    if (this.disposed) return
+    if (this.disposed || this._hidden) return
     let dt = this._lastT != null ? (ts - this._lastT) / 1000 : 1 / 60
     if (!(dt > 0)) dt = 0
     if (dt > 0.05) dt = 0.05

@@ -4,12 +4,31 @@
     <div class="rv-toolbar">
       <div class="rv-heading">
         <span class="rv-title">{{ t('rail.relationships') }}</span>
-        <span class="rv-count">{{ rows.length }}</span>
+        <span
+          class="rv-count"
+          :title="
+            rows.length !== store.relationships.length
+              ? t('directory.toolbar.countOf', {
+                  n: rows.length,
+                  total: store.relationships.length
+                })
+              : undefined
+          "
+          >{{ rows.length
+          }}<span v-if="rows.length !== store.relationships.length" class="rv-count-of">
+            / {{ store.relationships.length }}</span
+          ></span
+        >
       </div>
 
       <div class="rv-controls">
         <div class="rv-search">
-          <SearchField v-model="query" :placeholder="t('relsView.searchPh')" />
+          <SearchField
+            ref="searchRef"
+            v-model="query"
+            aria-keyshortcuts="/"
+            :placeholder="t('relsView.searchPh')"
+          />
         </div>
 
         <div class="rv-chips" role="group" :aria-label="t('a11y.rels.typeFilter')">
@@ -410,221 +429,47 @@
           :aria-label="t('rail.relationships')"
           :style="{ height: bodyH + 'px' }"
         >
-          <div
-            v-for="row in visibleRows"
-            :key="row.rel.id"
-            class="rv-rowwrap"
-            role="listitem"
-            :aria-setsize="rows.length"
-            :aria-posinset="row._i + 1"
-            :class="{
-              issue: row.issues.length,
-              expanded: editing?.id === row.rel.id,
-              'rv-animate': animWindow
-            }"
-            :style="{
-              transform: `translateY(${row._y}px)`,
-              '--i': row._stagger,
-              '--rel-c': meta(row.rel.type).color
-            }"
-          >
-            <!-- Mouse shortcut: the Edit button in the actions cell is the keyboard path. -->
+          <template v-for="row in visibleRows" :key="row.rel.id">
             <div
-              class="rv-row"
-              @click="editing?.id === row.rel.id ? cancelEdit() : startEdit(row.rel)"
-              @keydown.enter.self="editing?.id === row.rel.id ? cancelEdit() : startEdit(row.rel)"
+              v-if="row._skel"
+              class="rv-skel-row"
+              role="listitem"
+              aria-busy="true"
+              :aria-setsize="rows.length"
+              :aria-posinset="row._i + 1"
+              :style="{ transform: `translateY(${row._y}px)` }"
             >
-              <!-- From person -->
-              <button
-                type="button"
-                class="rv-person"
-                :disabled="!row.a"
-                :title="row.a ? t('relsView.viewPerson', { name: row.a.name }) : ''"
-                @click.stop="row.a && store.selectPerson(row.a.id)"
-              >
-                <div
-                  class="rv-avatar"
-                  :style="{ background: avatarGradient(row.a?.gender, row.a?.id) }"
-                >
-                  <img
-                    v-if="row.a?.primary_image && imageUrl(row.a.primary_image)"
-                    class="rv-avatar-img"
-                    :src="imageUrl(row.a.primary_image)"
-                    alt=""
-                  />
-                  <svg v-else class="rv-avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path :d="PERSON_ICON_PATH" transform="translate(-5.28 -2.16) scale(1.44)" />
-                  </svg>
-                </div>
-                <div class="rv-pinfo">
-                  <div class="rv-pname" :class="{ unknown: !row.a }">
-                    {{ row.a?.name || t('relsView.unknown') }}
-                  </div>
-                  <div class="rv-psub">
-                    {{ roleLabel(row.rel.type, 'a')
-                    }}<template v-if="row.a?.birth?.year">
-                      · {{ t('personForm.bornAbbr', { year: row.a.birth.year }) }}</template
-                    >
-                  </div>
-                </div>
-              </button>
-
-              <!-- Connector -->
-              <div class="rv-connector">
-                <button
-                  type="button"
-                  class="rv-conn-pill"
-                  :class="{ toggleable: row.rel.type === 'spouse' }"
-                  :title="row.rel.type === 'spouse' ? t('relsView.toggleMarried') : ''"
-                  @click.stop="row.rel.type === 'spouse' ? toggleStatus(row) : startEdit(row.rel)"
-                >
-                  <span v-if="relGlyph(row.rel.type)" class="rv-glyph" aria-hidden="true">{{
-                    relGlyph(row.rel.type)
-                  }}</span
-                  >{{ connLabel(row.rel) }}
-                </button>
-                <div
-                  class="rv-track-wrap"
-                  aria-hidden="true"
-                  :class="[row.rel.type, { divorced: row.rel.status === 'divorced' }]"
-                >
-                  <!-- 红线: the red thread of fate, knotted (or cut, once ended) -->
-                  <svg
-                    v-if="inkThread(row.rel)"
-                    class="rv-thread"
-                    :class="{ oneway: isDirected(row.rel.type) }"
-                    viewBox="0 0 190 14"
-                    preserveAspectRatio="none"
-                    aria-hidden="true"
-                  >
-                    <template v-if="row.rel.status === 'divorced' || row.rel.ended">
-                      <path class="rv-thread-line" d="M3 7C25 3 50 11 82 7" />
-                      <path class="rv-thread-line" d="M108 7C140 3 165 11 187 7" />
-                      <path class="rv-thread-fray" d="M82 7l5-3M82 7l6 1M108 7l-5 3M108 7l-6-1" />
-                    </template>
-                    <template v-else>
-                      <path class="rv-thread-line" d="M3 7C35 2 62 12 95 7S155 2 187 7" />
-                      <path
-                        class="rv-thread-knot"
-                        d="M95 7c-5-7-12-3-7 1s7-1 7-1 1 5 7 1-2-8-7-1"
-                      />
-                    </template>
-                  </svg>
-                  <template v-else-if="row.rel.type === 'spouse'">
-                    <span class="rv-dot rv-dot-left"></span>
-                    <template v-if="row.rel.status === 'divorced'">
-                      <span class="rv-track rv-track-top rv-seg-left"></span>
-                      <span class="rv-track rv-track-top rv-seg-right"></span>
-                      <span class="rv-track rv-track-bottom rv-seg-left"></span>
-                      <span class="rv-track rv-track-bottom rv-seg-right"></span>
-                      <span class="rv-cut rv-cut-1"></span>
-                      <span class="rv-cut rv-cut-2"></span>
-                    </template>
-                    <template v-else>
-                      <span class="rv-track rv-track-top"></span>
-                      <span class="rv-track rv-track-bottom"></span>
-                    </template>
-                    <span class="rv-dot rv-dot-right"></span>
-                  </template>
-                  <template v-else>
-                    <span class="rv-dot rv-dot-left"></span>
-                    <span class="rv-track" :class="{ dashed: isDashed(row.rel.type) }"></span>
-                    <span v-if="isDirected(row.rel.type)" class="rv-arrow"></span>
-                    <span v-else class="rv-dot rv-dot-right"></span>
-                  </template>
-                </div>
-              </div>
-
-              <!-- To person -->
-              <button
-                type="button"
-                class="rv-person"
-                :disabled="!row.b"
-                :title="row.b ? t('relsView.viewPerson', { name: row.b.name }) : ''"
-                @click.stop="row.b && store.selectPerson(row.b.id)"
-              >
-                <div
-                  class="rv-avatar"
-                  :style="{ background: avatarGradient(row.b?.gender, row.b?.id) }"
-                >
-                  <img
-                    v-if="row.b?.primary_image && imageUrl(row.b.primary_image)"
-                    class="rv-avatar-img"
-                    :src="imageUrl(row.b.primary_image)"
-                    alt=""
-                  />
-                  <svg v-else class="rv-avatar-icon" viewBox="0 0 24 24" aria-hidden="true">
-                    <path :d="PERSON_ICON_PATH" transform="translate(-5.28 -2.16) scale(1.44)" />
-                  </svg>
-                </div>
-                <div class="rv-pinfo">
-                  <div class="rv-pname" :class="{ unknown: !row.b }">
-                    {{ row.b?.name || t('relsView.unknown') }}
-                  </div>
-                  <div class="rv-psub">
-                    {{ roleLabel(row.rel.type, 'b')
-                    }}<template v-if="row.b?.birth?.year">
-                      · {{ t('personForm.bornAbbr', { year: row.b.birth.year }) }}</template
-                    >
-                  </div>
-                </div>
-              </button>
-
-              <!-- Since (inline editable) -->
-              <div class="rv-since" @click.stop>
-                <input
-                  type="number"
-                  class="rv-since-input"
-                  :value="row.rel.formed?.year || ''"
-                  :aria-label="t('relsView.sinceYear')"
-                  placeholder="—"
-                  min="1"
-                  max="2200"
-                  :title="t('relsView.formedHint')"
-                  @change="setSince(row, $event.target.value)"
-                />
-              </div>
-
-              <!-- Actions -->
-              <div class="rv-actions" @click.stop>
-                <span v-if="row.issues.length" class="rv-warn" :title="row.issues.join('\n')">
-                  <UiIcon name="triangle-alert" :size="16" :label="t('relsView.issues')" />
-                  <span class="sr-only">{{ row.issues.join('. ') }}</span>
-                </span>
-                <button
-                  v-if="isDirected(row.rel.type)"
-                  type="button"
-                  class="rv-action-btn"
-                  :title="t('relsView.swapDirection')"
-                  :aria-label="t('relsView.swapDirection')"
-                  @click="swapRel(row)"
-                >
-                  <UiIcon name="arrow-left-right" :size="14" />
-                </button>
-                <button
-                  type="button"
-                  class="rv-action-btn"
-                  :title="t('personModal.edit')"
-                  :aria-label="t('relsView.editRel')"
-                  @click="startEdit(row.rel)"
-                >
-                  <UiIcon name="pencil" :size="14" />
-                </button>
-                <button
-                  type="button"
-                  class="rv-action-btn rv-action-del"
-                  :title="t('dialog.delete')"
-                  :aria-label="t('relsView.deleteRel')"
-                  @click="removeRel(row)"
-                >
-                  <UiIcon name="trash-2" :size="14" />
-                </button>
-              </div>
+              <span class="rv-skel-cell"
+                ><span class="rv-skel-dot"></span><span class="rv-skel-bar"></span
+              ></span>
+              <span class="rv-skel-cell rv-skel-mid"><span class="rv-skel-pill"></span></span>
+              <span class="rv-skel-cell"
+                ><span class="rv-skel-dot"></span><span class="rv-skel-bar"></span
+              ></span>
             </div>
-
-            <!-- Inline row editor -->
-            <Transition name="rv-fade">
-              <div v-if="editing?.id === row.rel.id" class="rv-editor" @click.stop>
+            <RelRow
+              v-else
+              :rel="row.rel"
+              :a="row.a"
+              :b="row.b"
+              :issues="row.issues"
+              :y="row._y"
+              :pos="row._i + 1"
+              :setsize="rows.length"
+              :expanded="editing?.id === row.rel.id"
+              :animate="animWindow"
+              :stagger="animWindow ? row._stagger : 0"
+              @toggle="toggleRow"
+              @pill="onPill"
+              @since="setSince"
+              @swap="swapRel"
+              @edit="startEdit"
+              @remove="removeRel"
+            >
+              <!-- Inline row editor, shown by the expanded row only. The slot must not
+                 read the v-for row: a slot that does is compiled as dynamic and
+                 would re-render every row on each window shift. -->
+              <div v-if="editing" class="rv-editor" @click.stop>
                 <div class="rv-editor-grid">
                   <div class="rv-field rv-field-picker">
                     <label :id="uid + '-e-a-l'" :for="uid + '-e-a'">{{
@@ -748,8 +593,8 @@
                   </button>
                 </div>
               </div>
-            </Transition>
-          </div>
+            </RelRow>
+          </template>
         </div>
       </div>
 
@@ -793,7 +638,6 @@
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount, useId } from 'vue'
 import { useMainStore } from '../store/index.js'
-import { api } from '../api'
 import { yearDate } from '../../../shared/calendarMath'
 import PersonPicker from './personForm/PersonPicker.vue'
 import EdgeFeeling from './sentiment/EdgeFeeling.vue'
@@ -801,12 +645,14 @@ import RelTypesPanel from './RelTypesPanel.vue'
 import UiIcon from './ui/UiIcon.js'
 import SearchField from './ui/SearchField.vue'
 import { derivedSiblings } from './graph/graphInsights.js'
+import { nameCollator } from './people/personSearch'
+import { useSlashSearch } from './people/useSlashSearch.js'
 import { confirmDialog } from '../lib/dialogs.js'
 import { undoToast } from '../lib/undoToast.js'
 import { translate as tr, useI18n } from '../i18n'
 import { defaultNameLabel, relRoleLabel, relStatusLabel, relTypeLabel } from '../lib/dataLabels'
-import { inkAvatarBg, inkRelColor, inkRelGlyph, isRomanticType } from './ui/inkChrome'
-import { medievalAvatarBg } from '../lib/medievalArt'
+import RelRow from './relationships/RelRow.vue'
+import { useRelDisplay } from './relationships/relDisplay.js'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -821,7 +667,7 @@ function togglePicker(side) {
 }
 
 function pickedLabel(id) {
-  const p = id ? store.persons.find((x) => x.id === id) : null
+  const p = id ? personById.value[id] : null
   if (!p) return tr('relsView.selectPerson')
   const name = p.name || tr('personForm.unnamed')
   return p.birth?.year
@@ -836,9 +682,6 @@ function onPickPerson(person) {
   pickerSide.value = null
 }
 
-const PERSON_ICON_PATH =
-  'M12 12.5c2.49 0 4.5-2.01 4.5-4.5S14.49 3.5 12 3.5 7.5 5.51 7.5 8s2.01 4.5 4.5 4.5zm0 2.25c-3 0-9 1.51-9 4.5V22h18v-2.75c0-2.99-6-4.5-9-4.5z'
-
 // Virtualization geometry: every row is a fixed 57px (56 + 1px border); the
 // expanded inline editor adds a fixed block below its row.
 const ROW_H = 57
@@ -847,6 +690,8 @@ const HEAD_OFFSET = 55 // scroll padding + sticky header above the row body
 const OVERSCAN_ROWS = 5
 
 const query = ref('')
+const searchRef = ref(null)
+useSlashSearch(searchRef)
 const typeFilter = ref('all') // 'all' | 'parent_child' | 'spouse' | 'adopted' | 'issues'
 const sortKey = ref('type')
 const sortDir = ref(1)
@@ -901,17 +746,6 @@ function clearFilters() {
 const editing = ref(null) // { id: 'new' | relId, person_a_id, person_b_id, type, formed_year, status }
 const editError = ref('')
 
-function imageUrl(filename) {
-  return api.getImageUrl(filename) || ''
-}
-function avatarGradient(gender, id) {
-  if (store.isInk) return inkAvatarBg(gender)
-  if (store.isMedieval) return medievalAvatarBg(gender, id) // their coat of arms
-  if (gender === 'male') return 'linear-gradient(135deg, #3a7bd5, #2351a0)'
-  if (gender === 'female') return 'linear-gradient(135deg, #c95fa0, #923075)'
-  return 'linear-gradient(135deg, #5c6bc0, #3c4a9e)'
-}
-
 const personById = computed(() => {
   const m = {}
   store.persons.forEach((p) => {
@@ -919,41 +753,8 @@ const personById = computed(() => {
   })
   return m
 })
-function meta(type) {
-  const m = baseMeta(type)
-  return { ...m, color: inkRelColor(type, m.color, store.isInk) }
-}
-function baseMeta(type) {
-  const gs = store.graphSettings
-  // The legacy trio keeps following the Style panel's colors.
-  if (type === 'spouse') return { label: tr('personModal.kin.spouse'), color: gs.spouseColor }
-  if (type === 'adopted') return { label: tr('data.relTypes.adopted'), color: gs.adoptedColor }
-  if (type === 'parent_child') {
-    return { label: tr('relsView.parentOf'), color: gs.parentChildColor }
-  }
-  const def = store.relTypeByKey.get(type)
-  return { label: relTypeLabel(def) || type, color: def?.color || gs.parentChildColor }
-}
-// Ink theme: romantic bonds are drawn as the red thread of fate (红线), and
-// every pill is stamped with the type's brushed character.
-function inkThread(rel) {
-  return store.isInk && isRomanticType(rel.type)
-}
-function relGlyph(type) {
-  return store.isInk ? inkRelGlyph(type, defOf(type)?.label) : ''
-}
-function defOf(type) {
-  return store.relTypeByKey.get(type)
-}
-function isDirected(type) {
-  const def = defOf(type)
-  return def ? def.directed : type !== 'spouse'
-}
-function isDashed(type) {
-  if (type === 'adopted') return true
-  const def = defOf(type)
-  return !!def && def.weight < 0.5 && type !== 'parent_child' && type !== 'spouse'
-}
+// Type colours/labels shared with the row component.
+const { meta, defOf } = useRelDisplay()
 function statusesOf(type) {
   return defOf(type)?.statuses || ['active']
 }
@@ -966,23 +767,6 @@ function typeOptionLabel(def) {
     ? `${relRoleLabel(def, 'a') || 'A'} → ${relRoleLabel(def, 'b') || 'B'}`
     : relTypeLabel(def)
 }
-function connLabel(rel) {
-  if (rel.label) return rel.label // per-edge custom label wins
-  if (rel.type === 'spouse') {
-    return rel.status === 'divorced' ? relStatusLabel('divorced') : tr('personForm.married')
-  }
-  if (rel.type === 'parent_child') return tr('relsView.parentOf')
-  if (rel.type === 'adopted') return tr('data.relTypes.adopted')
-  return meta(rel.type).label
-}
-function roleLabel(type, side) {
-  if (type === 'spouse') return tr('relsView.partner')
-  const def = defOf(type)
-  if (!def) return side === 'a' ? tr('personModal.kin.parent') : tr('personModal.kin.child')
-  if (def.directed) return relRoleLabel(def, side) || relTypeLabel(def)
-  return relTypeLabel(def)
-}
-
 // ── Consistency checks ──────────────────────────────────────────────────────
 const issuesByRel = computed(() => {
   const out = {}
@@ -1071,23 +855,48 @@ const chips = computed(() => {
   return list
 })
 
-// ── Rows (filter + sort) ────────────────────────────────────────────────────
+// ── Rows (sort once, then filter) ───────────────────────────────────────────
+// Sorted once per data/sort change with precomputed lower-cased names and one
+// shared collator; typing in the search box or flipping a facet only filters
+// (filter keeps the order). Re-sorting 4k rows with per-comparison
+// toLowerCase + localeCompare on every keystroke cost ~100 ms at scale.
+const sortedRows = computed(() => {
+  const pb = personById.value
+  const issues = issuesByRel.value
+  const list = store.relationships.map((r) => {
+    const a = pb[r.person_a_id] || null
+    const b = pb[r.person_b_id] || null
+    return {
+      rel: r,
+      a,
+      b,
+      issues: issues[r.id] || [],
+      an: (a?.name || '').toLowerCase(),
+      bn: (b?.name || '').toLowerCase()
+    }
+  })
+  const dir = sortDir.value
+  const key = sortKey.value
+  const yr = (r) => r.formed?.year || 9e9
+  const cmp = nameCollator.compare
+  list.sort((x, y) => {
+    let c = 0
+    if (key === 'from') c = cmp(x.an, y.an)
+    else if (key === 'to') c = cmp(x.bn, y.bn)
+    else if (key === 'since') c = yr(x.rel) - yr(y.rel)
+    else c = cmp(x.rel.type, y.rel.type)
+    if (c === 0) c = cmp(x.an, y.an)
+    return c * dir
+  })
+  return list
+})
+
 const rows = computed(() => {
   const q = query.value.trim().toLowerCase()
-  let list = store.relationships.map((r) => ({
-    rel: r,
-    a: personById.value[r.person_a_id] || null,
-    b: personById.value[r.person_b_id] || null,
-    issues: issuesByRel.value[r.id] || []
-  }))
+  let list = sortedRows.value
   if (typeFilter.value === 'issues') list = list.filter((x) => x.issues.length)
   else if (typeFilter.value !== 'all') list = list.filter((x) => x.rel.type === typeFilter.value)
-  if (q) {
-    list = list.filter(
-      (x) =>
-        (x.a?.name || '').toLowerCase().includes(q) || (x.b?.name || '').toLowerCase().includes(q)
-    )
-  }
+  if (q) list = list.filter((x) => x.an.includes(q) || x.bn.includes(q))
   if (dateFilter.value !== 'all') {
     const wantDated = dateFilter.value === 'dated'
     list = list.filter((x) => !!x.rel.formed?.year === wantDated)
@@ -1106,18 +915,6 @@ const rows = computed(() => {
       return groupMode.value === 'both' ? aIn && bIn : aIn || bIn
     })
   }
-  const dir = sortDir.value
-  const nm = (p) => (p?.name || '').toLowerCase()
-  const yr = (r) => r.formed?.year || 9e9
-  list.sort((x, y) => {
-    let c = 0
-    if (sortKey.value === 'from') c = nm(x.a).localeCompare(nm(y.a))
-    else if (sortKey.value === 'to') c = nm(x.b).localeCompare(nm(y.b))
-    else if (sortKey.value === 'since') c = yr(x.rel) - yr(y.rel)
-    else c = x.rel.type.localeCompare(y.rel.type)
-    if (c === 0) c = nm(x.a).localeCompare(nm(y.a))
-    return c * dir
-  })
   return list
 })
 
@@ -1149,13 +946,74 @@ const scrollTop = ref(0)
 const viewH = ref(600)
 
 let scrollRaf = 0
+// While the list moves, rows ignore the pointer (`.is-scrolling` → no hover):
+// otherwise every row sliding under a parked cursor starts its hover
+// transitions and re-styles mid-fling. Toggled on the element directly so the
+// flag never re-renders the view.
+//
+// Scroll-seek placeholders: during a fast fling (faster than anyone reads),
+// rows ENTERING the window render as a one-element skeleton instead of a full
+// row (no components, no avatars, a few static bars); rows already on screen
+// stay as they are. When the scroll slows below SEEK_EXIT, or settles, they
+// hydrate a few per frame, on-screen rows first. Velocity is px/ms between
+// handled frames, so a device that can't keep up (long frames) falls back to
+// placeholders sooner, not later.
+const SETTLE_MS = 140
+const SEEK_ENTER = 2.2 // ≈ 35px per 16ms frame — over half a row a frame
+const SEEK_EXIT = 0.9
+const HYDRATE_PER_FRAME = 5
+const seeking = ref(false)
+const hydrateTick = ref(0)
+let lastSeekTop = 0
+let lastSeekT = 0
+let lastScrollAt = 0
+let settleTimer = 0
+let settleRaf = 0
+let hydrateRaf = 0
+let scrollFlagged = false
+
+// Settled = SETTLE_MS without a scroll AND two frames painted since. A timer
+// alone flaps on a slow machine (frames longer than the timeout), and every
+// flap re-arms hover mid-scroll, which makes the frames slower still.
+function settleCheck() {
+  settleTimer = 0
+  settleRaf = requestAnimationFrame(() => {
+    settleRaf = requestAnimationFrame(() => {
+      settleRaf = 0
+      if (performance.now() - lastScrollAt < SETTLE_MS) return // re-armed meanwhile
+      scrollFlagged = false
+      lastSeekT = 0
+      scrollEl.value?.classList.remove('is-scrolling')
+      seeking.value = false // hydrate any placeholder rows
+    })
+  })
+}
 function onScroll() {
+  lastScrollAt = performance.now()
   if (scrollRaf) return
   scrollRaf = requestAnimationFrame(() => {
     scrollRaf = 0
-    scrollTop.value = scrollEl.value?.scrollTop || 0
+    const top = scrollEl.value?.scrollTop || 0
+    const now = performance.now()
+    const v = lastSeekT ? Math.abs(top - lastSeekTop) / Math.max(1, now - lastSeekT) : 0
+    lastSeekTop = top
+    lastSeekT = now
+    if (!seeking.value && v > SEEK_ENTER) seeking.value = true
+    else if (seeking.value && v < SEEK_EXIT) seeking.value = false
+    if (!scrollFlagged) {
+      scrollFlagged = true
+      scrollEl.value?.classList.add('is-scrolling')
+    }
+    clearTimeout(settleTimer)
+    if (settleRaf) cancelAnimationFrame(settleRaf)
+    settleRaf = 0
+    settleTimer = setTimeout(settleCheck, SETTLE_MS)
+    scrollTop.value = top
   })
 }
+
+let liveRowIds = new Set() // rows currently rendered in full
+let skelRowIds = new Set() // rows currently rendered as placeholders
 
 const editIdx = computed(() => {
   if (!editing.value || editing.value.id === 'new') return -1
@@ -1176,19 +1034,63 @@ const endIdx = computed(() =>
 )
 
 const visibleRows = computed(() => {
+  void hydrateTick.value // re-run to hydrate the next batch of placeholders
   const out = []
   const list = rows.value
   const eIdx = editIdx.value
-  for (let i = startIdx.value; i < endIdx.value; i++) {
+  const seek = seeking.value
+  const editId = editing.value?.id
+  const first = startIdx.value
+  // on-screen rows (past the top overscan) hydrate before the overscan
+  const firstOnScreen = first + OVERSCAN_ROWS
+  const lastOnScreen = firstOnScreen + Math.ceil(viewH.value / ROW_H)
+  const live = new Set()
+  const skel = new Set()
+  const waiting = [] // placeholders that may hydrate this frame
+  for (let i = first; i < endIdx.value; i++) {
+    const id = list[i].rel.id
+    let isSkel = false
+    // A row already showing in full stays full, and the row being edited is
+    // never a placeholder. New arrivals become placeholders mid-fling; a row
+    // that already is one hydrates within this frame's budget.
+    if (!liveRowIds.has(id) && id !== editId) {
+      if (seek) isSkel = true
+      else if (skelRowIds.has(id)) {
+        isSkel = true
+        waiting.push(i)
+      }
+    }
     out.push({
       ...list[i],
       _i: i,
       _y: i * ROW_H + (eIdx >= 0 && i > eIdx ? EDITOR_EXPAND : 0),
-      _stagger: Math.min(i - startIdx.value, 20)
+      _stagger: Math.min(i - first, 20),
+      _skel: isSkel
     })
   }
+  if (waiting.length) {
+    const onScreen = (i) => i >= firstOnScreen && i <= lastOnScreen
+    waiting.sort((x, y) => onScreen(y) - onScreen(x))
+    for (const i of waiting.slice(0, HYDRATE_PER_FRAME)) out[i - first]._skel = false
+  }
+  for (const r of out) (r._skel ? skel : live).add(r.rel.id)
+  liveRowIds = live
+  skelRowIds = skel
   return out
 })
+
+// Placeholders left after this frame's batch: hydrate more next frame.
+watch(
+  visibleRows,
+  (list) => {
+    if (seeking.value || hydrateRaf || !list.some((r) => r._skel)) return
+    hydrateRaf = requestAnimationFrame(() => {
+      hydrateRaf = 0
+      hydrateTick.value++
+    })
+  },
+  { flush: 'post' }
+)
 
 // Stagger entrance replays when the filter/sort/search changes; rows scrolled
 // into view afterwards appear instantly.
@@ -1221,6 +1123,9 @@ onMounted(() => {
 onBeforeUnmount(() => {
   if (ro) ro.disconnect()
   if (scrollRaf) cancelAnimationFrame(scrollRaf)
+  if (settleRaf) cancelAnimationFrame(settleRaf)
+  if (hydrateRaf) cancelAnimationFrame(hydrateRaf)
+  clearTimeout(settleTimer)
   if (animTimer) clearTimeout(animTimer)
 })
 
@@ -1252,6 +1157,16 @@ function startEdit(rel) {
     sentiment: rel.sentiment ?? null,
     intensity: rel.intensity ?? null
   }
+}
+// Row clicks (RelRow emits): the row body toggles its inline editor; the
+// connector pill flips a marriage's status, or opens the editor for other bonds.
+function toggleRow(rel) {
+  if (editing.value?.id === rel.id) cancelEdit()
+  else startEdit(rel)
+}
+function onPill(row) {
+  if (row.rel.type === 'spouse') toggleStatus(row)
+  else startEdit(row.rel)
 }
 function toggleAdd() {
   if (editing.value?.id === 'new') cancelEdit()
@@ -1433,6 +1348,10 @@ async function toggleStatus(row) {
   background: var(--adim);
   padding: 2px 9px;
   border-radius: 20px;
+}
+.rv-count-of {
+  font-weight: 600;
+  color: var(--t2);
 }
 .rv-controls {
   display: flex;
@@ -1931,6 +1850,10 @@ async function toggleStatus(row) {
   min-height: 0;
   overflow: auto;
   padding: 16px 22px 26px;
+  /* A scroller with a transparent background isn't composited (Chrome keeps
+     LCD text), so every scrolled pixel repainted and re-layerized the table on
+     the main thread (~2 ms a frame). This hint scrolls it on the compositor. */
+  will-change: scroll-position;
 }
 .rv-table {
   --grid: minmax(175px, 1.3fr) minmax(165px, 1fr) minmax(175px, 1.3fr) 76px 120px;
@@ -2006,364 +1929,64 @@ async function toggleStatus(row) {
   position: relative;
 }
 
-.rv-rowwrap {
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  border-bottom: 1px solid var(--border);
-  transition:
-    background 0.15s,
-    box-shadow 0.2s;
-  background: var(--surface);
-}
-.rv-rowwrap.rv-animate {
-  animation: rv-row-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  animation-delay: calc(min(var(--i, 0), 20) * 0.022s);
-}
-@keyframes rv-row-in {
-  from {
-    opacity: 0;
-  }
-}
-.rv-rowwrap.issue {
-  box-shadow: inset 3px 0 0 var(--warning);
-}
-.rv-rowwrap.expanded {
-  background: color-mix(in srgb, var(--elevated) 55%, transparent);
-  z-index: 2;
-}
 .rv-rowwrap.expanded .rv-editor {
   margin: 0 14px 12px;
   height: 128px;
 }
-
-.rv-row {
+/* Scroll-seek placeholder: what a row entering mid-fling shows until the
+   scroll slows (static — no shimmer, it only lives for a moment) */
+.rv-skel-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 57px;
   display: grid;
   grid-template-columns: var(--grid);
   align-items: center;
-  height: 56px;
-  cursor: pointer;
-  transition: background 0.14s;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+  contain: strict;
 }
-.rv-row:hover {
-  background: var(--hover);
-}
-
-/* Person cell */
-.rv-person {
+.rv-skel-cell {
   display: flex;
   align-items: center;
   gap: 10px;
-  border: none;
-  background: transparent;
-  font-family: var(--font);
-  text-align: left;
-  padding: 8px 14px;
-  min-width: 0;
-  cursor: pointer;
-  border-radius: 8px;
-}
-.rv-person:disabled {
-  cursor: default;
-}
-.rv-person:not(:disabled):hover .rv-pname {
-  color: var(--accent-text);
-}
-.rv-avatar {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  flex-shrink: 0;
-  overflow: hidden;
-  transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.5, 1);
-}
-.rv-person:not(:disabled):hover .rv-avatar {
-  transform: scale(1.1);
-}
-.rv-avatar-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-.rv-avatar-icon {
-  width: 100%;
-  height: 100%;
-  display: block;
-  overflow: visible;
-  fill: rgba(255, 255, 255, 0.92);
-}
-.rv-pinfo {
-  min-width: 0;
-}
-.rv-pname {
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--t1);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  transition: color 0.13s;
-}
-.rv-pname.unknown {
-  color: var(--t3);
-  font-style: italic;
-}
-.rv-psub {
-  font-size: 11.5px;
-  color: var(--t3);
-  margin-top: 1px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Connector cell */
-.rv-connector {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
   padding: 0 14px;
   min-width: 0;
 }
-.rv-conn-pill {
-  border: none;
-  font-family: var(--font);
-  font-size: 11px;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  /* the type colour is user data: pull it toward the text colour so the label stays readable */
-  color: color-mix(in srgb, var(--rel-c) 40%, var(--t1));
-  background: color-mix(in srgb, var(--rel-c) 13%, transparent);
-  padding: 2px 9px;
-  border-radius: 20px;
-  cursor: default;
-  line-height: 1.5;
-  transition:
-    background 0.15s,
-    transform 0.15s;
-}
-.rv-conn-pill.toggleable {
-  cursor: pointer;
-}
-.rv-conn-pill.toggleable:hover {
-  background: color-mix(in srgb, var(--rel-c) 26%, transparent);
-  transform: scale(1.06);
-}
-.rv-track-wrap {
-  position: relative;
-  width: 100%;
-  max-width: 190px;
-  height: 12px;
-}
-
-.rv-dot {
-  position: absolute;
-  top: 2px;
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--rel-c);
-  box-shadow: 0 0 6px color-mix(in srgb, var(--rel-c) 55%, transparent);
-}
-.rv-dot-left {
-  left: 0;
-}
-.rv-dot-right {
-  right: 0;
-}
-
-.rv-track {
-  position: absolute;
-  left: 7px;
-  right: 12px;
-  top: 5px;
-  height: 2px;
-  background: var(--rel-c);
-  border-radius: 2px;
-  transition: box-shadow 0.2s;
-}
-.rv-track.dashed {
-  background: repeating-linear-gradient(90deg, var(--rel-c) 0 6px, transparent 6px 11px);
-}
-.rv-row:hover .rv-track {
-  box-shadow: 0 0 8px color-mix(in srgb, var(--rel-c) 60%, transparent);
-}
-.rv-row:hover .rv-track.dashed {
-  animation: rv-dash-flow 0.8s linear infinite;
-  box-shadow: none;
-}
-@keyframes rv-dash-flow {
-  to {
-    background-position: 11px 0;
-  }
-}
-
-.rv-arrow {
-  position: absolute;
-  right: 2px;
-  top: 1px;
-  width: 0;
-  height: 0;
-  border-left: 8px solid var(--rel-c);
-  border-top: 5px solid transparent;
-  border-bottom: 5px solid transparent;
-  transition: transform 0.22s cubic-bezier(0.34, 1.4, 0.5, 1);
-}
-.rv-row:hover .rv-arrow {
-  transform: translateX(2px);
-}
-
-/* Spouse: double line (genealogy marriage notation) */
-.rv-track-wrap.spouse .rv-dot {
-  top: 2px;
-}
-.rv-track-top {
-  top: 2px !important;
-  left: 7px;
-  right: 7px;
-}
-.rv-track-bottom {
-  top: 8px !important;
-  left: 7px;
-  right: 7px;
-}
-/* Divorced: double line broken by two red slashes */
-.rv-seg-left {
-  right: calc(50% + 13px) !important;
-}
-.rv-seg-right {
-  left: calc(50% + 13px) !important;
-}
-.rv-cut {
-  position: absolute;
-  top: -2px;
-  left: 50%;
-  width: 2px;
-  height: 16px;
-  border-radius: 2px;
-  background: var(--danger);
-}
-.rv-cut-1 {
-  transform: translateX(-9px) rotate(26deg);
-}
-.rv-cut-2 {
-  transform: translateX(-1px) rotate(26deg);
-}
-.rv-track-wrap.divorced .rv-track,
-.rv-track-wrap.divorced .rv-dot {
-  opacity: 0.55;
-}
-
-/* Since cell */
-.rv-since {
-  padding: 0 8px;
-}
-.rv-since-input {
-  width: 60px;
-  height: 28px;
-  padding: 0 7px;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--t2);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 7px;
-  text-align: center;
-  transition:
-    border-color 0.15s,
-    background 0.15s,
-    color 0.15s;
-  appearance: textfield;
-  -moz-appearance: textfield;
-}
-.rv-since-input::-webkit-outer-spin-button,
-.rv-since-input::-webkit-inner-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-.rv-row:hover .rv-since-input {
-  border-color: var(--border);
-  background: var(--elevated);
-}
-.rv-since-input:focus {
-  border-color: var(--accent);
-  background: var(--elevated);
-  color: var(--t1);
-  box-shadow: none;
-}
-.rv-since-input:focus-visible {
-  outline: 2px solid var(--focus-color);
-  outline-offset: 1px;
-}
-
-/* Actions cell */
-.rv-actions {
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 3px;
-  padding: 0 12px;
-}
-.rv-warn {
-  display: inline-flex;
-  color: var(--warning);
-  margin-right: auto;
-  cursor: help;
-  animation: rv-warn-pulse 2.4s ease-in-out infinite;
-}
-@keyframes rv-warn-pulse {
-  0%,
-  100% {
-    opacity: 1;
-  }
-  50% {
-    opacity: 0.45;
-  }
-}
-.rv-action-btn {
-  width: var(--ctl-sm);
-  height: var(--ctl-sm);
-  min-width: 24px;
-  min-height: 24px;
-  padding: 0;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--t3);
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
+.rv-skel-mid {
   justify-content: center;
-  opacity: 0;
-  transform: translateY(2px);
-  transition:
-    opacity 0.16s,
-    transform 0.16s,
-    background 0.13s,
-    color 0.13s;
 }
-.rv-row:hover .rv-action-btn,
-.rv-row:focus-within .rv-action-btn {
-  opacity: 1;
-  transform: translateY(0);
+.rv-skel-dot,
+.rv-skel-bar,
+.rv-skel-pill {
+  flex-shrink: 0;
+  background: color-mix(in srgb, var(--t3) 20%, transparent);
 }
-.rv-action-btn:nth-of-type(2) {
-  transition-delay: 0.02s;
+.rv-skel-dot {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
 }
-.rv-action-btn:nth-of-type(3) {
-  transition-delay: 0.04s;
+.rv-skel-bar {
+  width: 55%;
+  max-width: 130px;
+  height: 10px;
+  border-radius: 5px;
 }
-.rv-action-btn:hover {
-  background: var(--hover);
-  color: var(--t1);
+.rv-skel-pill {
+  width: 64px;
+  height: 14px;
+  border-radius: 7px;
 }
-.rv-action-del:hover {
-  background: rgba(var(--danger-rgb), 0.14);
-  color: var(--danger-text);
+:root[data-theme='ink'] .rv-skel-row {
+  background: transparent;
+  border-bottom-color: rgba(48, 36, 20, 0.1);
+}
+/* rows ignore the pointer while the list scrolls (set by onScroll) */
+.rv-scroll.is-scrolling .rv-body {
+  pointer-events: none;
 }
 
 /* ── Empty state ─────────────────────────────────────────── */
@@ -2524,191 +2147,6 @@ async function toggleStatus(row) {
   letter-spacing: 0.14em;
   color: var(--t2);
 }
-:root[data-theme='ink'] .rv-rowwrap {
-  background: transparent;
-  border-bottom-color: rgba(48, 36, 20, 0.1);
-}
-:root[data-theme='ink'] .rv-rowwrap.issue {
-  box-shadow: inset 3px 0 0 var(--ink-ochre);
-}
-:root[data-theme='ink'] .rv-rowwrap.expanded {
-  background: rgba(214, 199, 166, 0.28);
-}
-/* hover: a wash of ink blooms across the row */
-:root[data-theme='ink'] .rv-row {
-  background: radial-gradient(closest-side, rgba(40, 30, 18, 0.075), transparent) center / 0% 0%
-    no-repeat;
-  transition: background-size 0.6s var(--ease-out);
-}
-:root[data-theme='ink'] .rv-row:hover {
-  background-size: 130% 320%;
-}
-:root[data-theme='ink'] .rv-pname {
-  font-family: var(--font-brush);
-  font-size: 16px;
-  font-weight: 400;
-  letter-spacing: 0.01em;
-}
-:root[data-theme='ink'] .rv-avatar {
-  box-shadow:
-    0 0 0 2px var(--surface),
-    0 0 0 3px rgba(48, 36, 20, 0.18);
-}
-:root[data-theme='ink'] .rv-avatar-icon {
-  fill: rgba(251, 244, 230, 0.88);
-}
-
-/* the pill: the type's character in a tiny seal, then its name */
-:root[data-theme='ink'] .rv-conn-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  background: transparent;
-  font-family: var(--font-ink-label);
-  font-size: 12.5px;
-  font-weight: 600;
-  font-variant: small-caps;
-  text-transform: lowercase;
-  letter-spacing: 0.1em;
-  padding: 0 6px 0 0;
-  border-radius: 2px;
-}
-:root[data-theme='ink'] .rv-conn-pill.toggleable:hover {
-  background: color-mix(in srgb, var(--rel-c) 10%, transparent);
-}
-.rv-glyph {
-  display: inline-grid;
-  place-items: center;
-  width: 17px;
-  height: 17px;
-  font-family: var(--font-brush);
-  font-size: 13px;
-  font-variant: normal;
-  line-height: 1;
-  letter-spacing: 0;
-  color: #fbf4e6;
-  background: var(--rel-c);
-  border-radius: 2px 3px 2px 4px;
-  box-shadow: inset 0 0 0 1px rgba(251, 244, 230, 0.35);
-  transform: rotate(-4deg);
-  transition: transform 0.4s var(--ease-spring);
-}
-.rv-row:hover .rv-glyph {
-  transform: rotate(0deg) scale(1.1);
-}
-
-/* bonds are brush strokes: tapered, dry at the tail */
-:root[data-theme='ink'] .rv-track {
-  top: 2px;
-  height: 8px;
-  border-radius: 0;
-  -webkit-mask: var(--ink-underline) center / 100% 100% no-repeat;
-  mask: var(--ink-underline) center / 100% 100% no-repeat;
-}
-:root[data-theme='ink'] .rv-track.dashed {
-  background: var(--rel-c);
-  -webkit-mask:
-    var(--ink-underline) center / 100% 100% no-repeat,
-    repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 15px);
-  -webkit-mask-composite: source-in;
-  mask:
-    var(--ink-underline) center / 100% 100% no-repeat,
-    repeating-linear-gradient(90deg, #000 0 10px, transparent 10px 15px);
-  mask-composite: intersect;
-}
-:root[data-theme='ink'] .rv-row:hover .rv-track,
-:root[data-theme='ink'] .rv-row:hover .rv-track.dashed {
-  box-shadow: none;
-  animation: none;
-}
-:root[data-theme='ink'] .rv-rowwrap.rv-animate .rv-track {
-  animation: rv-ink-write 0.7s var(--ease-out) backwards;
-  animation-delay: calc(0.1s + min(var(--i, 0), 20) * 0.03s);
-}
-:root[data-theme='ink'] .rv-dot {
-  box-shadow: none;
-  border-radius: 46% 54% 40% 60% / 55% 42% 58% 45%;
-}
-:root[data-theme='ink'] .rv-arrow {
-  border-left-width: 9px;
-}
-:root[data-theme='ink'] .rv-cut {
-  background: var(--accent);
-}
-
-/* 红线 — the red thread of fate */
-.rv-thread {
-  position: absolute;
-  inset: -1px 0 0;
-  width: 100%;
-  height: 14px;
-  overflow: visible;
-  fill: none;
-  stroke: var(--rel-c);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-.rv-thread.oneway {
-  -webkit-mask: linear-gradient(90deg, #000 55%, rgba(0, 0, 0, 0.3));
-  mask: linear-gradient(90deg, #000 55%, rgba(0, 0, 0, 0.3));
-}
-.rv-thread-line {
-  stroke-width: 1.3px;
-  vector-effect: non-scaling-stroke;
-  stroke-dasharray: 260;
-  stroke-dashoffset: 0;
-  animation: rv-thread-draw 1.1s var(--ease-out) backwards;
-}
-.rv-thread-knot {
-  stroke-width: 1.5px;
-  vector-effect: non-scaling-stroke;
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: rv-thread-knot 0.6s 0.7s var(--ease-spring) backwards;
-}
-.rv-thread-fray {
-  stroke-width: 1px;
-  vector-effect: non-scaling-stroke;
-  opacity: 0.8;
-}
-.rv-row:hover .rv-thread-knot {
-  animation: rv-thread-tug 0.7s var(--ease-spring);
-}
-@keyframes rv-thread-draw {
-  from {
-    stroke-dashoffset: 260;
-  }
-}
-@keyframes rv-thread-knot {
-  from {
-    transform: scale(0);
-    opacity: 0;
-  }
-}
-@keyframes rv-thread-tug {
-  40% {
-    transform: scale(1.35) rotate(-10deg);
-  }
-}
-
-:root[data-theme='ink'] .rv-since-input {
-  font-family: var(--font-ink-label);
-  font-size: 13px;
-  background: transparent;
-  border-color: transparent;
-  box-shadow: none;
-}
-:root[data-theme='ink'] .rv-row:hover .rv-since-input {
-  background: rgba(255, 251, 240, 0.6);
-  border-color: rgba(48, 36, 20, 0.18);
-}
-:root[data-theme='ink'] .rv-warn {
-  color: var(--ink-ochre);
-}
-:root[data-theme='ink'] .rv-action-btn {
-  border-radius: 3px;
-}
-
 /* editors: a sheet of paper laid on the scroll */
 :root[data-theme='ink'] .rv-editor {
   border-radius: 2px;
@@ -2751,12 +2189,5 @@ async function toggleStatus(row) {
   font-family: var(--font-brush);
   font-size: 22px;
   font-weight: 400;
-}
-@media (prefers-reduced-motion: reduce) {
-  .rv-thread-line,
-  .rv-thread-knot,
-  .rv-row:hover .rv-thread-knot {
-    animation: none;
-  }
 }
 </style>

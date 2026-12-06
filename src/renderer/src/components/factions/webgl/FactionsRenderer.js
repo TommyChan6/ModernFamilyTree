@@ -198,12 +198,13 @@ export class FactionsRenderer {
   }
 
   // ── 水墨 Ink theme ───────────────────────────────────────────────────────────
-  /** The view is mounted but not on screen: let the ink ambience idle. */
+  /** The view is mounted but not on screen: no frames at all (the dirty flags
+   *  keep whatever changed meanwhile, so the first frame back catches up). */
   setHidden(h) {
     h = !!h
     if (h === this._hidden) return
     this._hidden = h
-    this.markGeomDirty()
+    this.markAllDirty()
     this.requestRedraw()
   }
 
@@ -484,8 +485,14 @@ export class FactionsRenderer {
       this.nodes.setStyle(i, {
         radius: NODE_R * scale,
         fill: this.ink ? inkNodePigment(this, meta.color) : rgb(meta.color),
-        border: this.ink ? (v.grabbed ? CINNABAR : PAPER_RGB) : v.grabbed ? accentRGB : surfaceRGB,
-        borderPx: 2.5,
+        border: this.ink
+          ? v.grabbed || v.selected
+            ? CINNABAR
+            : PAPER_RGB
+          : v.grabbed || v.selected
+            ? accentRGB
+            : surfaceRGB,
+        borderPx: v.selected ? 3.5 : 2.5,
         borderA: 1,
         // ink: photo pins keep their roundel; everyone else is an ink blot
         opacity: this.ink && layer < 1 ? 0 : op,
@@ -495,7 +502,7 @@ export class FactionsRenderer {
       })
       if (this.ink) {
         const seed = (hashStr(n.id) % 1000) / 41
-        const pig = v.grabbed ? CINNABAR : inkNodePigment(this, meta.color)
+        const pig = v.grabbed || v.selected ? CINNABAR : inkNodePigment(this, meta.color)
         const bloom = a.start != null
         this.inkNodes.set(
           i,
@@ -587,7 +594,7 @@ export class FactionsRenderer {
     // (or the lens sheen in Venn) + the marching-ants drop halo.
     let dropActive = false
     for (const a of this._zAnim.values()) if (a.dropA > 0.01) dropActive = true
-    this._ambient = multiCount > 0 || dropActive
+    this._ambient = !this._hidden && (multiCount > 0 || dropActive)
     return entranceActive || morphing
   }
 
@@ -731,7 +738,7 @@ export class FactionsRenderer {
           ctx.strokeStyle = c.accent
           ctx.lineWidth = 1.5 * k
           ctx.stroke()
-          ctx.fillStyle = c.accent
+          ctx.fillStyle = c.accentText
           ctx.font = `800 ${9 * k}px ${font}`
           ctx.textBaseline = 'middle'
           ctx.fillText(String(meta.count), bx, by + 0.5)
@@ -827,6 +834,13 @@ export class FactionsRenderer {
   _frame(ts) {
     this._scheduled = false
     if (this.disposed) return
+    // Hidden (mounted, off-screen): every sim tick / style change used to be
+    // written and rendered into an invisible canvas, and the orbiting-arc
+    // ambience kept a 60 fps loop running behind the other views.
+    if (this._hidden) {
+      this._lastT = null
+      return
+    }
     let dt = this._lastT != null ? (ts - this._lastT) / 1000 : 1 / 60
     if (!(dt > 0)) dt = 0
     if (dt > 0.05) dt = 0.05

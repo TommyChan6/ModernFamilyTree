@@ -11,7 +11,9 @@
       </div>
 
       <div class="tl-actions">
-        <span class="tl-hint">{{ tr('timeline.hint') }}</span>
+        <span class="tl-hint">{{
+          store.readOnly ? tr('timeline.hintReadOnly') : tr('timeline.hint')
+        }}</span>
         <CanvasToggles
           show-focus
           show-chronicle
@@ -22,9 +24,9 @@
           :chronicle="chronicleOpen"
           :style-pane="store.settingsOpen"
           :kinship="kinOpen"
-          show-time-drag
+          :show-time-drag="!store.readOnly"
           :time-drag="store.timeDrag"
-          :modes="toolModes"
+          :modes="store.readOnly ? null : toolModes"
           :active-mode-id="tool"
           :mode-gear="false"
           @update:focus="focusOpen = $event"
@@ -225,12 +227,30 @@
         <button
           class="tl-ctrl-btn tl-ctrl-refresh"
           :class="{ 'tl-ctrl-refreshing': refreshSpinning }"
-          :title="tr('timeline.refresh')"
-          :aria-label="tr('timeline.refreshAria')"
+          :title="
+            selIds.length ? tr('arrange.refreshSel', { n: selIds.length }) : tr('timeline.refresh')
+          "
+          :aria-label="
+            selIds.length
+              ? tr('arrange.refreshSel', { n: selIds.length })
+              : tr('timeline.refreshAria')
+          "
           @click="refreshLayout"
         >
           <UiIcon class="tl-refresh-icon" name="refresh-cw" :size="16" />
         </button>
+        <ArrangeMenu
+          kind="siblings"
+          :size="30"
+          :scope-count="selIds.length"
+          @pick="arrangeSiblings"
+        />
+        <ArrangeMenu
+          kind="couples"
+          :size="30"
+          :scope-count="selIds.length"
+          @pick="arrangeCouples"
+        />
         <div class="tl-ctrl-sep"></div>
         <span v-if="zoomParts.same" class="tl-zoom-label">{{ zoomParts.v }}</span>
         <span
@@ -366,6 +386,7 @@
           v-if="chronTip"
           :key="chronTip.key"
           class="tl-chtip"
+          :class="{ 'tl-chtip-up': chronTip.up }"
           :style="{ left: chronTip.x + 'px', top: chronTip.y + 'px', '--c': chronTip.color }"
         >
           <div class="tl-chtip-head">
@@ -389,6 +410,7 @@
           v-if="bondTip && !chronTip"
           :key="bondTip.key"
           class="tl-chtip"
+          :class="{ 'tl-chtip-up': bondTip.up }"
           :style="{ left: bondTip.x + 'px', top: bondTip.y + 'px', '--c': bondTip.color }"
         >
           <div class="tl-chtip-head">
@@ -641,6 +663,16 @@ import {
   LANE_W
 } from './timeline/timelineLayout.js'
 import { TimelineRenderer } from './timeline/TimelineRenderer.js'
+import {
+  familyIndex,
+  scopeOf,
+  siblingClusters,
+  couplePairs,
+  arrangeSiblingsOrder,
+  arrangeCouplesOrder,
+  scopedRefreshOrder
+} from './graph/arrangeFamily'
+import ArrangeMenu from './arrange/ArrangeMenu.vue'
 import ChroniclePane from './chronicle/ChroniclePane.vue'
 import { chronicleViewModel } from './chronicle/chronicleModel.js'
 import { toOrdinal, format as fmtDate } from '../../../shared/calendarMath'
@@ -667,6 +699,7 @@ import CanvasToggles from './CanvasToggles.vue'
 import { confirmDialog, toast } from '../lib/dialogs.js'
 import { undoToast } from '../lib/undoToast.js'
 import { translate as tr, locale } from '../i18n'
+import { setEditPrompts } from './timeline/timelineText.js'
 import { relTypeLabel, relRoleLabel, nounLabel, defaultNameLabel } from '../lib/dataLabels'
 import { TimelineFx } from './timeline/TimelineFx.js'
 import {
@@ -689,7 +722,7 @@ import KinshipQuiz from './kinship/KinshipQuiz.vue'
 import TraceCard from './kinship/TraceCard.vue'
 import { useKinship, kinClass, kinPalette } from './kinship/useKinship'
 import { shortestPath } from './graph/graphInsights.js'
-import { auraShaderId } from './graph/webgl/NodeMaterial.js'
+import { auraNodeVisual, auraUnderline } from './auras/auraVisual.js'
 import { TILT_MAX } from './graph/webgl/coords.js'
 
 const store = useMainStore()
@@ -959,7 +992,7 @@ watch(
       }
     }
   },
-  { immediate: true, deep: true }
+  { immediate: true, deep: 1 } // rows are replaced, never edited in place
 )
 watch([() => store.activeSceneIds.timeline, savedLaneOrder], ([sid, saved], [prevSid]) => {
   if (lanesSaving || !store.persons.length) return
@@ -969,7 +1002,7 @@ watch([() => store.activeSceneIds.timeline, savedLaneOrder], ([sid, saved], [pre
 
 /** The full lane order as shown (dated lanes on screen, then undated ids). */
 function fullLaneOrder() {
-  const shown = layout.value.people.map((p) => p.id)
+  const shown = layoutLive.value.people.map((p) => p.id)
   const set = new Set(shown)
   return [...shown, ...(laneOrder.value || []).filter((id) => !set.has(id))]
 }
@@ -1011,8 +1044,46 @@ async function restoreLanes(state) {
 
 const refreshSpinning = ref(false)
 let refreshSpinTimer = 0
+// With people selected, Refresh and the arrange buttons only move them (and,
+// for siblings, a selected parent's children) — pure math in arrangeFamily.ts.
+const selIds = computed(() =>
+  store.selectedPersonIds.length
+    ? store.selectedPersonIds
+    : store.selectedPersonId
+      ? [store.selectedPersonId]
+      : []
+)
 function refreshLayout() {
-  commitLanes(laneOrderFor(), { label: 'layout' })
+  const scope = scopeOf(selIds.value)
+  commitLanes(scope ? scopedRefreshOrder(fullLaneOrder(), laneOrderFor(), scope) : laneOrderFor(), {
+    label: 'layout'
+  })
+  spinRefresh()
+}
+const arrangeIndex = () => familyIndex(store.persons, store.relationships, store.relTypeRoles)
+function arrangeSiblings(order) {
+  const index = arrangeIndex()
+  const scope = scopeOf(selIds.value)
+  if (!siblingClusters(index, scope).length) {
+    toast(tr('arrange.noSiblings'))
+    return
+  }
+  commitLanes(arrangeSiblingsOrder(fullLaneOrder(), index, order, { scope }), {
+    label: 'arrange'
+  })
+}
+function arrangeCouples(order) {
+  const index = arrangeIndex()
+  const scope = scopeOf(selIds.value)
+  if (!couplePairs(index, scope).length) {
+    toast(tr('arrange.noCouples'))
+    return
+  }
+  commitLanes(arrangeCouplesOrder(fullLaneOrder(), index, order, { scope }), {
+    label: 'arrange'
+  })
+}
+function spinRefresh() {
   refreshSpinning.value = true
   if (refreshSpinTimer) clearTimeout(refreshSpinTimer)
   refreshSpinTimer = setTimeout(() => {
@@ -1025,7 +1096,7 @@ function refreshLayout() {
 const eventYears = computed(() =>
   store.events.flatMap((ev) => [toOrdinal(ev.date), toOrdinal(ev.end)]).filter((y) => y != null)
 )
-const layout = computed(() =>
+const layoutLive = computed(() =>
   computeTimelineLayout(
     store.persons,
     store.relationships,
@@ -1036,6 +1107,15 @@ const layout = computed(() =>
     { mode: timelineMode.value, leaveHomeAge: store.timelineSettings.leaveHomeAge ?? 25 }
   )
 )
+// The view stays mounted behind the others: while hidden it keeps showing the
+// layout it last had and only recomputes when it comes back (every person edit
+// on the graph used to re-lay-out a hidden 2000-life timeline). layoutLive is
+// still there for anything that needs the current data off screen (export).
+let layoutHeld = null
+const layout = computed(() => {
+  if (!props.active && layoutHeld) return layoutHeld
+  return (layoutHeld = layoutLive.value)
+})
 
 // ── Chronicle (eras + story events) ─────────────────────────────────────────
 const chronicleOpen = ref(false)
@@ -1059,6 +1139,15 @@ watch(
 watch([chronModel, chronHover], () => renderer?.refreshChronicle())
 // Canvas text (names, years, badges, era headers) is translated at draw time.
 watch(locale, () => renderer?.refreshChronicle())
+// A visited tree (read-only) shows no "add year" prompts on marriage badges.
+watch(
+  () => store.readOnly,
+  (ro) => {
+    setEditPrompts(!ro)
+    renderer?.refreshChronicle()
+  },
+  { immediate: true }
+)
 
 function chronTipFor(hit, p) {
   if (!hit) return null
@@ -1073,8 +1162,7 @@ function chronTipFor(hit, p) {
       when: `${fmtDate(e.start) || '…'} – ${fmtDate(e.end) || tr('timeline.tip.now')}`,
       cast: '',
       text: e.description,
-      x: Math.min((p.sx ?? p.x) + 14, stageW.value - 260),
-      y: (p.sy ?? p.y) + 16
+      ...tipPos(p)
     }
   }
   const ev = store.events.find((x) => x.id === hit.id)
@@ -1096,9 +1184,17 @@ function chronTipFor(hit, p) {
     cast:
       names.length > 4 ? `${names.slice(0, 3).join(', ')} +${names.length - 3}` : names.join(', '),
     text: ev.description,
-    x: Math.min((p.sx ?? p.x) + 14, stageW.value - 260),
-    y: (p.sy ?? p.y) + 16
+    ...tipPos(p)
   }
+}
+
+// Hover cards sit below-right of the pointer; near the bottom of the stage
+// they flip above it (they used to run off the canvas there).
+function tipPos(p) {
+  const sx = p.sx ?? p.x,
+    sy = p.sy ?? p.y
+  const up = sy > stageH.value - 190
+  return { x: Math.max(8, Math.min(sx + 14, stageW.value - 260)), y: up ? sy - 14 : sy + 16, up }
 }
 
 /** Glide the camera so a year sits mid-stage (keeps the current zoom). */
@@ -1194,10 +1290,8 @@ function personVisual(p) {
     // The pin keeps the gender fill; a tint only rings it (as on the graph).
     pinColor: tint ? genderColor(p.gender) : null,
     imageUrl: p.image ? api.getImageUrl(p.image) || null : null,
-    aura:
-      au && au.ornament !== 'none'
-        ? { id: auraShaderId(au.ornament), k: au.intensity, color: au.color, ornament: au.ornament }
-        : null,
+    aura: auraNodeVisual(au),
+    underline: auraUnderline(au),
     auraLine: au && au.line && au.line !== 'none' ? au.line : null
   }
 }
@@ -1304,36 +1398,42 @@ const minimapAdapter = {
   }),
   drawContent: (g, proj, colors) => {
     void colors
-    const byColor = new Map()
-    for (const p of layout.value.people) {
-      const c = genderColor(p.gender)
-      let list = byColor.get(c)
-      if (!list) byColor.set(c, (list = []))
-      list.push(p)
+    // The lifelines only change with the data, the colours, the warp and the
+    // minimap's own framing — not with every pan / zoom step (which used to
+    // re-stroke all 2000 lives per camera frame). Cache them as a bitmap.
+    const L = layout.value
+    const W = g.canvas.width,
+      H = g.canvas.height
+    const key = [
+      W,
+      H,
+      proj.sx.toFixed(5),
+      proj.sy.toFixed(5),
+      proj.ox.toFixed(2),
+      proj.oy.toFixed(2),
+      genderColor('male'),
+      genderColor('female'),
+      genderColor(null),
+      renderer?._warpK ?? 0
+    ].join('|')
+    if (mmCache && mmCache.layout === L && mmCache.key === key) {
+      g.save()
+      g.setTransform(1, 0, 0, 1, 0, 0)
+      g.drawImage(mmCache.canvas, 0, 0)
+      g.restore()
+      return
     }
-    g.lineWidth = 1.4
-    g.lineCap = 'round'
-    for (const [c, list] of byColor) {
-      g.strokeStyle = withAlpha(c, 0.6)
-      g.beginPath()
-      for (const p of list) {
-        if (p.path) {
-          // rivers: the life's polyline
-          for (let k = 0; k < p.path.length; k += 2) {
-            const X = p.path[k + 1] * proj.sx + proj.ox,
-              Y = axisOf(p.path[k]) * proj.sy + proj.oy
-            if (k) g.lineTo(X, Y)
-            else g.moveTo(X, Y)
-          }
-          continue
-        }
-        // (minimap y is axis years, like its view box — the warp included)
-        const mx = p.laneX * proj.sx + proj.ox
-        g.moveTo(mx, axisOf(p.birthYear) * proj.sy + proj.oy)
-        g.lineTo(mx, axisOf(Math.max(p.endYear, p.birthYear + 1)) * proj.sy + proj.oy)
-      }
-      g.stroke()
-    }
+    const cv = mmCache?.canvas || document.createElement('canvas')
+    cv.width = W
+    cv.height = H
+    const cg = cv.getContext('2d')
+    cg.setTransform(g.getTransform())
+    drawMinimapLives(cg, proj, L)
+    mmCache = { canvas: cv, layout: L, key }
+    g.save()
+    g.setTransform(1, 0, 0, 1, 0, 0)
+    g.drawImage(cv, 0, 0)
+    g.restore()
   },
   panTo: (wx, wy, opts) => {
     const px = pxPerYear.value
@@ -1349,6 +1449,39 @@ const minimapAdapter = {
       ty.value = c.y
       syncCamera()
     }
+  }
+}
+let mmCache = null // { canvas, layout, key } — the minimap's lifeline bitmap
+function drawMinimapLives(g, proj, L) {
+  const byColor = new Map()
+  for (const p of L.people) {
+    const c = genderColor(p.gender)
+    let list = byColor.get(c)
+    if (!list) byColor.set(c, (list = []))
+    list.push(p)
+  }
+  g.lineWidth = 1.4
+  g.lineCap = 'round'
+  for (const [c, list] of byColor) {
+    g.strokeStyle = withAlpha(c, 0.6)
+    g.beginPath()
+    for (const p of list) {
+      if (p.path) {
+        // rivers: the life's polyline
+        for (let k = 0; k < p.path.length; k += 2) {
+          const X = p.path[k + 1] * proj.sx + proj.ox,
+            Y = axisOf(p.path[k]) * proj.sy + proj.oy
+          if (k) g.lineTo(X, Y)
+          else g.moveTo(X, Y)
+        }
+        continue
+      }
+      // (minimap y is axis years, like its view box — the warp included)
+      const mx = p.laneX * proj.sx + proj.ox
+      g.moveTo(mx, axisOf(p.birthYear) * proj.sy + proj.oy)
+      g.lineTo(mx, axisOf(Math.max(p.endYear, p.birthYear + 1)) * proj.sy + proj.oy)
+    }
+    g.stroke()
   }
 }
 
@@ -1598,8 +1731,7 @@ function fullName(id) {
 }
 function bondTipFor(hit, p) {
   const base = {
-    x: Math.min((p.sx ?? p.x) + 14, stageW.value - 260),
-    y: (p.sy ?? p.y) + 16,
+    ...tipPos(p),
     color: colors.value.parentChild
   }
   if (hit.kind === 'household') return householdTip(hit.household, base)
@@ -1714,7 +1846,7 @@ function onStageClick(e) {
   }
   const badge = renderer?.badgeAt(p.x, p.y)
   if (badge) {
-    openMarriageEdit(badge.m, e)
+    if (!store.readOnly) openMarriageEdit(badge.m, e)
     return
   }
   mEdit.value = null
@@ -1817,8 +1949,10 @@ function fitAll(animate = false) {
 // Capture the whole timeline, fit-all, at the requested pixel size (mirrors
 // fitAll() but against the export dimensions instead of the stage).
 function exportImage({ width, height, light = null }) {
-  const L = layout.value
+  const L = layoutLive.value
   if (!renderer || !L.people.length) return null
+  // (hidden: the held layout may be stale — bring the renderer up to date)
+  if (renderer.layout !== L) renderer.setData(L)
   const px = Math.min(MAX_PX, Math.max(MIN_PX, (height - 160) / L.yearSpan))
   const ls = Math.min(1, Math.max(MIN_LS, (width - GUTTER - 100) / L.worldWBase))
   const cam = {
@@ -3159,7 +3293,7 @@ function onToolKeydown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   if (!singleKeyAllowed(e)) return
-  const t = TIMELINE_TOOLS.find((x) => x.key === e.key)
+  const t = store.readOnly ? null : TIMELINE_TOOLS.find((x) => x.key === e.key)
   if (t) {
     e.preventDefault()
     setTool(tool.value === t.id ? null : t.id)
@@ -3604,6 +3738,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  /* a pan that starts over a pane mustn't paint a text selection across the stage */
+  user-select: none;
 }
 .tl-stage.dragging {
   cursor: grabbing;
@@ -4029,10 +4165,11 @@ onBeforeUnmount(() => {
 }
 
 /* ── Floating search (tree-view style) ───────────────────── */
-/* Minimap sits past the year-axis gutter so it never hides the year labels
-   (compound selector so it outweighs the MiniMap's own base styles) */
+/* Minimap sits past the year-axis gutter AND the time slider (which hugs the
+   gutter at left 76 + 58 wide, see TimeSlider `.ts-timeline`), so it hides
+   neither (compound selector so it outweighs the MiniMap's own base styles) */
 .mini-map.tl-minimap {
-  left: 78px;
+  left: 146px;
 }
 
 .tl-search {
@@ -4466,6 +4603,9 @@ onBeforeUnmount(() => {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   margin-top: 2px;
+}
+.tl-chtip-up {
+  translate: 0 -100%;
 }
 .chtip-enter-active {
   transition:

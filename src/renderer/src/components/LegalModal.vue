@@ -55,7 +55,7 @@
               <h3>Terms of Service</h3>
               <p class="legal-updated">Last updated: July 2026</p>
               <p>
-                Family Tree is a personal project for building and visualising family trees. By
+                Kith (千丝) is a personal project for building and visualising family trees. By
                 creating an account you agree to these terms.
               </p>
               <h4>Your account</h4>

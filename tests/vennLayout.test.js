@@ -65,6 +65,23 @@ describe('membraneShape', () => {
     expect(area(soft)).toBeGreaterThan(area(taut))
   })
 
+  it('does not depend on member order (the far-first pruning is exact)', () => {
+    let seed = 11
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const ms = Array.from({ length: 300 }, () => ({
+      x: (rnd() - 0.5) * 900,
+      y: (rnd() - 0.5) * 900
+    }))
+    const a = membraneShape(0, 0, 200, ms, { softness: 0.4 })
+    const b = membraneShape(0, 0, 200, [...ms].reverse(), { softness: 0.4 })
+    expect(Array.from(b)).toEqual(Array.from(a))
+    // every outside member is still wrapped with clearance
+    for (const m of ms) {
+      const d = Math.hypot(m.x, m.y)
+      if (d + MEMBER_PAD > 200) expect(shapeRadius(a, Math.atan2(m.y, m.x))).toBeGreaterThan(d)
+    }
+  })
+
   it('reuses the out buffer', () => {
     const out = new Float32Array(SHAPE_SAMPLES)
     expect(membraneShape(0, 0, 80, [], { out })).toBe(out)

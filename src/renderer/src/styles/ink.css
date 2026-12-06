@@ -109,6 +109,7 @@
 /* The accent family is !important: the user's accent is written inline on
    <html> by store.setAccent(), and the ink theme is defined by its seal red. */
 :root[data-theme='ink'] {
+  --brand-2: var(--ink-indigo);
   --bg: #ece3cf;
   --surface: #f5efe0;
   --glass-strong: rgba(245, 239, 224, 0.86);
@@ -546,7 +547,7 @@
   }
 }
 
-/* The app mark becomes the family seal 家譜 */
+/* The app mark becomes the brand seal 千丝 */
 :root[data-theme='ink'] .home-btn {
   border: none;
   border-radius: 3px;

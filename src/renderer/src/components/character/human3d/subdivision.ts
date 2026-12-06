@@ -217,6 +217,26 @@ export function applyStencil(
   dim = 3
 ): Float32Array {
   const rows = st.start.length - 1
+  if (dim === 3) {
+    // (the per-reshape hot path: positions — same sums, no per-term branches)
+    const { start, src, w } = st
+    for (let r = 0; r < rows; r++) {
+      let x = 0
+      let y = 0
+      let z = 0
+      for (let k = start[r], end = start[r + 1]; k < end; k++) {
+        const s = src[k] * 3
+        const wt = w[k]
+        x += input[s] * wt
+        y += input[s + 1] * wt
+        z += input[s + 2] * wt
+      }
+      out[r * 3] = x
+      out[r * 3 + 1] = y
+      out[r * 3 + 2] = z
+    }
+    return out
+  }
   for (let r = 0; r < rows; r++) {
     let x = 0
     let y = 0
@@ -330,17 +350,116 @@ export function quadNormals(
     const nx = uy * vz - uz * vy
     const ny = uz * vx - ux * vz
     const nz = ux * vy - uy * vx
-    for (const i of [a, b, c, d]) {
-      out[i] += nx
-      out[i + 1] += ny
-      out[i + 2] += nz
-    }
+    // (unrolled: this runs per quad of the 55k-quad body on every reshape)
+    out[a] += nx
+    out[a + 1] += ny
+    out[a + 2] += nz
+    out[b] += nx
+    out[b + 1] += ny
+    out[b + 2] += nz
+    out[c] += nx
+    out[c + 1] += ny
+    out[c + 2] += nz
+    out[d] += nx
+    out[d + 1] += ny
+    out[d + 2] += nz
   }
-  for (let i = 0; i < out.length; i += 3) {
+  normalize3(out, 0, out.length / 3)
+  return out
+}
+
+/** Normalize xyz triples [from, to) in place (zero vectors stay zero). */
+function normalize3(out: Float32Array, from: number, to: number) {
+  for (let i = from * 3; i < to * 3; i += 3) {
     const l = Math.hypot(out[i], out[i + 1], out[i + 2]) || 1
     out[i] /= l
     out[i + 1] /= l
     out[i + 2] /= l
   }
+}
+
+/**
+ * The part of a quad mesh whose vertex normals can change when only the
+ * vertices flagged in `moved` move: every quad touching a vertex that shares a
+ * quad with a moved vertex (`quads`, ascending), and those affected vertices
+ * (`verts`). Pure topology — build once per sparse morph.
+ */
+export function normalSupport(
+  quads: Uint32Array,
+  moved: Uint8Array
+): { quads: Uint32Array; verts: Uint32Array } {
+  const nq = quads.length / 4
+  const affected = new Uint8Array(moved.length)
+  for (let q = 0; q < nq; q++) {
+    const o = q * 4
+    if (moved[quads[o]] || moved[quads[o + 1]] || moved[quads[o + 2]] || moved[quads[o + 3]]) {
+      for (let c = 0; c < 4; c++) affected[quads[o + c]] = 1
+    }
+  }
+  const qs: number[] = []
+  for (let q = 0; q < nq; q++) {
+    const o = q * 4
+    if (
+      affected[quads[o]] ||
+      affected[quads[o + 1]] ||
+      affected[quads[o + 2]] ||
+      affected[quads[o + 3]]
+    )
+      qs.push(q)
+  }
+  const vs: number[] = []
+  for (let v = 0; v < affected.length; v++) if (affected[v]) vs.push(v)
+  return { quads: Uint32Array.from(qs), verts: Uint32Array.from(vs) }
+}
+
+/**
+ * quadNormals restricted to a `normalSupport`: the normals of `support.verts`
+ * come out bit-identical to a full recompute (same quads summed in the same
+ * order). `out` is a SCRATCH buffer: entries outside the support collect
+ * partial sums and must not be read.
+ */
+export function quadNormalsSparse(
+  quads: Uint32Array,
+  pos: Float32Array,
+  out: Float32Array,
+  support: { quads: Uint32Array; verts: Uint32Array }
+): Float32Array {
+  const vs = support.verts
+  for (let k = 0; k < vs.length; k++) {
+    const i = vs[k] * 3
+    out[i] = 0
+    out[i + 1] = 0
+    out[i + 2] = 0
+  }
+  const qs = support.quads
+  for (let j = 0; j < qs.length; j++) {
+    const q = qs[j]
+    const a = quads[q * 4] * 3
+    const b = quads[q * 4 + 1] * 3
+    const c = quads[q * 4 + 2] * 3
+    const d = quads[q * 4 + 3] * 3
+    const ux = pos[c] - pos[a]
+    const uy = pos[c + 1] - pos[a + 1]
+    const uz = pos[c + 2] - pos[a + 2]
+    const vx = pos[d] - pos[b]
+    const vy = pos[d + 1] - pos[b + 1]
+    const vz = pos[d + 2] - pos[b + 2]
+    const nx = uy * vz - uz * vy
+    const ny = uz * vx - ux * vz
+    const nz = ux * vy - uy * vx
+    out[a] += nx
+    out[a + 1] += ny
+    out[a + 2] += nz
+    out[b] += nx
+    out[b + 1] += ny
+    out[b + 2] += nz
+    out[c] += nx
+    out[c + 1] += ny
+    out[c + 2] += nz
+    out[d] += nx
+    out[d + 1] += ny
+    out[d + 2] += nz
+  }
+  for (let k = 0; k < vs.length; k++) normalize3(out, vs[k], vs[k] + 1)
   return out
 }

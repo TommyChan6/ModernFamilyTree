@@ -8,13 +8,6 @@
         aria-modal="true"
         :aria-label="t('browse.brand')"
       >
-        <!-- Ambient canopy: drifting light pools + fireflies (CSS only) -->
-        <div class="bp-canopy" aria-hidden="true">
-          <div class="bp-pool a"></div>
-          <div class="bp-pool b"></div>
-          <div class="bp-pool c"></div>
-          <span v-for="f in FIREFLIES" :key="f.i" class="bp-fly" :style="f.style"></span>
-        </div>
         <!-- 水墨 ink theme: a paper forest — 山林 brushed down the side -->
         <InkBackdrop watermark="山林" />
 
@@ -23,118 +16,246 @@
             <UiIcon class="bp-back-arrow" name="arrow-left" :size="16" />
             {{ t('browse.back') }}
           </button>
+          <span class="bp-sep" aria-hidden="true"></span>
           <span class="bp-brand">
-            <UiIcon name="compass" :size="18" />
-            {{ t('browse.brand') }}
+            <!-- a little pedigree for a logo: one root, two lines down -->
+            <svg class="bp-mark" viewBox="0 0 20 20" aria-hidden="true">
+              <path d="M10 5v4M10 9 5 14M10 9l5 5" />
+              <circle cx="10" cy="4" r="2.4" />
+              <circle cx="5" cy="15" r="2.4" />
+              <circle cx="15" cy="15" r="2.4" />
+            </svg>
+            <span class="bp-brand-name">{{ t('browse.brand') }}</span>
+            <span class="bp-brand-sub">{{ t('browse.eyebrow') }}</span>
           </span>
-          <div
-            class="bp-ticker"
-            @mouseenter="stopTimers"
-            @mouseleave="startTimers"
-            @focusin="stopTimers"
-            @focusout="startTimers"
-          >
-            <Transition name="tick" mode="out-in">
-              <button
-                v-if="tickLine"
-                :key="tickIdx"
-                type="button"
-                class="bp-tick"
-                @click="openProject(tickLine.projectId)"
-              >
-                <span class="bp-tick-dot"></span>
-                <span class="bp-tick-av" :style="{ '--ah': tickLine.hue }">
-                  <UiIcon :name="tickLine.avatar" :size="12" />
-                </span>
-                <b>{{ tickLine.name }}</b>
-                {{ tickLine.verb }}
-                <em>{{ tickLine.title }}</em>
-              </button>
-            </Transition>
-          </div>
-          <button type="button" class="bp-surprise" :class="{ rolling }" @click="surprise">
-            <UiIcon class="bp-dice" name="dices" :size="16" />
+          <button type="button" class="bp-surprise" @click="surprise">
+            <UiIcon name="shuffle" :size="14" />
             {{ t('browse.surprise') }}
           </button>
         </header>
 
         <main ref="scrollRef" class="bp-scroll" :inert="overlayOpen ? '' : undefined">
           <div class="bp-content">
-            <!-- ── Hero ────────────────────────────────────────────────── -->
-            <section class="bp-hero">
-              <div class="bp-hero-crests" aria-hidden="true">
-                <span v-for="(c, i) in heroCrests" :key="i" :style="c.style">
-                  <UiIcon :name="c.glyph" :size="c.size" :stroke="1.5" />
-                </span>
+            <!-- ── Masthead: title + search ────────────────────────────────── -->
+            <section class="bp-mast">
+              <div class="bp-mast-text">
+                <h1 class="bp-title">{{ t('browse.title') }}</h1>
+                <p class="bp-subtitle">{{ t('browse.subtitle') }}</p>
               </div>
-              <p class="bp-eyebrow">{{ t('browse.eyebrow') }}</p>
-              <h1 class="bp-title">{{ t('browse.title') }}</h1>
-              <p class="bp-subtitle">{{ t('browse.subtitle') }}</p>
-              <div class="bp-search">
-                <SearchField
-                  ref="searchRef"
-                  v-model="query"
-                  class="bp-search-field"
-                  size="lg"
-                  :placeholder="placeholder"
-                  :aria-label="t('browse.searchPh')"
-                  @focus="searchFocused = true"
-                  @blur="searchFocused = false"
-                />
-                <kbd v-if="!query" class="bp-kbd">/</kbd>
-              </div>
-              <div class="bp-try">
-                <span>{{ t('browse.try') }}</span>
-                <button
-                  v-for="s in SUGGESTIONS"
-                  :key="s"
-                  type="button"
-                  class="bp-try-chip"
-                  @click="query = s"
-                >
-                  {{ s }}
-                </button>
-              </div>
-              <p class="bp-mock-note">
-                <UiIcon name="flask-conical" :size="14" />
-                <span>{{ t('browse.mockNote') }}</span>
-              </p>
-            </section>
-
-            <!-- ── Access ladder ───────────────────────────────────────── -->
-            <section class="bp-ladder">
-              <div class="bp-ladder-head">
-                <h2>{{ t('browse.ladderTitle') }}</h2>
-                <p>{{ t('browse.ladderHint') }}</p>
-              </div>
-              <div class="bp-ladder-steps">
-                <button
-                  v-for="(m, i) in ACCESS_MODES"
-                  :key="m"
-                  type="button"
-                  class="bp-step"
-                  :class="['mode-' + m, { on: filters.access.includes(m) }]"
-                  :style="{ '--i': i }"
-                  :aria-pressed="filters.access.includes(m)"
-                  @click="toggleAccess(m)"
-                >
-                  <UiIcon class="bp-step-icon" :name="ACCESS_ICONS[m]" :size="24" />
-                  <span class="bp-step-name">{{ t('browse.modes.' + m + '.name') }}</span>
-                  <span class="bp-step-short">{{ t('browse.modes.' + m + '.short') }}</span>
-                  <span class="bp-step-pips">
-                    <i
-                      v-for="c in CAPABILITIES"
-                      :key="c"
-                      :class="{ ok: can(m, c) }"
-                      :title="t('browse.caps.' + c)"
-                    ></i>
+              <div class="bp-mast-search">
+                <div class="bp-search">
+                  <SearchField
+                    ref="searchRef"
+                    v-model="query"
+                    class="bp-search-field"
+                    size="lg"
+                    :placeholder="t('browse.searchPh')"
+                    :aria-label="t('browse.searchPh')"
+                  />
+                  <kbd v-if="!query" class="bp-kbd">/</kbd>
+                </div>
+                <p class="bp-try">
+                  <span>{{ t('browse.try') }}</span>
+                  <span v-for="s in SUGGESTIONS" :key="s" class="bp-try-item">
+                    <button type="button" class="bp-try-link" @click="query = s">{{ s }}</button>
                   </span>
-                  <span class="bp-step-count">{{ modeCount(m) }}</span>
-                </button>
+                </p>
               </div>
             </section>
 
-            <!-- ── Filter bar ──────────────────────────────────────────── -->
+            <!-- ── Featured plate (the signature moment) ───────────────────── -->
+            <section v-if="!filtering" class="bp-feature" :style="{ '--h': featured.hue }">
+              <div class="bp-feature-text">
+                <div class="bp-kicker">
+                  <span class="bp-kicker-label">{{ t('browse.featured') }}</span>
+                  <span class="bp-kicker-count">
+                    {{ pad(featIdx + 1) }}<i>/</i>{{ pad(FEATURED.length) }}
+                  </span>
+                  <span class="bp-kicker-nav">
+                    <button
+                      type="button"
+                      class="bp-nav-btn"
+                      :aria-label="t('browse.prevFeatured')"
+                      :title="t('browse.prevFeatured')"
+                      @click="stepFeatured(-1)"
+                    >
+                      <UiIcon name="chevron-left" :size="16" />
+                    </button>
+                    <button
+                      type="button"
+                      class="bp-nav-btn"
+                      :aria-label="t('browse.nextFeatured')"
+                      :title="t('browse.nextFeatured')"
+                      @click="stepFeatured(1)"
+                    >
+                      <UiIcon name="chevron-right" :size="16" />
+                    </button>
+                  </span>
+                </div>
+                <Transition :name="featDir > 0 ? 'feat-next' : 'feat-prev'" mode="out-in">
+                  <div :key="featured.id" class="bp-feature-copy">
+                    <h2 class="bp-feature-title">{{ featured.title }}</h2>
+                    <p class="bp-feature-era">{{ featured.era }}</p>
+                    <p class="bp-feature-blurb">{{ featured.blurb }}</p>
+                    <button
+                      v-if="featuredAuthor"
+                      type="button"
+                      class="bp-feature-author"
+                      @click="openProfile(featuredAuthor.id)"
+                    >
+                      <span class="bp-av" :style="{ '--ah': featuredAuthor.hue }">
+                        <UiIcon :name="featuredAuthor.avatar" :size="13" />
+                      </span>
+                      {{ featuredAuthor.displayName }}
+                      <span class="bp-handle">@{{ featuredAuthor.username }}</span>
+                    </button>
+                    <dl class="bp-feature-stats">
+                      <div>
+                        <dt>{{ t('browse.stats.people') }}</dt>
+                        <dd>{{ featured.people.length }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ t('browse.stats.gens') }}</dt>
+                        <dd>{{ featuredTree.generations }}</dd>
+                      </div>
+                      <div>
+                        <dt>{{ t('browse.stats.likes') }}</dt>
+                        <dd>{{ compactNum(featuredLikes) }}</dd>
+                      </div>
+                      <div v-if="featured.forks">
+                        <dt>{{ t('browse.stats.forks') }}</dt>
+                        <dd>{{ compactNum(featured.forks) }}</dd>
+                      </div>
+                    </dl>
+                    <div class="bp-feature-actions">
+                      <button type="button" class="bp-open-btn" @click="openProject(featured.id)">
+                        {{ t('browse.openTree') }}
+                        <UiIcon class="bp-open-arrow" name="arrow-right" :size="16" />
+                      </button>
+                      <button
+                        type="button"
+                        class="bp-icon-btn like"
+                        :class="{ on: featuredLiked }"
+                        :aria-pressed="featuredLiked"
+                        :aria-label="
+                          featuredLiked ? t('browse.card.unlike') : t('browse.card.like')
+                        "
+                        :title="featuredLiked ? t('browse.card.unlike') : t('browse.card.like')"
+                        @click="signals.toggleLike(featured.id)"
+                      >
+                        <UiIcon name="heart" :size="16" />
+                      </button>
+                      <button
+                        type="button"
+                        class="bp-icon-btn save"
+                        :class="{ on: featuredSaved }"
+                        :aria-pressed="featuredSaved"
+                        :aria-label="
+                          featuredSaved ? t('browse.card.unsave') : t('browse.card.save')
+                        "
+                        :title="featuredSaved ? t('browse.card.unsave') : t('browse.card.save')"
+                        @click="signals.toggleSave(featured.id)"
+                      >
+                        <UiIcon name="bookmark" :size="16" />
+                      </button>
+                    </div>
+                  </div>
+                </Transition>
+              </div>
+              <figure class="bp-feature-art">
+                <button
+                  type="button"
+                  class="bp-feature-hit"
+                  :aria-label="featured.title"
+                  @click="openProject(featured.id)"
+                ></button>
+                <div class="bp-feature-plate">
+                  <MiniTree :key="featured.id" variant="hero" :layout="featuredTree" />
+                </div>
+                <figcaption>
+                  {{
+                    t('browse.figCaption', {
+                      n: featIdx + 1,
+                      title: featured.title,
+                      people: featured.people.length,
+                      gens: featuredTree.generations
+                    })
+                  }}
+                </figcaption>
+              </figure>
+            </section>
+
+            <!-- ── Access staircase + activity log ─────────────────────────── -->
+            <div class="bp-pair">
+              <section class="bp-access">
+                <div class="bp-block-head">
+                  <h2>{{ t('browse.ladderTitle') }}</h2>
+                  <p>{{ t('browse.ladderHint') }}</p>
+                </div>
+                <div class="bp-stair">
+                  <div class="bp-stair-labels" aria-hidden="true">
+                    <span class="bp-stair-corner"></span>
+                    <span v-for="c in CAPS_UP" :key="c" class="bp-stair-label">{{
+                      t('browse.caps.' + c)
+                    }}</span>
+                  </div>
+                  <button
+                    v-for="(m, i) in ACCESS_MODES"
+                    :key="m"
+                    type="button"
+                    class="bp-stair-col"
+                    :class="{ on: filters.access.includes(m) }"
+                    :style="{ '--i': i }"
+                    :aria-pressed="filters.access.includes(m)"
+                    @click="toggleAccess(m)"
+                  >
+                    <span class="bp-stair-head">
+                      <UiIcon :name="ACCESS_ICONS[m]" :size="16" />
+                      <span class="bp-stair-name">{{ t('browse.modes.' + m + '.name') }}</span>
+                      <span class="bp-stair-count">{{ modeCounts.get(m) }}</span>
+                    </span>
+                    <span
+                      v-for="c in CAPS_UP"
+                      :key="c"
+                      class="bp-stair-cell"
+                      :class="{ ok: can(m, c) }"
+                    >
+                      <UiIcon v-if="can(m, c)" name="check" :size="13" />
+                    </span>
+                    <span class="bp-stair-short">{{ t('browse.modes.' + m + '.short') }}</span>
+                  </button>
+                </div>
+              </section>
+
+              <aside class="bp-log">
+                <div class="bp-block-head">
+                  <h2>{{ t('browse.recent') }}</h2>
+                </div>
+                <ol class="bp-log-list">
+                  <li v-for="a in activity" :key="a.key">
+                    <span class="bp-av" :style="{ '--ah': a.hue }">
+                      <UiIcon :name="a.avatar" :size="12" />
+                    </span>
+                    <span class="bp-log-text">
+                      <button type="button" class="bp-log-who" @click="openProfile(a.who)">
+                        {{ a.name }}
+                      </button>
+                      {{ a.verb }}
+                      <button type="button" class="bp-log-what" @click="openProject(a.projectId)">
+                        {{ a.title }}
+                      </button>
+                    </span>
+                  </li>
+                </ol>
+              </aside>
+            </div>
+
+            <p class="bp-mock-note">
+              <UiIcon name="info" :size="14" />
+              <span>{{ t('browse.mockNote') }}</span>
+            </p>
+
+            <!-- ── Filter bar ──────────────────────────────────────────────── -->
             <div class="bp-filters">
               <div class="bp-genres">
                 <button
@@ -146,9 +267,8 @@
                   :aria-pressed="filters.genre === g"
                   @click="filters.genre = g"
                 >
-                  <UiIcon :name="GENRE_ICON[g]" :size="14" />
                   {{ t('browse.genres.' + g) }}
-                  <span class="bp-genre-n">{{ genreCount(g) }}</span>
+                  <span class="bp-genre-n">{{ genreCounts.get(g) }}</span>
                 </button>
               </div>
               <div class="bp-filter-right">
@@ -176,7 +296,7 @@
                   </option>
                 </select>
                 <label class="bp-sort">
-                  <UiIcon name="arrow-up-down" :size="14" />
+                  <UiIcon name="arrow-up-down" :size="13" />
                   <select
                     v-model="sortBy"
                     class="bp-select bare"
@@ -194,27 +314,44 @@
               </div>
             </div>
 
-            <!-- ── Discovery shelves (only when not searching) ─────────── -->
+            <!-- ── Discovery shelves (only when not searching) ─────────────── -->
             <template v-if="!filtering">
               <section class="bp-shelf">
                 <div class="bp-shelf-head">
-                  <h2>
-                    <UiIcon name="sparkles" :size="18" />
-                    {{ t('browse.shelves.forYou') }}
-                  </h2>
+                  <span class="bp-shelf-no">01</span>
+                  <h2>{{ t('browse.shelves.forYou') }}</h2>
                   <p>{{ t('browse.shelves.forYouHint') }}</p>
+                  <span class="bp-shelf-rule" aria-hidden="true"></span>
+                  <span class="bp-shelf-nav">
+                    <button
+                      type="button"
+                      class="bp-nav-btn"
+                      :aria-label="t('browse.scrollLeft')"
+                      :title="t('browse.scrollLeft')"
+                      @click="scrollRow(-1)"
+                    >
+                      <UiIcon name="chevron-left" :size="16" />
+                    </button>
+                    <button
+                      type="button"
+                      class="bp-nav-btn"
+                      :aria-label="t('browse.scrollRight')"
+                      :title="t('browse.scrollRight')"
+                      @click="scrollRow(1)"
+                    >
+                      <UiIcon name="chevron-right" :size="16" />
+                    </button>
+                  </span>
                 </div>
-                <div class="bp-row">
+                <div ref="rowRef" class="bp-row">
                   <BrowseCard
-                    v-for="(r, i) in recs"
+                    v-for="r in recs"
                     :key="r.project.id"
-                    class="bp-row-card"
                     :project="r.project"
                     :author="profileById.get(r.project.authorId)"
                     :liked="signals.isLiked(r.project.id)"
                     :saved="signals.isSaved(r.project.id)"
                     :reason="reasonText(r.reason)"
-                    :delay="i * 60"
                     compact
                     @open="openProject"
                     @like="signals.toggleLike"
@@ -226,35 +363,35 @@
 
               <section class="bp-shelf">
                 <div class="bp-shelf-head">
-                  <h2>
-                    <UiIcon name="library" :size="18" />
-                    {{ t('browse.shelves.collections') }}
-                  </h2>
+                  <span class="bp-shelf-no">02</span>
+                  <h2>{{ t('browse.shelves.collections') }}</h2>
                   <p>{{ t('browse.shelves.collectionsHint') }}</p>
+                  <span class="bp-shelf-rule" aria-hidden="true"></span>
                 </div>
                 <div class="bp-collections">
                   <button
-                    v-for="(c, i) in COLLECTIONS"
+                    v-for="c in COLLECTIONS"
                     :key="c.id"
                     type="button"
                     class="bp-coll"
-                    :style="{ '--h': c.hue, '--i': i }"
+                    :style="{ '--h': c.hue }"
                     @click="openCollection(c.id)"
                   >
-                    <UiIcon class="bp-coll-icon" :name="c.icon" :size="26" />
-                    <span class="bp-coll-title">{{ collTitle(c) }}</span>
-                    <span class="bp-coll-stack">
-                      <span
-                        v-for="(pid, j) in c.projectIds.slice(0, 5)"
-                        :key="pid"
-                        class="bp-coll-crest"
-                        :style="{ '--j': j, '--ch': projectById.get(pid).hue }"
-                        ><UiIcon :name="projectById.get(pid).crest" :size="15"
-                      /></span>
+                    <span class="bp-coll-top">
+                      <UiIcon class="bp-coll-icon" :name="c.icon" :size="18" />
+                      <span class="bp-coll-n">{{
+                        t('browse.results', { n: c.projectIds.length })
+                      }}</span>
                     </span>
-                    <span class="bp-coll-n">{{
-                      t('browse.results', { n: c.projectIds.length })
-                    }}</span>
+                    <span class="bp-coll-title">{{ collTitle(c) }}</span>
+                    <!-- the collection's trees as a strip of their own colours -->
+                    <span class="bp-coll-strip" aria-hidden="true">
+                      <i
+                        v-for="pid in c.projectIds"
+                        :key="pid"
+                        :style="{ '--ch': projectById.get(pid).hue }"
+                      ></i>
+                    </span>
                   </button>
                 </div>
               </section>
@@ -263,18 +400,17 @@
 
               <section class="bp-shelf">
                 <div class="bp-shelf-head">
-                  <h2>
-                    <UiIcon name="star" :size="18" />
-                    {{ t('browse.shelves.creators') }}
-                  </h2>
+                  <span class="bp-shelf-no">03</span>
+                  <h2>{{ t('browse.shelves.creators') }}</h2>
                   <p>{{ t('browse.shelves.creatorsHint') }}</p>
+                  <span class="bp-shelf-rule" aria-hidden="true"></span>
                 </div>
-                <div class="bp-row">
+                <div class="bp-creators">
                   <div
-                    v-for="(p, i) in creators"
+                    v-for="p in creators"
                     :key="p.id"
                     class="bp-creator"
-                    :style="{ '--h': p.hue, '--d': i * 50 + 'ms' }"
+                    :style="{ '--h': p.hue }"
                   >
                     <button
                       type="button"
@@ -282,20 +418,21 @@
                       :aria-label="p.displayName"
                       @click="openProfile(p.id)"
                     ></button>
-                    <span class="bp-creator-av"><UiIcon :name="p.avatar" :size="26" /></span>
-                    <span class="bp-creator-name">{{ p.displayName }}</span>
-                    <span class="bp-creator-handle">@{{ p.username }}</span>
-                    <span class="bp-creator-crests">
-                      <UiIcon
-                        v-for="tr in treesBy(p.id)"
-                        :key="tr.id"
-                        :name="tr.crest"
-                        :size="16"
-                      />
-                    </span>
-                    <span class="bp-creator-meta">
-                      {{ compactNum(p.followers + (signals.isFollowing(p.id) ? 1 : 0)) }}
-                      {{ t('browse.profile.followers') }}
+                    <span class="bp-creator-av"><UiIcon :name="p.avatar" :size="20" /></span>
+                    <span class="bp-creator-id">
+                      <span class="bp-creator-name">{{ p.displayName }}</span>
+                      <span class="bp-creator-meta">
+                        @{{ p.username }} ·
+                        {{ compactNum(p.followers + (signals.isFollowing(p.id) ? 1 : 0)) }}
+                        {{ t('browse.profile.followers') }}
+                      </span>
+                      <span class="bp-creator-trees" aria-hidden="true">
+                        <i
+                          v-for="tr in treesBy.get(p.id) || []"
+                          :key="tr.id"
+                          :style="{ '--ch': tr.hue }"
+                        ></i>
+                      </span>
                     </span>
                     <button
                       type="button"
@@ -304,7 +441,7 @@
                       :aria-pressed="signals.isFollowing(p.id)"
                       @click.stop="signals.toggleFollow(p.id)"
                     >
-                      <UiIcon :name="signals.isFollowing(p.id) ? 'check' : 'plus'" :size="14" />
+                      <UiIcon :name="signals.isFollowing(p.id) ? 'check' : 'plus'" :size="13" />
                       {{
                         signals.isFollowing(p.id)
                           ? t('browse.profile.following')
@@ -317,11 +454,10 @@
 
               <section class="bp-shelf">
                 <div class="bp-shelf-head">
-                  <h2>
-                    <UiIcon name="sprout" :size="18" />
-                    {{ t('browse.shelves.yours') }}
-                  </h2>
+                  <span class="bp-shelf-no">04</span>
+                  <h2>{{ t('browse.shelves.yours') }}</h2>
                   <p>{{ t('browse.shelves.yoursHint') }}</p>
+                  <span class="bp-shelf-rule" aria-hidden="true"></span>
                 </div>
                 <div class="bp-yours">
                   <button
@@ -333,7 +469,7 @@
                     @click="manageMine"
                   >
                     <span class="bp-mine-mode">
-                      <UiIcon :name="ACCESS_ICONS[p.access || 'glasshouse']" :size="20" />
+                      <UiIcon :name="ACCESS_ICONS[p.access || 'glasshouse']" :size="16" />
                     </span>
                     <span class="bp-mine-name">{{ defaultNameLabel(p.name) }}</span>
                     <span class="bp-mine-sub">
@@ -342,7 +478,7 @@
                     </span>
                   </button>
                   <button type="button" class="bp-mine add" @click="manageMine">
-                    <span class="bp-mine-mode"><UiIcon name="plus" :size="20" /></span>
+                    <span class="bp-mine-mode"><UiIcon name="plus" :size="16" /></span>
                     <span class="bp-mine-name">{{
                       myPublic.length ? t('browse.yoursManage') : t('browse.yoursEmpty')
                     }}</span>
@@ -354,21 +490,18 @@
               </section>
             </template>
 
-            <!-- ── Results ─────────────────────────────────────────────── -->
+            <!-- ── Results ─────────────────────────────────────────────────── -->
             <section class="bp-results">
-              <div class="bp-results-head">
+              <div class="bp-shelf-head">
+                <span v-if="!filtering" class="bp-shelf-no">05</span>
                 <h2>
-                  <template v-if="!filtering">
-                    <UiIcon name="trees" :size="18" />
-                    {{ t('browse.shelves.all') }}
-                  </template>
+                  <template v-if="!filtering">{{ t('browse.shelves.all') }}</template>
                   <template v-else-if="query.trim()">{{
                     t('browse.resultsFor', { n: results.length, q: query.trim() })
                   }}</template>
                   <template v-else>{{ t('browse.results', { n: results.length }) }}</template>
                 </h2>
                 <span v-if="activeCollection" class="bp-active-coll">
-                  <UiIcon :name="activeCollection.icon" :size="14" />
                   {{ collTitle(activeCollection) }}
                   <button
                     type="button"
@@ -379,34 +512,42 @@
                     <UiIcon name="x" :size="12" />
                   </button>
                 </span>
+                <span class="bp-shelf-rule" aria-hidden="true"></span>
                 <button v-if="filtering" type="button" class="bp-clear" @click="clearAll">
+                  <UiIcon name="x" :size="13" />
                   {{ t('browse.clear') }}
                 </button>
               </div>
-              <TransitionGroup v-if="results.length" name="bgrid" tag="div" class="bp-grid">
+              <div v-if="results.length" class="bp-grid" :class="{ intro }">
                 <template v-for="item in gridItems" :key="item.key">
                   <!-- Sponsored slot (free plans only) — card-shaped, in the flow -->
                   <AdSlot v-if="item.ad" placement="card" :seed="2" :exclude="['browse']" />
                   <BrowseCard
                     v-else
+                    class="bp-grid-card"
+                    :style="{ '--i': Math.min(item.i, 11) }"
                     :project="item.h.project"
                     :author="profileById.get(item.h.project.authorId)"
                     :liked="signals.isLiked(item.h.project.id)"
                     :saved="signals.isSaved(item.h.project.id)"
                     :hits="item.h.people"
-                    :delay="Math.min(item.i, 12) * 40"
                     @open="openProject($event, item.h.people)"
                     @like="signals.toggleLike"
                     @save="signals.toggleSave"
                     @author="openProfile"
                   />
                 </template>
-              </TransitionGroup>
+              </div>
               <div v-else class="bp-empty">
-                <UiIcon class="bp-empty-art" name="leaf" :size="52" :stroke="1.5" />
+                <svg class="bp-empty-art" viewBox="0 0 120 70" aria-hidden="true">
+                  <path d="M60 14v14M60 28 32 50M60 28l28 22" />
+                  <circle cx="60" cy="12" r="6" />
+                  <circle cx="30" cy="54" r="6" class="ghost" />
+                  <circle cx="90" cy="54" r="6" class="ghost" />
+                </svg>
                 <h3>{{ t('browse.emptyTitle') }}</h3>
                 <p>{{ t('browse.emptyBody') }}</p>
-                <button type="button" class="bp-clear" @click="clearAll">
+                <button type="button" class="bp-open-btn" @click="clearAll">
                   {{ t('browse.clear') }}
                 </button>
               </div>
@@ -448,6 +589,7 @@ import { defaultNameLabel } from '../lib/dataLabels'
 import BrowseCard from './browse/BrowseCard.vue'
 import BrowseDetail from './browse/BrowseDetail.vue'
 import CreatorProfile from './browse/CreatorProfile.vue'
+import MiniTree from './browse/MiniTree.vue'
 import AdSlot from './billing/AdSlot.vue'
 import InkBackdrop from './ui/InkBackdrop.vue'
 import SearchField from './ui/SearchField.vue'
@@ -464,7 +606,8 @@ import {
   matchesFilters,
   recommend,
   searchProjects,
-  sortProjects
+  sortProjects,
+  treeOf
 } from './browse/browseModel'
 import { useBrowseSignals } from './browse/browseSignals'
 
@@ -472,48 +615,46 @@ const store = useMainStore()
 const { t, locale } = useI18n()
 
 const GENRES = ['all', 'anime', 'tv', 'history', 'dynasty', 'sitcom', 'myth']
-const GENRE_ICON = {
-  all: 'layout-grid',
-  anime: 'sparkles',
-  tv: 'tv',
-  history: 'crown',
-  dynasty: 'scroll',
-  sitcom: 'sofa',
-  myth: 'zap'
-}
 const SIZES = ['any', 'cozy', 'clan', 'dynasty']
 const LANGS = ['any', 'en', 'zh-Hans', 'zh-Hant', 'ja']
 const SUGGESTIONS = ['Uchiha', '唐朝', 'Henry VIII', '@tudor_rose', '皆大歡喜', '慈禧', 'Zeus']
+// Capabilities bottom-up, so the filled cells climb left → right like stairs.
+const CAPS_UP = [...CAPABILITIES].reverse()
 
 const profileById = new Map(PROFILES.map((p) => [p.id, p]))
 const projectById = new Map(PROJECTS.map((p) => [p.id, p]))
+const treesBy = new Map()
+for (const p of PROJECTS) {
+  const list = treesBy.get(p.authorId)
+  if (list) list.push(p)
+  else treesBy.set(p.authorId, [p])
+}
 
-// Deterministic decoration so the page paints the same every time.
-const FIREFLIES = Array.from({ length: 18 }, (_, i) => {
-  const r = (n) => ((Math.sin(i * 97.13 + n * 13.7) + 1) / 2) % 1
-  return {
-    i,
-    style: {
-      left: `${(r(1) * 100).toFixed(1)}%`,
-      top: `${(r(2) * 100).toFixed(1)}%`,
-      animationDelay: `${(r(3) * 8).toFixed(2)}s`,
-      animationDuration: `${(7 + r(4) * 7).toFixed(2)}s`
-    }
-  }
-})
-const heroCrests = PROJECTS.slice(0, 10).map((p, i) => ({
-  glyph: p.crest,
-  size: 22 + ((i * 7) % 18),
-  style: {
-    left: `${6 + ((i * 37) % 88)}%`,
-    top: `${10 + ((i * 53) % 70)}%`,
-    animationDelay: `${i * 0.7}s`
-  }
-}))
+// The featured plate: staff picks first, then the trending trees, by likes.
+const FEATURED = [
+  ...PROJECTS.filter((p) => p.badge === 'staff').sort((a, b) => b.likes - a.likes),
+  ...PROJECTS.filter((p) => p.badge === 'trending').sort((a, b) => b.likes - a.likes)
+]
+if (!FEATURED.length) FEATURED.push(...PROJECTS.slice(0, 5))
 
 // ── Viewer signals ───────────────────────────────────────────────────────────
 // One store per account; follows sign-out / sign-in as a different user.
 const signals = computed(() => useBrowseSignals(store.authUser?.id || 'guest'))
+
+// ── Featured ─────────────────────────────────────────────────────────────────
+const featIdx = ref(0)
+const featDir = ref(1)
+const featured = computed(() => FEATURED[featIdx.value])
+const featuredTree = computed(() => treeOf(featured.value))
+const featuredAuthor = computed(() => profileById.get(featured.value.authorId) || null)
+const featuredLiked = computed(() => signals.value.isLiked(featured.value.id))
+const featuredSaved = computed(() => signals.value.isSaved(featured.value.id))
+const featuredLikes = computed(() => featured.value.likes + (featuredLiked.value ? 1 : 0))
+function stepFeatured(d) {
+  featDir.value = d
+  featIdx.value = (featIdx.value + d + FEATURED.length) % FEATURED.length
+}
+const pad = (n) => String(n).padStart(2, '0')
 
 // ── Query, filters, sort ─────────────────────────────────────────────────────
 const query = ref('')
@@ -594,17 +735,32 @@ const gridItems = computed(() => {
   return items
 })
 
-// Facet counts honour every other active filter.
-function genreCount(g) {
-  return searchHits.value.filter(
-    (h) => matchesFilters(h.project, { ...filters, genre: g }) && inCollection(h.project)
-  ).length
-}
-function modeCount(m) {
-  return searchHits.value.filter(
-    (h) => matchesFilters(h.project, { ...filters, access: [m] }) && inCollection(h.project)
-  ).length
-}
+// Facet counts honour every other active filter. Computed once per change
+// (not per render) — each is a pass over the search hits.
+const genreCounts = computed(() => {
+  const out = new Map()
+  for (const g of GENRES) {
+    out.set(
+      g,
+      searchHits.value.filter(
+        (h) => matchesFilters(h.project, { ...filters, genre: g }) && inCollection(h.project)
+      ).length
+    )
+  }
+  return out
+})
+const modeCounts = computed(() => {
+  const out = new Map()
+  for (const m of ACCESS_MODES) {
+    out.set(
+      m,
+      searchHits.value.filter(
+        (h) => matchesFilters(h.project, { ...filters, access: [m] }) && inCollection(h.project)
+      ).length
+    )
+  }
+  return out
+})
 function toggleAccess(m) {
   const i = filters.access.indexOf(m)
   if (i === -1) filters.access.push(m)
@@ -617,15 +773,6 @@ function clearAll() {
   collectionId.value = null
 }
 
-// Rotating placeholder: cycle through suggestions while the box is empty.
-const phIdx = ref(0)
-const placeholder = computed(() =>
-  searchFocused.value
-    ? t('browse.searchPh')
-    : `${t('browse.searchPh')}  —  ${SUGGESTIONS[phIdx.value]}`
-)
-const searchFocused = ref(false)
-
 // ── Shelves ──────────────────────────────────────────────────────────────────
 const creators = computed(() =>
   [...PROFILES].sort(
@@ -634,9 +781,6 @@ const creators = computed(() =>
       b.followers - a.followers
   )
 )
-function treesBy(id) {
-  return PROJECTS.filter((p) => p.authorId === id)
-}
 const myPublic = computed(() => store.projects.filter((p) => p.visibility === 'public'))
 function hueOf(p) {
   if (p.hue != null) return p.hue
@@ -661,12 +805,35 @@ function reasonText(r) {
       return t('browse.reasons.trending')
   }
 }
+const fmt = computed(
+  () => new Intl.NumberFormat(locale.value, { notation: 'compact', maximumFractionDigits: 1 })
+)
 function compactNum(n) {
-  return new Intl.NumberFormat(locale.value, {
-    notation: 'compact',
-    maximumFractionDigits: 1
-  }).format(n)
+  return fmt.value.format(n)
 }
+
+const rowRef = ref(null)
+function scrollRow(dir) {
+  const el = rowRef.value
+  if (el) el.scrollBy({ left: dir * el.clientWidth * 0.8, behavior: 'smooth' })
+}
+
+// Recent activity — a short static list (no timers, nothing animating).
+const activity = computed(() =>
+  ACTIVITY.slice(0, 6).map(([who, verb, pid], i) => {
+    const p = profileById.get(who)
+    return {
+      key: i,
+      who,
+      avatar: p.avatar,
+      hue: p.hue,
+      name: p.displayName,
+      verb: t('browse.activity.' + verb),
+      title: projectById.get(pid).title,
+      projectId: pid
+    }
+  })
+)
 
 // ── Dialogs ──────────────────────────────────────────────────────────────────
 const detailId = ref(null)
@@ -704,68 +871,39 @@ function manageMine() {
 // Detail / creator overlays sit on top: the page behind them is inert.
 const overlayOpen = computed(() => !!detailProject.value || !!profile.value)
 
-const rolling = ref(false)
 function surprise() {
-  if (rolling.value) return
   const pool = (results.value.length ? results.value.map((h) => h.project) : PROJECTS).filter(
     (p) => p.id !== detailId.value
   )
   const pick = pool[Math.floor(Math.random() * pool.length)]
-  rolling.value = true
-  setTimeout(() => {
-    rolling.value = false
-    if (pick) openProject(pick.id)
-  }, 650)
+  if (pick) openProject(pick.id)
 }
 
 function close() {
   store.toggleBrowsePage(false)
 }
 
-// ── Activity ticker ──────────────────────────────────────────────────────────
-const tickIdx = ref(0)
-const tickLine = computed(() => {
-  const [who, verb, pid] = ACTIVITY[tickIdx.value % ACTIVITY.length]
-  const p = profileById.get(who)
-  return {
-    avatar: p.avatar,
-    hue: p.hue,
-    name: p.displayName,
-    verb: t('browse.activity.' + verb),
-    title: projectById.get(pid).title,
-    projectId: pid
-  }
-})
-let timer = null
-const reduceMotion =
-  typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-function startTimers() {
-  stopTimers()
-  // An auto-rotating ticker is paused while hovered/focused and off under reduced motion.
-  if (reduceMotion || !store.browsePageOpen) return
-  timer = setInterval(() => {
-    tickIdx.value++
-    if (!query.value) phIdx.value = (phIdx.value + 1) % SUGGESTIONS.length
-  }, 3600)
-}
-function stopTimers() {
-  if (timer) clearInterval(timer)
-  timer = null
-}
-
 // ── Open / close & keys ──────────────────────────────────────────────────────
 const scrollRef = ref(null)
 const searchRef = ref(null)
+// The grid's staggered entrance plays once per opening, not on every filter.
+const intro = ref(false)
+let introTimer = null
+function endIntro() {
+  intro.value = false
+}
 watch(
   () => store.browsePageOpen,
   async (open) => {
-    if (!open) {
-      stopTimers()
-      return
-    }
-    detailId.value = null
+    clearTimeout(introTimer)
+    if (!open) return
+    // Back from a visit (Open tree → Back to Browse): reopen that tree's page.
+    const back = store.browseReturnId
+    store.browseReturnId = null
+    detailId.value = back && projectById.has(back) ? back : null
     profileId.value = null
-    startTimers()
+    intro.value = true
+    introTimer = setTimeout(endIntro, 1200)
     await nextTick()
     scrollRef.value?.scrollTo({ top: 0 })
   },
@@ -795,12 +933,20 @@ function onKeydown(e) {
 onMounted(() => window.addEventListener('keydown', onKeydown))
 onUnmounted(() => {
   window.removeEventListener('keydown', onKeydown)
-  stopTimers()
+  clearTimeout(introTimer)
 })
 </script>
 
 <style scoped>
+/* An editorial archive: a serif display face, hairline rules, numbered
+   sections, and the trees themselves as the artwork. Motion is one-shot
+   (the featured plate inks in, the grid rises once) and transform/opacity
+   only; nothing loops, so an idle page costs nothing. */
 .bp-root {
+  --bp-display: var(--font-ink-serif);
+  /* The bundled serif has no italic face: never let the browser fake one
+     (a slanted CJK title looks broken). Italic falls back to upright. */
+  font-synthesis-style: none;
   position: fixed;
   inset: 0;
   z-index: 240;
@@ -810,214 +956,104 @@ onUnmounted(() => {
   overflow: hidden;
 }
 
-/* ── Canopy (ambient) ─────────────────────────────────────────────────────── */
-.bp-canopy {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-}
-.bp-pool {
-  position: absolute;
-  width: 55vmax;
-  height: 55vmax;
-  border-radius: 50%;
-  filter: blur(80px);
-  opacity: 0.22;
-  animation: bp-drift 26s ease-in-out infinite alternate;
-}
-.bp-pool.a {
-  left: -15vmax;
-  top: -20vmax;
-  background: radial-gradient(circle, var(--accent), transparent 65%);
-}
-.bp-pool.b {
-  right: -20vmax;
-  top: 10vmax;
-  background: radial-gradient(circle, var(--green), transparent 65%);
-  animation-delay: -8s;
-}
-.bp-pool.c {
-  left: 25vmax;
-  bottom: -30vmax;
-  background: radial-gradient(circle, var(--accent-2), transparent 65%);
-  animation-delay: -16s;
-}
-@keyframes bp-drift {
-  to {
-    transform: translate(6vmax, 4vmax) scale(1.12);
-  }
-}
-.bp-fly {
-  position: absolute;
-  width: 4px;
-  height: 4px;
-  border-radius: 50%;
-  background: var(--amber);
-  box-shadow: 0 0 10px 3px rgba(245, 166, 35, 0.45);
-  opacity: 0;
-  animation: bp-fly 10s ease-in-out infinite;
-}
-@keyframes bp-fly {
-  0%,
-  100% {
-    opacity: 0;
-    transform: translate(0, 0);
-  }
-  20% {
-    opacity: 0.8;
-  }
-  50% {
-    opacity: 0.35;
-    transform: translate(30px, -40px);
-  }
-  80% {
-    opacity: 0.7;
-    transform: translate(-20px, -70px);
-  }
-}
-
 /* ── Top bar ──────────────────────────────────────────────────────────────── */
 .bp-topbar {
   position: relative;
   z-index: 2;
   display: flex;
   align-items: center;
-  gap: 14px;
-  padding: 12px 24px;
+  gap: 12px;
+  height: 52px;
+  padding: 0 22px;
   border-bottom: 1px solid var(--border);
-  background: var(--glass-strong);
-  backdrop-filter: blur(14px);
+  background: var(--surface);
 }
 .bp-back {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: var(--ctl-md);
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--t1);
-  font-weight: 700;
+  padding: 0 10px 0 6px;
+  border: none;
+  border-radius: var(--r-xs);
+  background: transparent;
+  color: var(--t2);
   font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
+}
+.bp-back:hover {
+  color: var(--t1);
+  background: var(--hover);
+}
+.bp-back-arrow {
+  transition: transform var(--dur-slow) var(--ease-out);
 }
 .bp-back:hover .bp-back-arrow {
   transform: translateX(-3px);
 }
-.bp-back-arrow {
-  transition: transform 0.2s var(--ease-out);
+.bp-sep {
+  width: 1px;
+  height: 20px;
+  background: var(--border-strong);
 }
 .bp-brand {
   display: inline-flex;
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
-  font-weight: 900;
-  font-size: 15px;
-  color: var(--t1);
-  white-space: nowrap;
-}
-.bp-ticker {
-  flex: 1;
   min-width: 0;
-  display: flex;
-  justify-content: center;
-}
-.bp-tick {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  max-width: 100%;
-  height: var(--ctl-md);
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--t2);
-  font-size: 12.5px;
-  cursor: pointer;
   white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
-.bp-tick b {
-  color: var(--t1);
-}
-.bp-tick em {
-  color: var(--accent-text);
-  font-style: normal;
-  font-weight: 700;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.bp-tick-av {
+.bp-mark {
   width: 20px;
   height: 20px;
-  flex-shrink: 0;
-  border-radius: 50%;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  align-self: center;
+  fill: var(--accent-strong);
+  stroke: var(--accent-text);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+}
+.bp-mark circle {
+  stroke: none;
+}
+.bp-brand-name {
+  font-family: var(--bp-display);
+  font-size: 19px;
+  font-weight: 600;
   color: var(--t1);
-  background: hsl(var(--ah, 220) 60% 50% / 0.22);
-  box-shadow: inset 0 0 0 1px hsl(var(--ah, 220) 60% 55% / 0.45);
 }
-.bp-tick-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--green);
-  box-shadow: 0 0 0 0 rgba(76, 175, 114, 0.6);
-  animation: bp-live 1.8s ease-out infinite;
-  flex-shrink: 0;
-}
-@keyframes bp-live {
-  70% {
-    box-shadow: 0 0 0 7px rgba(76, 175, 114, 0);
-  }
-}
-.tick-enter-active,
-.tick-leave-active {
-  transition:
-    opacity 0.3s ease,
-    transform 0.35s var(--ease-out);
-}
-.tick-enter-from {
-  opacity: 0;
-  transform: translateY(10px);
-}
-.tick-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
+.bp-brand-sub {
+  font-family: var(--bp-display);
+  font-style: italic;
+  font-size: 14px;
+  color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .bp-surprise {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   height: var(--ctl-md);
-  padding: 0 16px;
-  border-radius: var(--r-pill);
-  border: none;
-  color: var(--on-accent);
-  font-weight: 800;
+  margin-left: auto;
+  padding: 0 12px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--t1);
+  font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
-  box-shadow: var(--glow);
   white-space: nowrap;
-  transition: transform 0.2s var(--ease-spring);
 }
 .bp-surprise:hover {
-  transform: translateY(-1px) scale(1.03);
+  background: var(--hover);
 }
-.bp-surprise.rolling .bp-dice {
-  animation: bp-roll 0.65s var(--ease-out);
+.bp-surprise .ui-icon {
+  transition: transform var(--dur-slow) var(--ease-spring);
 }
-@keyframes bp-roll {
-  to {
-    transform: rotate(720deg) scale(1.3);
-  }
+.bp-surprise:hover .ui-icon {
+  transform: rotate(-12deg) scale(1.1);
 }
 
 /* ── Scroll + content ─────────────────────────────────────────────────────── */
@@ -1029,257 +1065,597 @@ onUnmounted(() => {
   overflow-x: hidden;
 }
 .bp-content {
-  max-width: 1320px;
+  max-width: 1260px;
   margin: 0 auto;
-  padding: 0 28px 60px;
+  padding: 0 28px 64px;
 }
 
-/* ── Hero ─────────────────────────────────────────────────────────────────── */
-.bp-hero {
-  position: relative;
-  text-align: center;
-  padding: 46px 0 26px;
-}
-.bp-hero-crests {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-}
-.bp-hero-crests span {
-  position: absolute;
-  color: var(--t2);
-  opacity: 0.16;
-  animation: bp-bob 7s ease-in-out infinite;
-  filter: saturate(0.8);
-}
-@keyframes bp-bob {
-  50% {
-    transform: translateY(-14px) rotate(8deg);
-    opacity: 0.28;
-  }
-}
-.bp-eyebrow {
-  position: relative;
-  margin: 0;
-  font-size: 12.5px;
-  font-weight: 900;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
-  color: var(--accent-text);
+/* ── Masthead ─────────────────────────────────────────────────────────────── */
+.bp-mast {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+  gap: 40px;
+  align-items: end;
+  padding: 36px 0 24px;
 }
 .bp-title {
-  position: relative;
-  margin: 8px 0 0;
-  font-size: clamp(30px, 5vw, 54px);
-  font-weight: 900;
-  letter-spacing: -0.02em;
-  line-height: 1.05;
-  background: linear-gradient(120deg, var(--t1) 20%, var(--accent) 55%, var(--accent-2) 80%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
+  margin: 0;
+  font-family: var(--bp-display);
+  font-size: clamp(32px, 4vw, 46px);
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  color: var(--t1);
 }
 .bp-subtitle {
-  position: relative;
-  max-width: 640px;
-  margin: 12px auto 0;
-  font-size: 15px;
-  line-height: 1.6;
+  max-width: 540px;
+  margin: 10px 0 0;
+  font-size: 14.5px;
+  line-height: 1.55;
   color: var(--t2);
 }
 .bp-search {
   position: relative;
-  max-width: 680px;
-  margin: 24px auto 0;
-  transition: transform 0.25s var(--ease-out);
-}
-.bp-search:focus-within {
-  transform: translateY(-1px);
 }
 .bp-search .bp-search-field {
-  --sf-h: 52px;
-  --sf-pad: 18px;
+  --sf-h: 48px;
 }
 .bp-search .bp-search-field :deep(.sf-input) {
-  padding-right: 56px;
-  border-radius: var(--r-pill);
+  padding-right: 44px;
+  border-radius: var(--r-sm);
   background: var(--surface);
-  border: 1px solid var(--border-strong);
-  box-shadow: var(--shadow);
+  border: 1px solid var(--control-border);
+  box-shadow: var(--shadow-sm);
   color: var(--t1);
-  font-size: 16px;
-  transition: box-shadow 0.25s ease;
+  font-size: 15px;
 }
 .bp-search .bp-search-field :deep(.sf-input:focus) {
-  border-color: var(--border-strong);
+  border-color: var(--accent);
   box-shadow:
-    var(--shadow-lg),
-    0 0 0 4px rgba(var(--accent-rgb), 0.22);
-}
-.bp-search .bp-search-field :deep(.sf-clear) {
-  right: 10px;
-  border-radius: 50%;
+    var(--shadow-sm),
+    0 0 0 3px rgba(var(--accent-rgb), 0.2);
 }
 .bp-kbd {
   position: absolute;
-  right: 16px;
+  right: 14px;
   top: 50%;
   transform: translateY(-50%);
   pointer-events: none;
 }
 .bp-try {
-  position: relative;
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  align-items: center;
-  gap: 6px;
-  margin-top: 14px;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin: 10px 0 0;
   font-size: 12.5px;
   color: var(--t3);
 }
-.bp-try-chip {
-  display: inline-flex;
-  align-items: center;
-  height: var(--ctl-sm);
-  padding: 0 11px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
-  color: var(--t2);
+.bp-try > span:first-child {
+  font-family: var(--bp-display);
+  font-style: italic;
+  font-size: 14px;
+  margin-right: 2px;
+}
+.bp-try-link {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--accent-text);
   font-size: 12.5px;
   cursor: pointer;
-  transition:
-    color var(--dur) ease,
-    border-color var(--dur) ease,
-    transform 0.2s var(--ease-spring);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb), 0.35);
+  text-underline-offset: 3px;
 }
-.bp-try-chip:hover {
-  color: var(--accent-text);
-  border-color: rgba(var(--accent-rgb), 0.5);
-  transform: translateY(-1px);
+.bp-try-link:hover {
+  text-decoration-color: currentColor;
 }
-.bp-mock-note {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  margin: 14px 0 0;
-  font-size: 12.5px;
-  color: var(--t3);
+.bp-try-item:not(:last-child)::after {
+  content: ',';
 }
 
-/* ── Ladder ───────────────────────────────────────────────────────────────── */
-.bp-ladder {
-  margin-top: 10px;
-  padding: 18px;
-  border-radius: var(--r-xl);
-  background: var(--glass-soft);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(10px);
-}
-.bp-ladder-head h2 {
-  margin: 0;
-  font-size: 16px;
-  font-weight: 900;
-  color: var(--t1);
-}
-.bp-ladder-head p {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: var(--t2);
-}
-.bp-ladder-steps {
+/* ── Featured plate ───────────────────────────────────────────────────────── */
+.bp-feature {
+  /* the plate's palette — light ink on a night plate by default */
+  --plate-hi: hsl(var(--h) 34% 20%);
+  --plate-lo: hsl(var(--h) 32% 9%);
+  --grid: rgba(255, 255, 255, 0.055);
+  --mt-plate: hsl(var(--h) 30% 12%);
+  --mt-line: hsl(var(--h) 55% 86% / 0.42);
+  --mt-strong: hsl(var(--h) 70% 88% / 0.78);
+  --mt-label: hsl(var(--h) 30% 92% / 0.82);
+  --mt-rule: hsl(var(--h) 40% 90% / 0.12);
+  --cap: hsl(var(--h) 30% 90% / 0.62);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
-  margin-top: 14px;
+  grid-template-columns: minmax(300px, 5fr) 7fr;
+  min-height: 400px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  overflow: hidden;
 }
-.bp-step {
-  position: relative;
+.bp-feature-text {
   display: flex;
   flex-direction: column;
-  align-items: flex-start;
-  gap: 3px;
-  padding: 14px 14px 12px;
-  border-radius: var(--r-lg);
-  border: 1px solid var(--border);
+  padding: 22px 28px 26px;
+  border-right: 1px solid var(--border);
+}
+.bp-kicker {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  margin-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+.bp-kicker-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.bp-kicker-count {
+  font-family: var(--bp-display);
+  font-size: 15px;
+  color: var(--t2);
+  font-variant-numeric: tabular-nums;
+}
+.bp-kicker-count i {
+  margin: 0 3px;
+  color: var(--t3);
+}
+.bp-kicker-nav,
+.bp-shelf-nav {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: auto;
+}
+.bp-nav-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 50%;
   background: var(--surface);
+  color: var(--t2);
+  cursor: pointer;
+  transition:
+    background var(--dur) ease,
+    color var(--dur) ease;
+}
+.bp-nav-btn:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.bp-feature-copy {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.bp-feature-title {
+  margin: 0;
+  font-family: var(--bp-display);
+  font-size: clamp(28px, 3vw, 40px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.012em;
+  color: var(--t1);
+}
+.bp-feature-era {
+  margin: 8px 0 0;
+  font-family: var(--bp-display);
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  color: var(--t2);
+}
+.bp-feature-blurb {
+  margin: 12px 0 0;
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--t2);
+}
+.bp-feature-author {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--t1);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bp-feature-author:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.bp-handle {
+  font-weight: 400;
+  color: var(--t3);
+}
+.bp-av {
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  color: var(--t1);
+  background: hsl(var(--ah, 220) 45% 50% / 0.2);
+  box-shadow: inset 0 0 0 1px hsl(var(--ah, 220) 45% 50% / 0.35);
+}
+.bp-feature-stats {
+  display: flex;
+  margin: auto 0 0;
+  padding-top: 20px;
+}
+.bp-feature-stats div {
+  padding: 0 18px;
+  border-left: 1px solid var(--border);
+}
+.bp-feature-stats div:first-child {
+  padding-left: 0;
+  border-left: none;
+}
+.bp-feature-stats dt {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--t3);
+}
+.bp-feature-stats dd {
+  margin: 2px 0 0;
+  font-family: var(--bp-display);
+  font-size: 30px;
+  font-weight: 500;
+  line-height: 1;
+  color: var(--t1);
+  font-variant-numeric: tabular-nums lining-nums;
+}
+.bp-feature-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+.bp-open-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--ctl-lg);
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--r-sm);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+}
+.bp-open-btn:hover {
+  filter: brightness(1.08);
+}
+.bp-open-arrow {
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.bp-open-btn:hover .bp-open-arrow {
+  transform: translateX(4px);
+}
+.bp-icon-btn {
+  display: inline-grid;
+  place-items: center;
+  width: var(--ctl-lg);
+  height: var(--ctl-lg);
+  padding: 0;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--t2);
+  cursor: pointer;
+}
+.bp-icon-btn:hover {
+  background: var(--hover);
+  color: var(--t1);
+}
+.bp-icon-btn .ui-icon {
+  transition: transform var(--dur-slow) var(--ease-spring);
+}
+.bp-icon-btn:active .ui-icon {
+  transform: scale(0.8);
+}
+.bp-icon-btn.on .ui-icon {
+  fill: currentColor;
+}
+.bp-icon-btn.like.on {
+  color: var(--danger-text);
+}
+.bp-icon-btn.save.on {
+  color: var(--accent-text);
+}
+
+.bp-feature-art {
+  position: relative;
+  margin: 0;
+  min-height: 320px;
+  background:
+    radial-gradient(circle, var(--grid) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    radial-gradient(120% 110% at 30% 0%, var(--plate-hi), var(--plate-lo) 78%);
+}
+.bp-feature-hit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: zoom-in;
+}
+.bp-feature-hit:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -4px;
+}
+.bp-feature-plate {
+  position: absolute;
+  inset: 34px 36px 52px;
+}
+.bp-feature-art figcaption {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: 16px;
+  font-family: var(--bp-display);
+  font-size: 14px;
+  color: var(--cap);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-theme='light'] .bp-feature,
+:root[data-theme='medieval'] .bp-feature {
+  --plate-hi: hsl(var(--h) 55% 98%);
+  --plate-lo: hsl(var(--h) 38% 90%);
+  --grid: hsl(var(--h) 30% 30% / 0.1);
+  --mt-plate: hsl(var(--h) 50% 97%);
+  --mt-line: hsl(var(--h) 30% 26% / 0.45);
+  --mt-strong: hsl(var(--h) 40% 24% / 0.8);
+  --mt-node: hsl(var(--h) 20% 26%);
+  --mt-m: #3d68b8;
+  --mt-f: #b8456f;
+  --mt-hit: #c98200;
+  --mt-label: hsl(var(--h) 30% 18% / 0.85);
+  --mt-rule: hsl(var(--h) 30% 30% / 0.18);
+  --cap: hsl(var(--h) 25% 25% / 0.7);
+}
+
+/* featured swap: the copy slides the way you stepped */
+.feat-next-enter-active,
+.feat-prev-enter-active {
+  transition:
+    opacity 0.28s ease,
+    transform 0.36s var(--ease-out);
+}
+.feat-next-leave-active,
+.feat-prev-leave-active {
+  transition:
+    opacity 0.14s ease,
+    transform 0.14s ease;
+}
+.feat-next-enter-from,
+.feat-prev-leave-to {
+  opacity: 0;
+  transform: translateX(18px);
+}
+.feat-next-leave-to,
+.feat-prev-enter-from {
+  opacity: 0;
+  transform: translateX(-18px);
+}
+
+/* ── Access staircase + log ───────────────────────────────────────────────── */
+.bp-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(260px, 4fr);
+  gap: 20px;
+  margin-top: 20px;
+}
+.bp-access,
+.bp-log {
+  padding: 18px 20px 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+.bp-block-head h2 {
+  margin: 0;
+  font-family: var(--bp-display);
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--t1);
+}
+.bp-block-head p {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+.bp-stair {
+  display: grid;
+  grid-template-columns: auto repeat(4, minmax(0, 1fr));
+  gap: 0 6px;
+  margin-top: 14px;
+}
+.bp-stair-labels,
+.bp-stair-col {
+  display: grid;
+  grid-template-rows: 46px repeat(4, 26px) auto;
+  row-gap: 4px;
+}
+.bp-stair-labels {
+  padding-right: 6px;
+}
+.bp-stair-label {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  font-size: 12px;
+  color: var(--t3);
+  white-space: nowrap;
+}
+.bp-stair-col {
+  padding: 0 0 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: transparent;
   color: var(--t1);
   cursor: pointer;
   text-align: left;
-  overflow: hidden;
-  /* Each rung sits a little higher than the last — a literal ladder. */
-  transform: translateY(calc((3 - var(--i)) * 4px));
   transition:
-    transform 0.3s var(--ease-spring),
-    border-color 0.2s ease,
-    box-shadow 0.2s ease;
+    background var(--dur) ease,
+    border-color var(--dur) ease;
 }
-.bp-step::after {
-  content: '';
-  position: absolute;
-  inset: auto 0 0 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
-  transform: scaleX(calc((var(--i) + 1) / 4));
-  transform-origin: left;
-  opacity: 0.55;
-}
-.bp-step:hover {
-  transform: translateY(calc((3 - var(--i)) * 4px - 3px));
-  box-shadow: var(--shadow);
-}
-.bp-step.on {
-  border-color: var(--accent);
-  background: var(--adim);
-  box-shadow: var(--glow);
-}
-.bp-step-icon {
-  color: var(--accent-text);
-  transition: transform 0.35s var(--ease-spring);
-}
-.bp-step:hover .bp-step-icon {
-  transform: scale(1.18) rotate(-8deg);
-}
-.bp-step-name {
-  font-size: 15px;
-  font-weight: 900;
-}
-.bp-step-short {
-  font-size: 12.5px;
-  color: var(--t2);
-}
-.bp-step-pips {
-  display: flex;
-  gap: 4px;
-  margin-top: 6px;
-}
-.bp-step-pips i {
-  width: 18px;
-  height: 5px;
-  border-radius: 3px;
+.bp-stair-col:hover {
   background: var(--elevated);
-  box-shadow: inset 0 0 0 1px var(--border-strong);
 }
-.bp-step-pips i.ok {
-  background: var(--green);
+.bp-stair-col.on {
+  border-color: rgba(var(--accent-rgb), 0.55);
+  background: rgba(var(--accent-rgb), 0.08);
+}
+.bp-stair-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  min-width: 0;
+  color: var(--accent-text);
+}
+.bp-stair-name {
+  min-width: 0;
+  font-family: var(--bp-display);
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--t1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-stair-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+}
+.bp-stair-cell {
+  display: grid;
+  place-items: center;
+  margin: 0 8px;
+  border-radius: 4px;
+  border: 1px dashed var(--border-strong);
+  color: var(--accent-text);
+}
+.bp-stair-cell.ok {
+  border: none;
+  background: rgba(var(--accent-rgb), calc(0.1 + var(--i) * 0.045));
+  box-shadow: inset 0 -2px 0 rgba(var(--accent-rgb), 0.35);
+}
+.bp-stair-col.on .bp-stair-cell.ok {
+  background: var(--accent-strong);
+  color: var(--on-accent);
   box-shadow: none;
 }
-.bp-step-count {
-  position: absolute;
-  top: 12px;
-  right: 12px;
+.bp-stair-short {
+  padding: 4px 8px 0;
   font-size: 12px;
-  font-weight: 800;
+  line-height: 1.35;
   color: var(--t2);
-  background: var(--elevated);
-  border-radius: var(--r-pill);
-  padding: 1px 8px;
 }
 
-/* ── Filters ──────────────────────────────────────────────────────────────── */
+.bp-log-list {
+  position: relative;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+/* a thread down the left: the log reads as a timeline */
+.bp-log-list::before {
+  content: '';
+  position: absolute;
+  left: 11.5px;
+  top: 10px;
+  bottom: 10px;
+  width: 1px;
+  background: var(--border-strong);
+}
+.bp-log-list li {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--t2);
+}
+.bp-log-list .bp-av {
+  background: var(--surface);
+  box-shadow:
+    0 0 0 3px var(--surface),
+    inset 0 0 0 1px hsl(var(--ah, 220) 45% 50% / 0.5);
+  color: hsl(var(--ah, 220) 45% 50%);
+}
+.bp-log-text {
+  min-width: 0;
+  padding-top: 2px;
+}
+.bp-log-who,
+.bp-log-what {
+  padding: 0;
+  border: none;
+  background: none;
+  font-size: 12.5px;
+  cursor: pointer;
+  text-align: left;
+}
+.bp-log-who {
+  color: var(--t1);
+  font-weight: 600;
+}
+.bp-log-what {
+  font-family: var(--bp-display);
+  font-size: 14px;
+  color: var(--accent-text);
+}
+.bp-log-who:hover,
+.bp-log-what:hover {
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.bp-mock-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--t3);
+}
+.bp-mock-note .ui-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--amber);
+}
+
+/* ── Filters: text tabs + controls, sticky ────────────────────────────────── */
 .bp-filters {
   position: sticky;
   top: 0;
@@ -1288,94 +1664,108 @@ onUnmounted(() => {
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px 16px;
   margin: 18px -28px 0;
-  padding: 12px 28px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(14px);
-  border-bottom: 1px solid var(--border);
+  padding: 0 28px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--border-strong);
 }
 .bp-genres {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  align-self: stretch;
 }
 .bp-genre {
+  position: relative;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  height: var(--ctl-md);
-  padding: 0 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
-  background: var(--surface);
+  gap: 5px;
+  height: 46px;
+  padding: 0 11px;
+  border: none;
+  background: transparent;
   color: var(--t2);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 13.5px;
+  font-weight: 600;
   cursor: pointer;
-  transition:
-    background var(--dur) ease,
-    color var(--dur) ease,
-    border-color var(--dur) ease;
+}
+.bp-genre::after {
+  content: '';
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: -1px;
+  height: 2px;
+  border-radius: 2px 2px 0 0;
+  background: var(--accent);
+  transform: scaleX(0);
+  transition: transform var(--dur-slow) var(--ease-out);
 }
 .bp-genre:hover {
   color: var(--t1);
-  background: var(--hover);
 }
 .bp-genre.on {
-  color: var(--on-accent);
-  background: var(--accent-strong);
-  border-color: var(--accent);
+  color: var(--t1);
+}
+.bp-genre.on::after {
+  transform: scaleX(1);
 }
 .bp-genre-n {
-  font-size: 12px;
+  font-size: 11.5px;
+  font-weight: 400;
   color: var(--t3);
-}
-.bp-genre.on .bp-genre-n {
-  color: inherit;
+  font-variant-numeric: tabular-nums;
 }
 .bp-filter-right {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
+  padding: 7px 0;
 }
 .bp-seg {
   display: inline-flex;
   align-items: stretch;
-  height: var(--ctl-md);
-  padding: 3px;
-  border-radius: var(--r-pill);
-  background: var(--elevated);
-  border: 1px solid var(--border);
+  height: var(--ctl-sm);
+  border-radius: var(--r-xs);
+  border: 1px solid var(--control-border);
+  overflow: hidden;
 }
 .bp-seg-btn {
   display: inline-flex;
   align-items: center;
-  padding: 0 11px;
+  padding: 0 10px;
   border: none;
-  border-radius: var(--r-pill);
-  background: transparent;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
   color: var(--t2);
-  font-size: 12.5px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
   cursor: pointer;
 }
+.bp-seg-btn:first-child {
+  border-left: none;
+}
+.bp-seg-btn:hover {
+  color: var(--t1);
+}
 .bp-seg-btn.on {
-  background: var(--surface);
-  color: var(--accent-text);
-  box-shadow: var(--shadow-sm);
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+.bp-seg-btn:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: -2px;
 }
 .bp-select {
   width: auto;
-  height: var(--ctl-md);
-  padding: 0 10px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
+  height: var(--ctl-sm);
+  padding: 0 8px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--control-border);
   background: var(--surface);
   color: var(--t1);
-  font-size: 13px;
-  font-weight: 600;
+  font-size: 12.5px;
   cursor: pointer;
 }
 .bp-select:focus-visible {
@@ -1386,158 +1776,171 @@ onUnmounted(() => {
   height: 100%;
   border: none;
   background: transparent;
-  padding-left: 2px;
+  padding-left: 0;
+  font-weight: 600;
 }
 .bp-sort {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  height: var(--ctl-md);
-  padding-left: 12px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
+  height: var(--ctl-sm);
+  padding-left: 8px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--control-border);
   background: var(--surface);
-  color: var(--t2);
-  font-size: 13px;
+  color: var(--t3);
 }
 
 /* ── Shelves ──────────────────────────────────────────────────────────────── */
-.bp-shelf {
-  margin-top: 30px;
-}
+.bp-shelf,
 .bp-ad-banner {
-  margin-top: 30px;
+  margin-top: 34px;
 }
 .bp-shelf-head {
   display: flex;
-  align-items: center;
-  gap: 12px;
+  align-items: baseline;
   flex-wrap: wrap;
-  margin-bottom: 12px;
+  gap: 4px 12px;
+  margin-bottom: 14px;
 }
-.bp-shelf-head h2,
-.bp-results-head h2 {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0;
-  font-size: 19px;
-  font-weight: 900;
-  color: var(--t1);
-}
-.bp-shelf-head h2 .ui-icon,
-.bp-results-head h2 .ui-icon {
+.bp-shelf-no {
+  font-family: var(--bp-display);
+  font-style: italic;
+  font-size: 15px;
   color: var(--accent-text);
+  font-variant-numeric: tabular-nums;
+}
+.bp-shelf-head h2 {
+  margin: 0;
+  font-family: var(--bp-display);
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--t1);
 }
 .bp-shelf-head p {
   margin: 0;
-  font-size: 13px;
-  color: var(--t2);
+  font-size: 12.5px;
+  color: var(--t3);
+}
+.bp-shelf-rule {
+  flex: 1;
+  min-width: 24px;
+  align-self: center;
+  height: 1px;
+  background: var(--border-strong);
+}
+.bp-shelf-nav {
+  align-self: center;
+  margin-left: 0;
 }
 .bp-row {
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: 232px;
-  gap: 14px;
+  gap: 16px;
   overflow-x: auto;
-  padding: 6px 4px 14px;
-  margin: 0 -4px;
+  padding: 2px 2px 14px;
+  margin: 0 -2px;
   scroll-snap-type: x proximity;
+  scrollbar-width: thin;
 }
 .bp-row > * {
   scroll-snap-align: start;
 }
 
+/* Collections: index folders — a tab, a title, and the trees as colour chips */
 .bp-collections {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-  gap: 12px;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 22px 14px;
+  padding-top: 10px;
 }
 .bp-coll {
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: 4px;
-  min-height: 128px;
-  padding: 14px;
-  border-radius: var(--r-lg);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  color: #fff;
+  gap: 6px;
+  min-height: 112px;
+  padding: 14px 14px 12px;
+  border: 1px solid var(--border);
+  border-radius: 0 var(--r-md) var(--r-md) var(--r-md);
+  background: var(--surface);
+  color: var(--t1);
   cursor: pointer;
   text-align: left;
-  overflow: hidden;
-  background:
-    radial-gradient(90% 120% at 100% 0%, hsl(calc(var(--h) + 40) 75% 50% / 0.55), transparent 60%),
-    linear-gradient(140deg, hsl(var(--h) 55% 18%), hsl(calc(var(--h) + 30) 50% 12%));
   box-shadow: var(--shadow-sm);
-  animation: bc-rise 0.5s var(--ease-out) both;
-  animation-delay: calc(var(--i) * 50ms);
-  transition:
-    transform 0.3s var(--ease-spring),
-    box-shadow 0.25s ease;
+  transition: transform var(--dur-slow) var(--ease-out);
 }
-@keyframes bc-rise {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
+/* the folder tab */
+.bp-coll::before {
+  content: '';
+  position: absolute;
+  left: -1px;
+  top: -10px;
+  width: 64px;
+  height: 10px;
+  border: 1px solid var(--border);
+  border-bottom: none;
+  border-radius: var(--r-xs) var(--r-xs) 0 0;
+  background: hsl(var(--h) 50% 50%);
 }
 .bp-coll:hover {
-  transform: translateY(-4px) rotate(-0.6deg);
-  box-shadow: var(--shadow-lg);
+  transform: translateY(-3px);
+}
+.bp-coll-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
 }
 .bp-coll-icon {
-  margin-bottom: 2px;
-}
-.bp-coll-title {
-  font-size: 15px;
-  font-weight: 900;
+  color: hsl(var(--h) 45% 50%);
 }
 .bp-coll-n {
-  font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.78);
+  font-size: 11.5px;
+  color: var(--t3);
 }
-.bp-coll-stack {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
+.bp-coll-title {
+  font-family: var(--bp-display);
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.15;
+}
+.bp-coll-strip {
   display: flex;
+  gap: 3px;
+  margin-top: auto;
+  width: 100%;
 }
-.bp-coll-crest {
-  width: 30px;
-  height: 30px;
-  margin-left: -9px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: hsl(var(--ch) 50% 20%);
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  transition: transform 0.3s var(--ease-spring);
-  transition-delay: calc(var(--j) * 30ms);
-}
-.bp-coll:hover .bp-coll-crest {
-  transform: translateY(-6px);
+.bp-coll-strip i {
+  flex: 1;
+  max-width: 28px;
+  height: 6px;
+  border-radius: 2px;
+  background: hsl(var(--ch) 45% 50%);
 }
 
+/* Creators */
+.bp-creators {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(340px, 100%), 1fr));
+  gap: 12px;
+}
 .bp-creator {
   position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 18px 14px 14px;
-  border-radius: var(--r-lg);
+  gap: 12px;
+  padding: 12px 14px;
   border: 1px solid var(--border);
+  border-radius: var(--r-md);
   background: var(--surface);
-  cursor: pointer;
-  text-align: center;
-  overflow: hidden;
-  animation: bc-rise 0.5s var(--ease-out) both;
-  animation-delay: var(--d);
-  transition:
-    transform 0.25s var(--ease-out),
-    box-shadow 0.25s ease;
+  transition: border-color var(--dur) ease;
+}
+.bp-creator:hover {
+  border-color: hsl(var(--h) 45% 50% / 0.6);
 }
 .bp-creator-open {
   position: absolute;
@@ -1551,138 +1954,133 @@ onUnmounted(() => {
 }
 .bp-creator-open:focus-visible {
   outline: 2px solid var(--focus-color);
-  outline-offset: -3px;
-}
-.bp-creator-follow {
-  position: relative;
-  z-index: 2;
-}
-.bp-creator::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 54px;
-  background: linear-gradient(
-    120deg,
-    hsl(var(--h) 65% 50% / 0.35),
-    hsl(calc(var(--h) + 50) 65% 55% / 0.2)
-  );
-}
-.bp-creator:hover {
-  transform: translateY(-3px);
-  box-shadow: var(--shadow);
+  outline-offset: -2px;
 }
 .bp-creator-av {
-  position: relative;
-  width: 56px;
-  height: 56px;
+  width: 44px;
+  height: 44px;
+  flex-shrink: 0;
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: hsl(var(--h) 60% 50%);
-  background: var(--surface);
+  color: hsl(var(--h) 50% 45%);
+  background: hsl(var(--h) 45% 50% / 0.12);
   box-shadow:
-    0 0 0 3px var(--surface),
-    0 0 0 5px hsl(var(--h) 65% 55% / 0.55);
-  transition: transform 0.35s var(--ease-spring);
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px hsl(var(--h) 50% 50% / 0.55);
+  transition: transform var(--dur-slow) var(--ease-spring);
 }
 .bp-creator:hover .bp-creator-av {
-  transform: rotate(-10deg) scale(1.08);
+  transform: rotate(-8deg);
+}
+.bp-creator-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
 }
 .bp-creator-name {
-  margin-top: 6px;
-  font-size: 14px;
-  font-weight: 800;
+  font-family: var(--bp-display);
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.2;
   color: var(--t1);
-  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.bp-creator-handle {
-  font-size: 12.5px;
-  color: var(--t2);
-}
-.bp-creator-crests {
-  display: flex;
-  gap: 6px;
-  margin-top: 4px;
-  color: var(--t2);
-}
 .bp-creator-meta {
   font-size: 12px;
   color: var(--t3);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bp-creator-trees {
+  display: flex;
+  gap: 3px;
+  margin-top: 5px;
+}
+.bp-creator-trees i {
+  width: 16px;
+  height: 4px;
+  border-radius: 2px;
+  background: hsl(var(--ch) 45% 50%);
 }
 .bp-creator-follow {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 6px;
+  gap: 4px;
   height: var(--ctl-sm);
-  margin-top: 8px;
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  border: 1px solid rgba(var(--accent-rgb), 0.5);
-  background: var(--adim);
-  color: var(--accent-text);
-  font-weight: 800;
-  font-size: 12.5px;
+  padding: 0 10px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--control-border);
+  background: var(--surface);
+  color: var(--t1);
+  font-weight: 600;
+  font-size: 12px;
   cursor: pointer;
 }
-.bp-creator-follow.on {
-  border-color: var(--border);
+.bp-creator-follow:hover {
   background: var(--elevated);
+}
+.bp-creator-follow.on {
+  border-color: transparent;
   color: var(--t2);
+  background: var(--elevated);
 }
 
 .bp-yours {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
   gap: 12px;
 }
 .bp-mine {
   display: grid;
-  grid-template-columns: 40px 1fr;
+  grid-template-columns: 34px 1fr;
   grid-template-rows: auto auto;
   column-gap: 10px;
   align-items: center;
-  padding: 12px 14px;
-  border-radius: var(--r-lg);
+  padding: 11px 14px;
+  border-radius: var(--r-md);
   border: 1px solid var(--border);
-  background:
-    linear-gradient(120deg, hsl(var(--h, 220) 60% 50% / 0.12), transparent 70%), var(--surface);
+  border-left: 3px solid hsl(var(--h, 220) 45% 50%);
+  background: var(--surface);
   color: var(--t1);
   cursor: pointer;
   text-align: left;
-  transition: transform 0.25s var(--ease-out);
 }
 .bp-mine:hover {
-  transform: translateY(-2px);
+  background: var(--hover);
 }
 .bp-mine.add {
-  border-style: dashed;
+  border: 1px dashed var(--border-strong);
   background: transparent;
 }
 .bp-mine-mode {
   grid-row: span 2;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-md);
+  width: 34px;
+  height: 34px;
+  border-radius: var(--r-xs);
   display: grid;
   place-items: center;
   color: var(--accent-text);
   background: var(--elevated);
 }
 .bp-mine-name {
-  font-weight: 800;
-  font-size: 13.5px;
+  font-family: var(--bp-display);
+  font-weight: 600;
+  font-size: 16px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 .bp-mine-sub {
-  font-size: 12.5px;
-  color: var(--t2);
+  font-size: 12px;
+  color: var(--t3);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1690,148 +2088,153 @@ onUnmounted(() => {
 
 /* ── Results ──────────────────────────────────────────────────────────────── */
 .bp-results {
-  margin-top: 34px;
-  scroll-margin-top: 80px;
-}
-.bp-results-head {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-bottom: 14px;
+  margin-top: 38px;
+  scroll-margin-top: 64px;
 }
 .bp-active-coll {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: var(--ctl-md);
-  padding: 0 5px 0 12px;
-  border-radius: var(--r-pill);
-  background: var(--adim);
+  align-self: center;
+  height: var(--ctl-xs);
+  padding: 0 4px 0 9px;
+  border-radius: var(--r-xs);
+  background: rgba(var(--accent-rgb), 0.12);
   color: var(--t1);
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12.5px;
+  font-weight: 600;
 }
 .bp-active-coll button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 24px;
-  height: 24px;
+  width: 18px;
+  height: 18px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: 3px;
   border: none;
-  background: var(--surface);
+  background: transparent;
   color: var(--t2);
   cursor: pointer;
+}
+.bp-active-coll button:hover {
+  background: var(--hover);
+  color: var(--t1);
 }
 .bp-clear {
   display: inline-flex;
   align-items: center;
-  height: var(--ctl-md);
-  margin-left: auto;
-  padding: 0 14px;
-  border-radius: var(--r-pill);
-  border: 1px solid var(--border);
+  gap: 4px;
+  align-self: center;
+  height: var(--ctl-sm);
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: var(--r-xs);
   background: var(--surface);
-  color: var(--t2);
-  font-weight: 700;
-  font-size: 13px;
+  color: var(--t1);
+  font-size: 12.5px;
+  font-weight: 600;
   cursor: pointer;
 }
 .bp-clear:hover {
-  color: var(--accent-text);
+  background: var(--hover);
 }
 .bp-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(268px, 100%), 1fr));
+  gap: 20px 18px;
 }
-.bgrid-move {
-  transition: transform 0.4s var(--ease-out);
+/* Off-screen cards skip style, layout and paint until scrolled near. */
+.bp-grid-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 310px;
 }
-/* Filtered-out cards leave at once: the survivors glide (bgrid-move) and new
-   ones rise in. No leave animation — the card's own entrance animation would
-   otherwise make Vue wait for an animationend that never comes. */
-.bgrid-leave-active {
-  display: none;
-  animation: none;
-  transition: none;
+.bp-grid.intro > .bp-grid-card {
+  animation: bp-rise 0.5s var(--ease-out) backwards;
+  animation-delay: calc(var(--i) * 45ms + 120ms);
+}
+@keyframes bp-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
 }
 .bp-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
-  padding: 60px 20px;
+  padding: 44px 20px 52px;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-lg);
   text-align: center;
   color: var(--t2);
 }
 .bp-empty-art {
-  color: var(--t3);
-  animation: bp-fall 3s ease-in-out infinite;
+  width: 120px;
+  height: 70px;
+  fill: var(--accent-strong);
+  stroke: var(--t3);
+  stroke-width: 2;
+  stroke-linecap: round;
 }
-@keyframes bp-fall {
-  50% {
-    transform: translateY(8px) rotate(24deg);
-  }
+.bp-empty-art circle {
+  stroke: none;
+}
+.bp-empty-art circle.ghost {
+  fill: none;
+  stroke: var(--t3);
+  stroke-dasharray: 3 3;
 }
 .bp-empty h3 {
-  margin: 6px 0 0;
+  margin: 14px 0 0;
+  font-family: var(--bp-display);
+  font-size: 22px;
+  font-weight: 600;
   color: var(--t1);
 }
 .bp-empty p {
-  margin: 0 0 8px;
+  margin: 6px 0 16px;
   font-size: 13px;
-}
-.bp-empty .bp-clear {
-  margin-left: 0;
 }
 
 /* ── Page & dialog transitions ────────────────────────────────────────────── */
 .bpage-enter-active {
   transition:
-    opacity 0.32s ease,
-    transform 0.42s var(--ease-out);
+    opacity 0.22s ease,
+    transform 0.32s var(--ease-out);
 }
 .bpage-leave-active {
-  transition:
-    opacity 0.22s ease,
-    transform 0.22s ease;
+  transition: opacity 0.15s ease;
 }
 .bpage-enter-from {
   opacity: 0;
-  transform: translateY(24px) scale(0.99);
+  transform: translateY(12px);
 }
 .bpage-leave-to {
   opacity: 0;
-  transform: scale(1.015);
 }
 .bd-modal-enter-active,
 .bd-modal-leave-active {
-  transition: opacity 0.25s ease;
+  transition: opacity 0.18s ease;
 }
 .bd-modal-enter-active :deep(.bd-panel),
 .bd-modal-leave-active :deep(.bd-panel) {
-  transition: transform 0.35s var(--ease-out);
+  transition: transform 0.28s var(--ease-out);
 }
 .bd-modal-enter-from,
 .bd-modal-leave-to {
   opacity: 0;
 }
 .bd-modal-enter-from :deep(.bd-panel) {
-  transform: translateY(30px) scale(0.97);
-}
-.bd-modal-leave-to :deep(.bd-panel) {
-  transform: scale(0.98);
+  transform: translateY(18px) scale(0.985);
 }
 .cp-drawer-enter-active,
 .cp-drawer-leave-active {
-  transition: opacity 0.25s ease;
+  transition: opacity 0.2s ease;
 }
 .cp-drawer-enter-active :deep(.cp-drawer),
 .cp-drawer-leave-active :deep(.cp-drawer) {
-  transition: transform 0.35s var(--ease-out);
+  transition: transform 0.3s var(--ease-out);
 }
 .cp-drawer-enter-from,
 .cp-drawer-leave-to {
@@ -1842,248 +2245,251 @@ onUnmounted(() => {
   transform: translateX(100%);
 }
 
-@media (max-width: 900px) {
-  .bp-ladder-steps {
-    grid-template-columns: repeat(2, 1fr);
+@media (max-width: 1020px) {
+  .bp-mast {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 18px;
   }
-  .bp-step {
-    transform: none;
+  .bp-feature {
+    grid-template-columns: minmax(0, 1fr);
   }
-  .bp-ticker {
-    display: none;
+  .bp-feature-text {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .bp-pair {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 640px) {
   .bp-topbar {
-    padding: 10px 16px;
-    gap: 8px;
+    padding: 0 14px;
   }
-  .bp-brand {
+  .bp-brand-sub {
     display: none;
-  }
-  .bp-surprise {
-    margin-left: auto;
   }
   .bp-content {
     padding: 0 16px 40px;
   }
+  .bp-mast {
+    padding-top: 22px;
+  }
+  .bp-feature-text {
+    padding: 18px 18px 20px;
+  }
+  .bp-feature-stats div {
+    padding: 0 12px;
+  }
+  .bp-feature-stats dd {
+    font-size: 24px;
+  }
+  /* the row labels go; each column still reads as a little stack of ticks */
+  .bp-stair {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0 4px;
+  }
+  .bp-stair-labels {
+    display: none;
+  }
+  .bp-stair-col {
+    /* a fixed head row so every column's ticks line up */
+    grid-template-rows: 76px repeat(4, 22px) auto;
+  }
+  .bp-stair-head {
+    flex-wrap: wrap;
+    align-content: flex-start;
+    gap: 2px 4px;
+    padding: 6px 6px 4px;
+  }
+  .bp-stair-name {
+    font-size: 13px;
+    white-space: normal;
+    line-height: 1.15;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+  }
+  .bp-stair-count {
+    margin-left: 0;
+  }
+  .bp-stair-cell {
+    margin: 0 6px;
+  }
+  .bp-stair-short {
+    padding: 4px 6px 0;
+    font-size: 11.5px;
+  }
   .bp-filters {
-    margin: 14px -16px 0;
-    padding: 10px 16px;
+    margin: 16px -16px 0;
+    padding: 0 16px;
   }
   .bp-genres {
     flex-wrap: nowrap;
     overflow-x: auto;
     width: 100%;
-    padding-bottom: 2px;
   }
   .bp-genre {
     flex-shrink: 0;
   }
-  .bp-hero {
-    padding-top: 28px;
-  }
-  .bp-grid {
-    grid-template-columns: 1fr;
+  .bp-grid,
+  .bp-creators {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .bp-pool,
-  .bp-fly,
-  .bp-hero-crests span,
-  .bp-empty-art,
-  .bp-tick-dot {
+  .bp-grid.intro > .bp-grid-card {
     animation: none;
   }
+  .bpage-enter-active,
+  .bpage-leave-active,
+  .feat-next-enter-active,
+  .feat-prev-enter-active,
+  .feat-next-leave-active,
+  .feat-prev-leave-active,
+  .bd-modal-enter-active,
+  .bd-modal-leave-active,
+  .cp-drawer-enter-active,
+  .cp-drawer-leave-active {
+    transition: none;
+  }
+  .bp-coll,
+  .bp-creator-av {
+    transition: none;
+  }
+  .bp-coll:hover,
+  .bp-creator:hover .bp-creator-av {
+    transform: none;
+  }
+}
+
+/* ── Medieval: Roman capitals for the display face ──────────────────────── */
+:root[data-theme='medieval'] .bp-root {
+  --bp-display: var(--font-caps);
 }
 
 /* ── 水墨 ink theme ───────────────────────────────────────────────────────
    The community forest as an album of paintings on rice paper (<InkBackdrop>
-   replaces the canopy and fireflies). Collections become hue-tinted washes,
-   panels sit in narrow silk mounts, the hero title is brushed. */
-:root[data-theme='ink'] .bp-canopy,
-:root[data-theme='ink'] .bp-hero-crests,
-:root[data-theme='medieval'] .bp-canopy,
-:root[data-theme='medieval'] .bp-hero-crests {
-  display: none;
+   paints the backdrop). Panels sit in narrow silk mounts, titles are brushed;
+   the featured plate becomes a painting on paper with the tree in ink. */
+:root[data-theme='ink'] .bp-root {
+  --bp-display: var(--font-brush);
 }
 :root[data-theme='ink'] .bp-topbar {
   background: color-mix(in srgb, var(--surface) 70%, transparent);
   border-bottom-color: rgba(48, 36, 20, 0.16);
-  backdrop-filter: none;
+}
+:root[data-theme='ink'] .bp-title,
+:root[data-theme='ink'] .bp-feature-title,
+:root[data-theme='ink'] .bp-shelf-head h2,
+:root[data-theme='ink'] .bp-block-head h2,
+:root[data-theme='ink'] .bp-brand-name,
+:root[data-theme='ink'] .bp-coll-title,
+:root[data-theme='ink'] .bp-creator-name,
+:root[data-theme='ink'] .bp-mine-name,
+:root[data-theme='ink'] .bp-stair-name,
+:root[data-theme='ink'] .bp-empty h3,
+:root[data-theme='ink'] .bp-feature-stats dd {
+  font-weight: 400;
+}
+:root[data-theme='ink'] .bp-brand-sub,
+:root[data-theme='ink'] .bp-feature-era,
+:root[data-theme='ink'] .bp-try > span:first-child,
+:root[data-theme='ink'] .bp-log-what,
+:root[data-theme='ink'] .bp-shelf-no,
+:root[data-theme='ink'] .bp-kicker-count,
+:root[data-theme='ink'] .bp-feature-stats dd,
+:root[data-theme='ink'] .bp-feature-art figcaption {
+  font-family: var(--font-ink-serif);
 }
 :root[data-theme='ink'] .bp-back,
-:root[data-theme='ink'] .bp-tick,
-:root[data-theme='ink'] .bp-try-chip,
-:root[data-theme='ink'] .bp-genre,
+:root[data-theme='ink'] .bp-surprise,
 :root[data-theme='ink'] .bp-seg,
-:root[data-theme='ink'] .bp-seg-btn,
 :root[data-theme='ink'] .bp-select,
+:root[data-theme='ink'] .bp-sort,
 :root[data-theme='ink'] .bp-clear,
 :root[data-theme='ink'] .bp-active-coll,
 :root[data-theme='ink'] .bp-creator-follow,
+:root[data-theme='ink'] .bp-open-btn,
+:root[data-theme='ink'] .bp-icon-btn,
 :root[data-theme='ink'] .bp-mine {
   border-radius: 3px 5px 4px 6px / 5px 3px 6px 4px;
   font-family: var(--font-ink-label);
 }
-:root[data-theme='ink'] .bp-brand {
-  font-family: var(--font-brush);
-  font-size: 19px;
-  font-weight: 400;
+:root[data-theme='ink'] .bp-genre,
+:root[data-theme='ink'] .bp-try-link,
+:root[data-theme='ink'] .bp-kicker-label {
+  font-family: var(--font-ink-label);
 }
-:root[data-theme='ink'] .bp-surprise {
-  border-radius: 2px 4px 3px 5px / 4px 2px 5px 3px;
+:root[data-theme='ink'] .bp-open-btn {
   background:
     var(--ink-paper-light, none) center / 256px 256px,
     var(--accent-strong);
   background-blend-mode: multiply, normal;
   box-shadow: inset 0 0 0 1px rgba(90, 15, 10, 0.3);
-  font-family: var(--font-ink-label);
-  color: var(--on-accent);
-}
-:root[data-theme='ink'] .bp-eyebrow {
-  font-family: var(--font-ink-label);
-  font-weight: 600;
-  font-variant: small-caps;
-  text-transform: lowercase;
-  letter-spacing: 0.14em;
-  font-size: 13px;
-}
-:root[data-theme='ink'] .bp-title {
-  font-family: var(--font-brush);
-  font-weight: 400;
-  font-size: clamp(40px, 6vw, 66px);
-  letter-spacing: 0.01em;
-  background: none;
-  color: var(--t1);
-}
-:root[data-theme='ink'] .bp-subtitle {
-  font-size: 16px;
-  font-style: italic;
 }
 :root[data-theme='ink'] .bp-search .bp-search-field :deep(.sf-input) {
   border-radius: 3px;
   border-color: var(--ink-mount-line);
   background: rgba(255, 251, 240, 0.8);
-  font-size: 17px;
   box-shadow:
     0 0 0 3px var(--ink-silk),
-    0 0 0 4px rgba(58, 42, 22, 0.2),
-    var(--shadow);
+    0 0 0 4px rgba(58, 42, 22, 0.2);
 }
 :root[data-theme='ink'] .bp-search .bp-search-field :deep(.sf-input:focus) {
   box-shadow:
     0 0 0 3px var(--ink-silk),
-    0 0 0 4px rgba(179, 53, 42, 0.45),
-    var(--shadow-lg);
+    0 0 0 4px rgba(179, 53, 42, 0.45);
 }
-:root[data-theme='ink'] .bp-ladder {
-  border-radius: 2px;
-  border-color: var(--ink-mount-line);
-  background: var(--ink-sheet), var(--surface);
-  background-size: 512px 512px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  box-shadow:
-    0 0 0 3px var(--ink-silk),
-    0 0 0 4px rgba(58, 42, 22, 0.2),
-    0 8px 20px rgba(60, 40, 15, 0.12);
-}
-:root[data-theme='ink'] .bp-ladder-head h2,
-:root[data-theme='ink'] .bp-shelf-head h2,
-:root[data-theme='ink'] .bp-results-head h2,
-:root[data-theme='ink'] .bp-empty h3 {
-  font-family: var(--font-brush);
-  font-size: 22px;
-  font-weight: 400;
-}
-:root[data-theme='ink'] .bp-step {
-  border-radius: 2px;
-  background: rgba(255, 251, 240, 0.6);
-  border-color: rgba(48, 36, 20, 0.18);
-}
-:root[data-theme='ink'] .bp-step::after {
-  height: 5px;
-  background: var(--accent);
-  -webkit-mask: var(--ink-underline) center / 100% 100% no-repeat;
-  mask: var(--ink-underline) center / 100% 100% no-repeat;
-}
-:root[data-theme='ink'] .bp-step.on {
-  background: rgba(179, 53, 42, 0.06);
-  box-shadow: inset 0 0 0 1px rgba(179, 53, 42, 0.3);
-}
-:root[data-theme='ink'] .bp-step-name {
-  font-family: var(--font-brush);
-  font-size: 17px;
-  font-weight: 400;
-}
-:root[data-theme='ink'] .bp-step-pips i {
-  border-radius: 1px;
-}
-:root[data-theme='ink'] .bp-filters {
-  background: color-mix(in srgb, var(--surface) 94%, transparent);
-  backdrop-filter: none;
-  border-color: rgba(48, 36, 20, 0.16);
-}
-:root[data-theme='ink'] .bp-genre.on {
-  background: var(--accent-strong);
-  border-color: transparent;
-  color: var(--on-accent);
-}
-/* collections: a pale wash of their hue on paper, brushed titles */
-:root[data-theme='ink'] .bp-coll {
-  border-radius: 2px;
-  border: 1px solid var(--ink-mount-line);
-  color: var(--t1);
-  background:
-    radial-gradient(90% 120% at 100% 0%, hsl(var(--h) 35% 50% / 0.22), transparent 62%),
-    radial-gradient(80% 90% at 0% 100%, hsl(calc(var(--h) + 30) 25% 40% / 0.12), transparent 60%),
-    var(--ink-sheet), var(--surface);
-  background-size:
-    100% 100%,
-    100% 100%,
-    512px 512px;
-  box-shadow:
-    0 0 0 3px var(--ink-silk),
-    0 0 0 4px rgba(58, 42, 22, 0.2),
-    var(--shadow-sm);
-}
-:root[data-theme='ink'] .bp-coll-title {
-  font-family: var(--font-brush);
-  font-size: 19px;
-  font-weight: 400;
-}
-:root[data-theme='ink'] .bp-coll-crest {
-  border-radius: 3px;
-  background: var(--surface);
-  border-color: rgba(48, 36, 20, 0.25);
-  color: var(--t2);
-}
+:root[data-theme='ink'] .bp-feature,
+:root[data-theme='ink'] .bp-access,
+:root[data-theme='ink'] .bp-log,
+:root[data-theme='ink'] .bp-coll,
 :root[data-theme='ink'] .bp-creator {
   border-radius: 2px;
   border-color: var(--ink-mount-line);
   background: var(--ink-sheet), var(--surface);
   background-size: 512px 512px;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
   box-shadow:
     0 0 0 3px var(--ink-silk),
-    0 0 0 4px rgba(58, 42, 22, 0.2),
-    0 8px 20px rgba(60, 40, 15, 0.12);
+    0 0 0 4px rgba(58, 42, 22, 0.2);
 }
-:root[data-theme='ink'] .bp-creator::before {
-  opacity: 0.35;
+:root[data-theme='ink'] .bp-feature {
+  --mt-plate: #efe7d4;
+  --mt-line: rgba(28, 26, 23, 0.45);
+  --mt-strong: rgba(179, 53, 42, 0.7);
+  --mt-node: #2b2722;
+  --mt-m: #3d5a73;
+  --mt-f: #a2496a;
+  --mt-hit: #b3352a;
+  --mt-label: rgba(28, 26, 23, 0.82);
+  --mt-rule: rgba(28, 26, 23, 0.14);
+  --cap: rgba(28, 26, 23, 0.6);
+}
+:root[data-theme='ink'] .bp-feature-art {
+  background:
+    radial-gradient(80% 70% at 30% 20%, hsl(var(--h) 35% 55% / 0.16), transparent 62%),
+    var(--ink-landscape, none) center bottom / auto 55% repeat-x,
+    #efe7d4;
+}
+:root[data-theme='ink'] .bp-feature-text {
+  border-right-color: var(--ink-mount-line);
+}
+:root[data-theme='ink'] .bp-coll::before {
+  border-radius: 2px 2px 0 0;
+  border-color: var(--ink-mount-line);
+  background: hsl(var(--h) 30% 45%);
+}
+:root[data-theme='ink'] .bp-stair-cell.ok {
+  border-radius: 1px;
+}
+:root[data-theme='ink'] .bp-filters {
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  border-color: rgba(48, 36, 20, 0.2);
 }
 :root[data-theme='ink'] .bp-creator-av {
   border-radius: 4px 6px 3px 7px / 6px 3px 7px 4px;
   color: var(--t1);
-}
-:root[data-theme='ink'] .bp-creator-name,
-:root[data-theme='ink'] .bp-mine-name {
-  font-family: var(--font-brush);
-  font-size: 17px;
-  font-weight: 400;
 }
 :root[data-theme='ink'] .bp-mine {
   background: rgba(255, 251, 240, 0.55);

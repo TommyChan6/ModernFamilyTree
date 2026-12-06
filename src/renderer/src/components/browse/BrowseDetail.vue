@@ -11,7 +11,6 @@
       <!-- ── Hero band ────────────────────────────────────────────────────── -->
       <header class="bd-hero">
         <div class="bd-hero-sky"></div>
-        <UiIcon class="bd-hero-crest" :name="project.crest" :size="110" :stroke="1.25" />
         <button
           type="button"
           class="bd-close"
@@ -59,13 +58,28 @@
             }}</span>
             <div class="bd-hero-actions">
               <button
+                v-if="explorable"
+                type="button"
+                class="bd-open"
+                :title="t('browse.detail.openTreeHint')"
+                :disabled="busy === 'open'"
+                @click="openTree"
+              >
+                <span v-if="busy === 'open'" class="bd-spin"></span>
+                <UiIcon v-else name="maximize-2" :size="16" />
+                {{ t('browse.detail.openTree') }}
+              </button>
+              <span v-else class="bd-preview-only" :title="t('browse.capsNo.view')">
+                <UiIcon name="lock" :size="14" />
+                {{ t('browse.detail.previewOnly') }}
+              </span>
+              <button
                 type="button"
                 class="bd-heart"
-                :class="{ on: liked, pop: likePop }"
+                :class="{ on: liked }"
                 :title="liked ? t('browse.card.unlike') : t('browse.card.like')"
                 :aria-pressed="liked"
-                @click="like"
-                @animationend="likePop = false"
+                @click="signals.toggleLike(project.id)"
               >
                 <UiIcon name="heart" :size="16" />
                 <span>{{ compactNum(project.likes + (liked ? 1 : 0)) }}</span>
@@ -120,6 +134,17 @@
                 <button type="button" class="bd-tool wide" @click="treeRef?.fit()">
                   <UiIcon name="maximize" :size="14" />
                   {{ t('browse.detail.fit') }}
+                </button>
+                <button
+                  v-if="explorable"
+                  type="button"
+                  class="bd-tool wide open"
+                  :title="t('browse.detail.openTreeHint')"
+                  :disabled="busy === 'open'"
+                  @click="openTree"
+                >
+                  <UiIcon name="maximize-2" :size="14" />
+                  {{ t('browse.detail.openTree') }}
                 </button>
               </div>
               <div class="bd-legend">
@@ -233,19 +258,21 @@
                 </div>
               </div>
               <ul class="bd-caps">
-                <li v-for="c in CAPABILITIES" :key="c" :class="{ ok: can(project.access, c) }">
+                <li v-for="c in CAPABILITIES" :key="c" :class="{ ok: allows(c) }">
                   <span class="bd-cap-mark">
-                    <UiIcon :name="can(project.access, c) ? 'check' : 'lock'" :size="14" />
+                    <UiIcon :name="allows(c) ? 'check' : 'lock'" :size="14" />
                   </span>
                   <span class="bd-cap-name">{{ t('browse.caps.' + c) }}</span>
                   <span class="bd-cap-note">
-                    {{
-                      can(project.access, c) ? t('browse.capsYes.' + c) : t('browse.capsNo.' + c)
-                    }}
+                    {{ allows(c) ? t('browse.capsYes.' + c) : t('browse.capsNo.' + c) }}
                   </span>
                 </li>
               </ul>
               <div class="bd-actions">
+                <button v-if="explorable" type="button" class="bd-act" @click="openTree">
+                  <UiIcon name="maximize-2" :size="16" />
+                  {{ t('browse.detail.openTree') }}
+                </button>
                 <button
                   v-if="can(project.access, 'export')"
                   type="button"
@@ -312,7 +339,7 @@
                 {{ t('browse.detail.facts') }}
               </h3>
               <ul class="bd-facts">
-                <li v-for="f in facts" :key="f.key" :style="{ '--i': facts.indexOf(f) }">
+                <li v-for="f in facts" :key="f.key">
                   <span class="bd-fact-icon"><UiIcon :name="f.icon" :size="16" /></span>
                   <span>{{ t('browse.facts.' + f.key, { name: f.name, n: f.n }) }}</span>
                 </li>
@@ -383,13 +410,12 @@
           <h3>{{ t('browse.detail.similar') }}</h3>
           <div class="bd-similar-row">
             <BrowseCard
-              v-for="(p, i) in similar"
+              v-for="p in similar"
               :key="p.id"
               :project="p"
               :author="profileById.get(p.authorId)"
               :liked="signals.isLiked(p.id)"
               :saved="signals.isSaved(p.id)"
-              :delay="i * 60"
               compact
               @open="emit('open', $event)"
               @like="signals.toggleLike($event)"
@@ -420,6 +446,7 @@ import {
   ACCESS_ICONS,
   CAPABILITIES,
   can,
+  canExplore,
   fold,
   funFacts,
   relsOf,
@@ -458,11 +485,15 @@ const graftCopy = computed(() => {
   return id ? store.projects.find((p) => p.id === id) || null : null
 })
 
+// The owner lets visitors open the whole tree (read-only) — or only preview it.
+const explorable = computed(() => canExplore(props.project))
+/** Capability rows: 'view' (Explore) follows the owner's open-tree switch. */
+const allows = (cap) => (cap === 'view' ? explorable.value : can(props.project.access, cap))
+
 const treeRef = ref(null)
 const selectedId = ref(null)
 const castQuery = ref('')
 const busy = ref(null)
-const likePop = ref(false)
 const draft = ref('')
 
 // A new project in the same dialog (a "similar" click) starts fresh.
@@ -560,11 +591,6 @@ function postComment() {
   draft.value = ''
 }
 
-function like() {
-  if (!liked.value) likePop.value = true
-  props.signals.toggleLike(props.project.id)
-}
-
 function nowStr() {
   const d = new Date()
   const pad = (n) => String(n).padStart(2, '0')
@@ -613,6 +639,32 @@ async function openCopy(projectId) {
   await store.switchProject(projectId)
 }
 
+// Open the whole tree in the app's own views, read-only (store.visitTree —
+// the viewer's projects are untouched; api/visit.ts refuses every edit). The
+// store closes the Browse page once the visit has loaded.
+async function openTree() {
+  if (!explorable.value || busy.value) return
+  busy.value = 'open'
+  const file = toProjectFile(props.project, author.value, nowStr())
+  const portraits = props.project.people
+    .map((p, i) => [i, portrait(p[0])])
+    .filter(([, url]) => !!url)
+  const res = await store.visitTree({
+    file,
+    portraits,
+    meta: {
+      browseId: props.project.id,
+      title: props.project.title,
+      author: author.value?.username || null,
+      canExport: can(props.project.access, 'export')
+    }
+  })
+  busy.value = null
+  if (!res.success) {
+    toast(t('browse.detail.openFailed', { error: res.error }), { tone: 'error' })
+  }
+}
+
 // Co-editing needs the hosted backend; the request/approval is simulated.
 function join() {
   const id = props.project.id
@@ -631,8 +683,7 @@ function join() {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: rgba(6, 8, 16, 0.55);
-  backdrop-filter: blur(6px);
+  background: rgba(6, 8, 16, 0.6);
 }
 .bd-panel {
   width: min(1180px, 100%);
@@ -641,7 +692,7 @@ function join() {
   flex-direction: column;
   background: var(--bg);
   border: 1px solid var(--border-strong);
-  border-radius: var(--r-xl);
+  border-radius: var(--r-sm);
   box-shadow: var(--shadow-lg);
   overflow: hidden;
 }
@@ -660,28 +711,8 @@ function join() {
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(80% 140% at 10% 0%, hsl(calc(var(--h) + 40) 75% 45% / 0.6), transparent 60%),
-    radial-gradient(
-      60% 120% at 100% 100%,
-      hsl(calc(var(--h) - 40) 70% 45% / 0.55),
-      transparent 60%
-    ),
-    linear-gradient(120deg, hsl(var(--h) 55% 14%), hsl(calc(var(--h) + 35) 50% 20%));
-}
-.bd-hero-crest {
-  position: absolute;
-  right: 60px;
-  top: 50%;
-  color: hsl(var(--h) 70% 82%);
-  opacity: 0.35;
-  transform: translateY(-50%) rotate(-10deg);
-  animation: bd-float 6s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes bd-float {
-  50% {
-    transform: translateY(-56%) rotate(-4deg);
-  }
+    radial-gradient(circle, rgba(255, 255, 255, 0.05) 1px, transparent 1.5px) 0 0 / 18px 18px,
+    radial-gradient(120% 140% at 20% 0%, hsl(var(--h) 34% 22%), hsl(var(--h) 32% 10%) 80%);
 }
 .bd-close {
   position: absolute;
@@ -693,9 +724,9 @@ function join() {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(10, 12, 22, 0.45);
+  background: rgba(0, 0, 0, 0.3);
   color: #fff;
   cursor: pointer;
 }
@@ -717,10 +748,10 @@ function join() {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
+  padding: 2px 7px;
+  border-radius: 3px;
   font-size: 12px;
-  font-weight: 700;
+  font-weight: 600;
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.18);
 }
@@ -729,10 +760,11 @@ function join() {
 }
 .bd-title {
   margin: 2px 0 0;
-  font-size: clamp(22px, 3vw, 32px);
-  font-weight: 900;
-  letter-spacing: -0.01em;
-  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.4);
+  font-family: var(--font-ink-serif);
+  font-size: clamp(26px, 3vw, 36px);
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.012em;
 }
 .bd-blurb {
   margin: 0;
@@ -751,10 +783,10 @@ function join() {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 12px 4px 4px;
-  border-radius: var(--r-pill);
+  padding: 4px 10px 4px 4px;
+  border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(10, 12, 22, 0.35);
+  background: rgba(0, 0, 0, 0.25);
   color: #fff;
   cursor: pointer;
   text-align: left;
@@ -806,19 +838,50 @@ function join() {
   align-items: center;
   gap: 6px;
   height: var(--ctl-md);
-  padding: 0 14px;
-  border-radius: var(--r-pill);
+  padding: 0 12px;
+  border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(10, 12, 22, 0.4);
+  background: rgba(0, 0, 0, 0.25);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  transition: transform 0.2s var(--ease-spring);
 }
 .bd-heart:hover,
 .bd-save:hover {
-  transform: translateY(-1px);
+  background: rgba(0, 0, 0, 0.4);
+}
+.bd-open {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ctl-md);
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid transparent;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+  font-weight: 700;
+  font-size: 13px;
+  cursor: pointer;
+}
+.bd-open:hover:not(:disabled) {
+  filter: brightness(1.1);
+}
+.bd-open:disabled {
+  cursor: progress;
+}
+.bd-preview-only {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: var(--ctl-md);
+  padding: 0 12px;
+  border-radius: 4px;
+  border: 1px dashed rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 13px;
+  font-weight: 600;
 }
 .bd-heart.on .ui-icon,
 .bd-save.on .ui-icon {
@@ -831,14 +894,6 @@ function join() {
 .bd-save.on {
   background: rgba(245, 166, 35, 0.3);
   border-color: rgba(245, 166, 35, 0.6);
-}
-.bd-heart.pop {
-  animation: bd-pop 0.5s var(--ease-spring);
-}
-@keyframes bd-pop {
-  35% {
-    transform: scale(1.18) rotate(-4deg);
-  }
 }
 
 /* ── Body ─────────────────────────────────────────────────────────────────── */
@@ -862,13 +917,13 @@ function join() {
 .bd-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--r-lg);
+  border-radius: var(--r-xs);
   padding: 14px 16px;
 }
 .bd-card h3 {
   margin: 0 0 10px;
   font-size: 14px;
-  font-weight: 800;
+  font-weight: 700;
   color: var(--t1);
   display: flex;
   align-items: center;
@@ -879,7 +934,7 @@ function join() {
   font-weight: 700;
   color: var(--t2);
   background: var(--elevated);
-  border-radius: var(--r-pill);
+  border-radius: 4px;
   padding: 1px 8px;
 }
 .bd-muted {
@@ -893,14 +948,9 @@ function join() {
 .bd-tree {
   position: relative;
   height: 470px;
-  border-radius: var(--r-lg);
+  border-radius: var(--r-xs);
   overflow: hidden;
-  background:
-    radial-gradient(70% 60% at 50% 0%, hsl(var(--h) 60% 30% / 0.55), transparent 70%),
-    radial-gradient(1px 1px at 20% 30%, rgba(255, 255, 255, 0.5), transparent),
-    radial-gradient(1px 1px at 70% 60%, rgba(255, 255, 255, 0.4), transparent),
-    radial-gradient(1px 1px at 40% 80%, rgba(255, 255, 255, 0.35), transparent),
-    linear-gradient(180deg, hsl(var(--h) 40% 10%), hsl(calc(var(--h) + 30) 35% 7%));
+  background: hsl(var(--h) 22% 12%);
   border: 1px solid var(--border);
 }
 .bd-tree-tools {
@@ -918,13 +968,12 @@ function join() {
   min-width: var(--ctl-sm);
   height: var(--ctl-sm);
   padding: 0;
-  border-radius: var(--r-sm);
+  border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(10, 12, 22, 0.55);
+  background: rgba(0, 0, 0, 0.55);
   color: #fff;
-  font-weight: 700;
+  font-weight: 600;
   cursor: pointer;
-  backdrop-filter: blur(6px);
 }
 .bd-tool.wide {
   padding: 0 10px;
@@ -932,6 +981,15 @@ function join() {
 }
 .bd-tool:hover {
   background: rgba(10, 12, 22, 0.8);
+}
+.bd-tool.open {
+  border-color: transparent;
+  background: var(--accent-strong);
+  color: var(--on-accent);
+}
+.bd-tool.open:hover {
+  background: var(--accent-strong);
+  filter: brightness(1.1);
 }
 .bd-legend {
   position: absolute;
@@ -942,10 +1000,9 @@ function join() {
   gap: 10px;
   font-size: 11.5px;
   color: rgba(255, 255, 255, 0.75);
-  background: rgba(10, 12, 22, 0.5);
-  padding: 5px 10px;
-  border-radius: var(--r-pill);
-  backdrop-filter: blur(6px);
+  background: rgba(0, 0, 0, 0.55);
+  padding: 4px 8px;
+  border-radius: 4px;
   pointer-events: none;
 }
 .bd-legend span {
@@ -986,9 +1043,8 @@ function join() {
   max-height: calc(100% - 20px);
   overflow-y: auto;
   padding: 14px;
-  border-radius: var(--r-lg);
-  background: var(--glass-soft);
-  backdrop-filter: blur(14px);
+  border-radius: var(--r-xs);
+  background: var(--surface);
   border: 1px solid var(--border-strong);
   box-shadow: var(--shadow);
   color: var(--t1);
@@ -1163,8 +1219,8 @@ function join() {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 10px 3px 3px;
-  border-radius: var(--r-pill);
+  padding: 3px 8px 3px 3px;
+  border-radius: 4px;
   border: 1px solid var(--border);
   background: var(--elevated);
   color: var(--t1);
@@ -1215,14 +1271,6 @@ function join() {
 /* Access */
 .bd-access {
   position: relative;
-  overflow: hidden;
-}
-.bd-access::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 3px;
-  background: linear-gradient(90deg, var(--accent), var(--accent-2));
 }
 .bd-access-head {
   display: flex;
@@ -1307,21 +1355,17 @@ function join() {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: var(--ctl-lg);
-  padding: 0 16px;
-  border-radius: var(--r-md);
-  border: 1px solid var(--border-strong);
+  height: var(--ctl-md);
+  padding: 0 14px;
+  border-radius: 4px;
+  border: 1px solid var(--control-border);
   background: var(--elevated);
   color: var(--t1);
-  font-weight: 800;
+  font-weight: 600;
   font-size: 13px;
   cursor: pointer;
-  transition:
-    transform 0.2s var(--ease-spring),
-    background var(--dur) ease;
 }
 .bd-act:hover:not(:disabled) {
-  transform: translateY(-1px);
   background: var(--hover);
 }
 .bd-act:disabled {
@@ -1331,11 +1375,11 @@ function join() {
 .bd-act.primary {
   border-color: transparent;
   color: var(--on-accent);
-  background: linear-gradient(135deg, var(--accent-strong), var(--accent-strong-2));
-  box-shadow: var(--glow);
+  background: var(--accent-strong);
 }
 .bd-act.primary:hover:not(:disabled) {
-  background: linear-gradient(135deg, var(--accent-hover), var(--accent-2));
+  background: var(--accent-strong);
+  filter: brightness(1.08);
 }
 .bd-act.grove {
   border-color: rgba(76, 175, 114, 0.5);
@@ -1350,18 +1394,17 @@ function join() {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  height: var(--ctl-lg);
-  padding: 0 14px;
-  border-radius: var(--r-md);
+  height: var(--ctl-md);
+  padding: 0 12px;
+  border-radius: 4px;
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
   background: var(--elevated);
   color: var(--t2);
 }
 .bd-grove.member {
   color: var(--green);
   background: rgba(76, 175, 114, 0.14);
-  animation: bd-pop 0.5s var(--ease-spring);
 }
 .bd-spin {
   width: 12px;
@@ -1387,14 +1430,15 @@ function join() {
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 10px 4px;
-  border-radius: var(--r-md);
+  padding: 8px 4px;
+  border-radius: var(--r-xs);
   background: var(--surface);
   border: 1px solid var(--border);
 }
 .bd-stat-num {
-  font-size: 18px;
-  font-weight: 900;
+  font-size: 17px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   color: var(--t1);
 }
 .bd-stat-label {
@@ -1417,14 +1461,6 @@ function join() {
   align-items: center;
   font-size: 13px;
   color: var(--t1);
-  animation: bd-slide 0.4s var(--ease-out) both;
-  animation-delay: calc(var(--i) * 60ms);
-}
-@keyframes bd-slide {
-  from {
-    opacity: 0;
-    transform: translateX(8px);
-  }
 }
 .bd-fact-icon {
   width: 30px;
@@ -1444,8 +1480,8 @@ function join() {
 }
 .bd-group {
   font-size: 12.5px;
-  padding: 3px 10px;
-  border-radius: var(--r-pill);
+  padding: 2px 8px;
+  border-radius: 4px;
   background: var(--adim);
   color: var(--t1);
 }
@@ -1578,11 +1614,6 @@ button.bd-c-name:hover {
   .bd-hero {
     padding: 18px 16px 14px;
   }
-  .bd-hero-crest {
-    width: 70px;
-    height: 70px;
-    right: 20px;
-  }
   .bd-hero-actions {
     margin-left: 0;
   }
@@ -1595,13 +1626,6 @@ button.bd-c-name:hover {
   }
   .bd-similar {
     padding: 8px 16px 20px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .bd-hero-crest,
-  .bd-facts li {
-    animation: none;
   }
 }
 
@@ -1624,10 +1648,6 @@ button.bd-c-name:hover {
     ),
     var(--ink-landscape, none) right bottom / auto 90% repeat-x,
     linear-gradient(180deg, #f3ecdc, #e9dfc8);
-}
-:root[data-theme='ink'] .bd-hero-crest {
-  color: var(--t1);
-  opacity: 0.18;
 }
 :root[data-theme='ink'] .bd-close {
   border-radius: 3px;
