@@ -130,6 +130,13 @@ export const useMainStore = defineStore('main', () => {
   const userPageOpen = ref(false) // the full-screen profile / account page
   const projectsPageOpen = ref(false) // the full-screen Projects library page
   const browsePageOpen = ref(false) // the full-screen Browse (community trees) page
+  // The full-screen Documentation page and the topic it shows ('' = its home).
+  const docsPageOpen = ref(false)
+  const docsTopic = ref('')
+  /** Any full-screen page covering the workspace (views pause their hotkeys). */
+  const fullPageOpen = computed(
+    () => userPageOpen.value || projectsPageOpen.value || browsePageOpen.value || docsPageOpen.value
+  )
   // A read-only VISIT of someone else's shared tree (opened from Browse; see
   // api/visit.ts). null when the viewer is in their own project, else
   // { project, browseId, title, author, returnProjectId, returnView }.
@@ -688,6 +695,7 @@ export const useMainStore = defineStore('main', () => {
     userPageOpen.value = false
     projectsPageOpen.value = false
     browsePageOpen.value = false
+    docsPageOpen.value = false
     pricingOpen.value = false
     billingStatus.value = null
     await runWithCurtain(
@@ -805,6 +813,7 @@ export const useMainStore = defineStore('main', () => {
     userPageOpen.value = false
     projectsPageOpen.value = false
     browsePageOpen.value = false
+    docsPageOpen.value = false
     pricingOpen.value = false
     billingStatus.value = null
     const supabase = await sbClient()
@@ -2076,11 +2085,17 @@ export const useMainStore = defineStore('main', () => {
     relPopup.value = null
   }
 
-  function openForm(person = null) {
+  // Pending links a NEW person's form opens with ("Add child of X" from a
+  // context menu): [{ personId, defKey, dir }] — dir is the side the EXISTING
+  // person takes (PersonForm's intent semantics: 'a' = role_a, 'b' = role_b,
+  // 'sym'). PersonForm consumes it when it populates.
+  const formPreset = ref(null)
+  function openForm(person = null, { links = null } = {}) {
     if (readOnly.value) {
       notifyReadOnly()
       return
     }
+    formPreset.value = !person && Array.isArray(links) && links.length ? links : null
     editingPerson.value = person || null
     formOpen.value = true
   }
@@ -2164,6 +2179,17 @@ export const useMainStore = defineStore('main', () => {
 
   function toggleBrowsePage(open) {
     browsePageOpen.value = typeof open === 'boolean' ? open : !browsePageOpen.value
+  }
+
+  /** Open the Documentation page, optionally on a topic (docs/docsCatalog.ts
+   *  id, or 'topic#section'). Other full-screen pages step aside. */
+  function openDocs(topic = '') {
+    docsTopic.value = typeof topic === 'string' ? topic : ''
+    appSettingsOpen.value = false
+    docsPageOpen.value = true
+  }
+  function closeDocs() {
+    docsPageOpen.value = false
   }
 
   // ── Visits (read-only tours of shared trees — api/visit.ts) ───────────────
@@ -2627,6 +2653,12 @@ export const useMainStore = defineStore('main', () => {
     toggleProjectsPage,
     browsePageOpen,
     toggleBrowsePage,
+    docsPageOpen,
+    docsTopic,
+    openDocs,
+    closeDocs,
+    fullPageOpen,
+    formPreset,
     visiting,
     readOnly,
     visitTree,

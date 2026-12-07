@@ -85,6 +85,9 @@
 </template>
 
 <script setup>
+import { defaultNameLabel } from '../lib/dataLabels'
+import { DOC_TOPICS } from './docs/docsCatalog'
+import { promptRenameProject } from '../lib/menus'
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import { useModalA11y } from '../lib/a11y'
 import { useMainStore } from '../store/index.js'
@@ -259,14 +262,40 @@ const commands = computed(() => {
     keywords: [t('topbar.settings')],
     run: () => store.openAppSettings('general')
   })
+  if (!store.readOnly && store.activeProject) {
+    list.push({
+      id: 'rename-project',
+      icon: 'pencil',
+      label: t('ctx.project.rename'),
+      keywords: [t('topbar.projects'), defaultNameLabel(store.activeProject.name)],
+      run: () => promptRenameProject(store.activeProjectId)
+    })
+  }
+  list.push({
+    id: 'docs',
+    icon: 'book-open',
+    label: t('docs.page.open'),
+    keywords: [t('commands.help'), t('docs.page.eyebrow')],
+    keys: '?',
+    run: () => store.openDocs()
+  })
   list.push({
     id: 'shortcuts',
     icon: 'keyboard',
     label: t('help.shortcuts.title'),
     keywords: [t('commands.help')],
-    keys: '?',
-    run: () => store.openAppSettings('help')
+    run: () => store.openDocs('shortcuts#global')
   })
+  // Every handbook topic, findable by its title and summary.
+  for (const tp of DOC_TOPICS) {
+    list.push({
+      id: 'docs:' + tp.id,
+      icon: tp.icon,
+      label: t('ctx.learnAbout', { topic: t(`docs.topics.${tp.id}.title`) }),
+      keywords: [t(`docs.topics.${tp.id}.title`), t(`docs.topics.${tp.id}.summary`)],
+      run: () => store.openDocs(tp.id)
+    })
+  }
   return list
 })
 

@@ -1,9 +1,15 @@
 <template>
-  <div class="scene-tabs" @wheel.stop>
+  <div class="scene-tabs" @wheel.stop @contextmenu="onStripMenu">
     <span class="st-label">{{ label || t('scenes.label') }}</span>
     <div class="st-chips" role="group" :aria-label="label || t('scenes.label')">
       <TransitionGroup name="stpill">
-        <div v-for="s in scenes" :key="s.id" class="st-chip" :class="{ active: s.id === activeId }">
+        <div
+          v-for="s in scenes"
+          :key="s.id"
+          class="st-chip"
+          :class="{ active: s.id === activeId }"
+          :data-scene-id="s.id"
+        >
           <input
             v-if="renamingId === s.id"
             ref="renameRef"
@@ -70,6 +76,9 @@ import { ref, nextTick, computed } from 'vue'
 import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
 import { defaultNameLabel } from '../lib/dataLabels'
+import { openContextMenu } from '../lib/contextMenu'
+import { docsEntry } from '../lib/menus'
+import { promptDialog } from '../lib/dialogs.js'
 
 // The shared Scene tab strip: lists ONE view's scenes, marks the active one,
 // and offers switch / new / rename (dblclick) / duplicate / delete. Purely
@@ -116,6 +125,77 @@ function confirmRename() {
   const id = renamingId.value
   renamingId.value = null
   if (id && renameValue.value.trim()) emit('rename', id, renameValue.value.trim())
+}
+
+// ── Right-click ──────────────────────────────────────────────────────────────
+// A tab: open / rename / duplicate / delete (the owning view's own flows, via
+// the same events the buttons emit). The strip's empty part: new scene.
+function onStripMenu(e) {
+  if (e.defaultPrevented || renamingId.value) return
+  const el = e.target instanceof Element ? e.target : null
+  if (!el || el.closest('input')) return
+  const id = el.closest('[data-scene-id]')?.dataset.sceneId
+  const s = id && props.scenes.find((x) => x.id === id)
+  const isActive = s && s.id === props.activeId
+  openContextMenu(
+    e,
+    s
+      ? [
+          {
+            label: t('ctx.scene.open'),
+            icon: 'arrow-up-right',
+            disabled: isActive,
+            run: () => emit('switch', s.id)
+          },
+          { label: t('ctx.scene.rename'), icon: 'pencil', kbd: 'F2', run: () => promptRename(s) },
+          // The views duplicate their ACTIVE scene (with its unsaved working
+          // arrangement), so the copy verb belongs to the open tab.
+          isActive && {
+            label: t('ctx.scene.duplicate'),
+            icon: 'copy',
+            run: () => emit('duplicate')
+          },
+          { separator: true },
+          docsEntry('scenes'),
+          props.scenes.length > 1 && { separator: true },
+          props.scenes.length > 1 && {
+            label: t('ctx.scene.delete'),
+            icon: 'trash-2',
+            danger: true,
+            run: () => emit('remove', s)
+          }
+        ]
+      : [
+          { label: addLabel.value, icon: 'plus', run: () => emit('create') },
+          props.activeId && {
+            label: duplicateLabel.value,
+            icon: 'copy',
+            run: () => emit('duplicate')
+          },
+          { separator: true },
+          docsEntry('scenes')
+        ],
+    s
+      ? {
+          title: defaultNameLabel(s.name),
+          subtitle: props.label || t('scenes.label'),
+          icon: 'layers'
+        }
+      : null
+  )
+}
+
+async function promptRename(s) {
+  const name = await promptDialog({
+    title: t('ctx.scene.renameTitle'),
+    label: t('ctx.scene.renameLabel'),
+    value: defaultNameLabel(s.name),
+    placeholder: t('ctx.scene.renameLabel'),
+    confirmLabel: t('ctx.project.renameConfirm'),
+    icon: 'layers',
+    maxLength: 60
+  })
+  if (name && name !== s.name) emit('rename', s.id, name)
 }
 
 defineExpose({ startRename })

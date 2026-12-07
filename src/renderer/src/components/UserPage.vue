@@ -231,6 +231,7 @@
                   :style="{ '--d': 260 + i * 45 + 'ms' }"
                   :aria-current="p.id === store.activeProjectId ? 'true' : undefined"
                   @click="openProject(p.id)"
+                  @contextmenu="onProjectMenu($event, p)"
                 >
                   <div class="up-project-head">
                     <FingerprintMandala
@@ -344,6 +345,9 @@ import UiIcon from './ui/UiIcon.js'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { defaultNameLabel, userNameLabel } from '../lib/dataLabels'
+import { openContextMenu } from '../lib/contextMenu'
+import { docsEntry, promptRenameProject } from '../lib/menus'
+import { toast } from '../lib/dialogs.js'
 import { derivedHue, gradientForHue } from '../lib/avatar.js'
 
 const store = useMainStore()
@@ -476,6 +480,54 @@ async function openProject(id) {
   // not onto a profile page that then animates away.
   close()
   if (id !== store.activeProjectId) await store.switchProject(id)
+}
+
+// Right-click a project card: open / rename / fingerprint / export + docs.
+function onProjectMenu(e, p) {
+  if (e.defaultPrevented) return
+  openContextMenu(
+    e,
+    [
+      { label: t('ctx.project.open'), icon: 'arrow-up-right', run: () => openProject(p.id) },
+      !store.readOnly && {
+        label: t('ctx.project.rename'),
+        icon: 'pencil',
+        run: async () => {
+          const name = await promptRenameProject(p.id)
+          if (name) overview.value = overview.value.map((x) => (x.id === p.id ? { ...x, name } : x))
+        }
+      },
+      {
+        label: t('ctx.project.fingerprint'),
+        icon: 'fingerprint',
+        run: () => store.openFingerprint(p.id)
+      },
+      { label: t('ctx.project.exportFile'), icon: 'file-down', run: () => exportFile(p.id) },
+      { separator: true },
+      {
+        label: t('ctx.project.openPage'),
+        icon: 'folder-open',
+        run: () => {
+          close()
+          store.toggleProjectsPage(true)
+        }
+      },
+      docsEntry('projects')
+    ],
+    {
+      title: defaultNameLabel(p.name),
+      subtitle:
+        p.id === store.activeProjectId
+          ? t('ctx.project.current')
+          : t('pagesX.quotaDetail.people', { n: p.counts?.persons ?? 0 }),
+      icon: 'folder-tree'
+    }
+  )
+}
+async function exportFile(id) {
+  const res = await store.exportProjectFile(id)
+  if (res?.success) toast(t('toasts.exported', { file: res.data.file }), { tone: 'success' })
+  else toast(res?.error || t('app.exportFailed'), { tone: 'error' })
 }
 
 async function newProject() {

@@ -36,6 +36,7 @@
             v-if="focused"
             :key="focused.id"
             class="sp-card"
+            :data-person-id="focused.id"
             :class="{ dead: focusDead }"
             :style="{ '--pc': focusColor, '--ns': nameScale }"
           >
@@ -202,6 +203,7 @@
                 locked: lockedId === tile.p.id
               }"
               :data-i="tile.i"
+              :data-person-id="tile.p.id"
               :style="tile.style"
               :aria-label="personLabel(tile.p)"
               :aria-current="store.selectedPersonId === tile.p.id ? 'true' : undefined"
@@ -550,8 +552,7 @@ function reveal(i) {
 function onKeydown(e) {
   if (store.activeView !== 'directory') return
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target
   if (

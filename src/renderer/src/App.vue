@@ -13,7 +13,12 @@
         <KithMark class="home-btn-mark" :size="24" />
       </button>
       <div class="project-btn-area" :class="{ visiting: store.readOnly }">
-        <button class="projects-btn" :title="t('topbar.projectsHint')" @click="openProjectsPage">
+        <button
+          class="projects-btn"
+          :title="t('topbar.projectsHint')"
+          @click="openProjectsPage"
+          @contextmenu="onProjectBtnContext"
+        >
           <span class="projects-btn-icon" aria-hidden="true">
             <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor">
               <circle cx="3.2" cy="12.2" r="1.6" />
@@ -217,6 +222,16 @@
         </svg>
       </button>
       <button
+        class="icon-btn docs-btn"
+        :class="{ 'is-active': store.docsPageOpen }"
+        :title="t('docs.page.openHint')"
+        :aria-label="t('docs.page.open')"
+        aria-keyshortcuts="?"
+        @click="openDocsFromTopbar"
+      >
+        <UiIcon name="book-open" :size="16" />
+      </button>
+      <button
         class="icon-btn settings-btn"
         :title="t('topbar.settingsHint')"
         :aria-label="t('topbar.settings')"
@@ -325,6 +340,7 @@
     <UserPage />
     <ProjectsPage />
     <BrowsePage />
+    <DocsPage />
     <PricingModal />
     <FingerprintDialog />
     <!-- Project file import (Project ▾ → Import project file) -->
@@ -340,6 +356,8 @@
     <!-- In-app confirm dialogs + toasts (lib/dialogs.js) -->
     <ChronicleEditor />
     <DialogHost />
+    <!-- Right-click menus (lib/contextMenu.ts) -->
+    <ContextMenuHost />
     <!-- Landing page: what signed-out visitors meet first (marketing + mock
          community gallery); its CTAs hand off to whichever sign-in gate the
          build uses (native or Supabase). Signed-in users can revisit it via
@@ -420,6 +438,11 @@ import FingerprintDialog from './components/fingerprint/FingerprintDialog.vue'
 import TransitionCurtain from './components/TransitionCurtain.vue'
 import TimeSlider from './components/time/TimeSlider.vue'
 import DialogHost from './components/ui/DialogHost.vue'
+import ContextMenuHost from './components/ui/ContextMenuHost.vue'
+import DocsPage from './components/docs/DocsPage.vue'
+import { openContextMenu } from './lib/contextMenu'
+import { docsEntry, promptRenameProject } from './lib/menus'
+import { VIEW_TOPIC } from './components/docs/docsCatalog'
 import ChronicleEditor from './components/chronicle/ChronicleEditor.vue'
 import UiIcon from './components/ui/UiIcon.js'
 import KithMark from './components/ui/KithMark.vue'
@@ -444,9 +467,7 @@ function focusMain() {
   mainRef.value?.focus()
 }
 
-const pageOpen = computed(
-  () => store.userPageOpen || store.projectsPageOpen || store.browsePageOpen
-)
+const pageOpen = computed(() => store.fullPageOpen)
 const viewName = computed(() => t('rail.' + store.activeView))
 // A full-screen page, the landing/sign-in screens or the curtain hides the
 // workspace: its looping chrome animations (toggle auras, header hairline…)
@@ -461,6 +482,7 @@ const pageName = computed(() => {
   if (store.userPageOpen) return t('account.myProfile')
   if (store.projectsPageOpen) return t('topbar.projects')
   if (store.browsePageOpen) return t('browse.button')
+  if (store.docsPageOpen) return t('docs.page.title')
   return viewName.value
 })
 watch(
@@ -535,6 +557,109 @@ watch(
 
 function openPalette() {
   paletteRef.value?.show?.()
+}
+
+// ── Documentation + right-click menus ───────────────────────────────────────
+function openDocsFromTopbar() {
+  if (store.docsPageOpen) store.closeDocs()
+  else store.openDocs()
+}
+
+// The top bar's Projects button: rename + the project-wide verbs.
+function onProjectBtnContext(e) {
+  if (store.readOnly) return
+  const p = store.activeProject
+  openContextMenu(
+    e,
+    [
+      p && {
+        id: 'rename',
+        label: t('ctx.project.rename'),
+        icon: 'pencil',
+        run: () => promptRenameProject(p.id)
+      },
+      { label: t('ctx.project.openPage'), icon: 'folder-open', run: openProjectsPage },
+      { separator: true },
+      { label: t('ctx.project.save'), icon: 'save', kbd: `${MOD} S`, run: handleSave },
+      { label: t('ctx.project.exportFile'), icon: 'file-down', run: handleExport },
+      { label: t('ctx.project.importFile'), icon: 'file-up', run: handleImport },
+      p && {
+        label: t('ctx.project.fingerprint'),
+        icon: 'fingerprint',
+        run: () => store.openFingerprint(p.id)
+      },
+      { separator: true },
+      { label: t('ctx.project.browse'), icon: 'browse', run: openBrowsePage },
+      docsEntry('projects')
+    ],
+    p
+      ? { title: defaultNameLabel(p.name), subtitle: t('ctx.project.current'), icon: 'folder-tree' }
+      : null
+  )
+}
+
+// The fallback menu: right-click anywhere nothing more specific handled.
+// Text fields, selected text and links keep the browser's own menu.
+function onAppContextMenu(e) {
+  if (e.defaultPrevented) return
+  const el = e.target instanceof Element ? e.target : null
+  if (!el) return
+  if (
+    el.closest(
+      'input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href], .dh-box, .cm-panel'
+    )
+  )
+    return
+  if (String(window.getSelection?.() || '').trim()) return
+  if (!store.authUser || homeOpen.value || authOpen.value || store.curtain.active) return
+  const inPage = store.fullPageOpen
+  const pageTopic = store.projectsPageOpen
+    ? 'projects'
+    : store.browsePageOpen
+      ? 'browse'
+      : store.userPageOpen
+        ? 'account'
+        : null
+  const viewTopic = !inPage ? VIEW_TOPIC[store.activeView] : pageTopic
+  const canEdit = !store.readOnly && !inPage
+  openContextMenu(e, [
+    !inPage && {
+      label: t('ctx.undo'),
+      icon: 'undo-2',
+      kbd: `${MOD} Z`,
+      disabled: historyBusy.value || !store.historyStatus.canUndo,
+      run: doUndo
+    },
+    !inPage && {
+      label: t('ctx.redo'),
+      icon: 'redo-2',
+      kbd: `${MOD} X`,
+      disabled: historyBusy.value || !store.historyStatus.canRedo,
+      run: doRedo
+    },
+    { separator: true },
+    canEdit && {
+      label: t('ctx.addPerson'),
+      icon: 'user-plus',
+      kbd: 'Alt N',
+      run: () => store.openForm()
+    },
+    !inPage && { label: t('ctx.search'), icon: 'search', kbd: `${MOD} K`, run: openPalette },
+    !inPage && {
+      label: t('ctx.styleView'),
+      icon: 'style',
+      run: () => store.toggleSettings(true, { layer: 'view' })
+    },
+    { separator: true },
+    viewTopic && !store.docsPageOpen && docsEntry(viewTopic),
+    !store.docsPageOpen && {
+      label: t('ctx.docs'),
+      icon: 'library',
+      kbd: '?',
+      run: () => store.openDocs()
+    },
+    { label: t('ctx.settings'), icon: 'settings', run: () => store.toggleAppSettings(true) }
+  ])
 }
 
 // The palette's commands that App owns (it builds the rest from the store).
@@ -667,6 +792,7 @@ function historyHotkeysBlocked() {
     store.userPageOpen ||
     store.projectsPageOpen ||
     store.browsePageOpen ||
+    store.docsPageOpen ||
     homeOpen.value ||
     authOpen.value ||
     store.formOpen ||
@@ -707,7 +833,7 @@ function onKeydown(e) {
     !historyHotkeysBlocked()
   ) {
     e.preventDefault()
-    store.openAppSettings('help')
+    store.openDocs()
     return
   }
   if (!(e.ctrlKey || e.metaKey) || e.altKey) return
@@ -966,6 +1092,7 @@ onMounted(async () => {
   window.__saveCheckpoint = () => handleSave()
   window.__discardChanges = () => handleRevert(true)
   window.addEventListener('keydown', onKeydown)
+  window.addEventListener('contextmenu', onAppContextMenu)
   if (!window.electronAPI) window.addEventListener('beforeunload', onBeforeUnload)
 })
 
@@ -973,6 +1100,7 @@ onUnmounted(() => {
   window.removeEventListener('mousemove', onResizeMove)
   window.removeEventListener('mouseup', onResizeEnd)
   window.removeEventListener('keydown', onKeydown)
+  window.removeEventListener('contextmenu', onAppContextMenu)
   window.removeEventListener('beforeunload', onBeforeUnload)
 })
 </script>
@@ -1479,6 +1607,19 @@ onUnmounted(() => {
 }
 .theme-toggle.light:hover {
   color: var(--accent-text);
+}
+
+/* The handbook: its cover lifts open a little on hover */
+.docs-btn svg {
+  transform-origin: 50% 85%;
+  transition: transform 0.5s var(--ease-spring);
+}
+.docs-btn:hover svg {
+  transform: translateY(-1px) scale(1.12) rotateX(18deg);
+}
+.docs-btn.is-active {
+  color: var(--accent-text);
+  background: var(--adim);
 }
 
 .settings-btn svg {

@@ -71,6 +71,7 @@
       @dblclick="onStageDblClick"
       @wheel.prevent="onWheel"
       @click="onStageClick"
+      @contextmenu="onStageContext"
       @dragover.prevent="onSidebarDragOver"
       @dragleave="onSidebarDragLeave"
       @drop.prevent="onSidebarDrop"
@@ -522,7 +523,10 @@ import CanvasAlt from './ui/CanvasAlt.vue'
 import { announce, useModalA11y } from '../lib/a11y'
 import { singleKeyAllowed } from '../lib/shortcuts'
 import { dirOfKey, panDelta } from './graph/graphKeyNav'
-import { confirmDialog, toast } from '../lib/dialogs.js'
+import { confirmDialog, promptDialog, toast } from '../lib/dialogs.js'
+import { undoToast } from '../lib/undoToast.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu, docsEntry } from '../lib/menus'
 import { translate as tr, useI18n } from '../i18n'
 import { nounLabel, defaultNameLabel } from '../lib/dataLabels'
 
@@ -545,6 +549,19 @@ const PRESET_COLORS = [
   '#8bc34a',
   '#ff8a65',
   '#7986cb'
+]
+// Names for the right-click Colour submenu (ctx.graph.colours.<id>).
+const PRESET_COLOR_NAMES = [
+  'blue',
+  'pink',
+  'amber',
+  'green',
+  'violet',
+  'cyan',
+  'red',
+  'lime',
+  'coral',
+  'indigo'
 ]
 // Group icons (icon names, components/ui/icons.js) — the picker's search
 // reaches the full set; new groups cycle through these.
@@ -1426,6 +1443,217 @@ function onStageClick() {
   }
   fEdit.value = null
   pPop.value = null
+}
+
+// ── Right-click menus: person > header pill > zone > empty space ────────────
+// Hit tests run once, on the event (same routing as a left press).
+function onStageContext(e) {
+  if (e.defaultPrevented || !stageEl.value || !renderer) return
+  if (!e.target?.classList?.contains('fx-canvas')) return // panes / tray inside the stage
+  fEdit.value = null
+  pPop.value = null
+  // Shift+F10 / the Menu key: no point under a pointer — the canvas menu.
+  if (e.button !== 2) return openGroupsCanvasMenu(e)
+  const w = toWorld(e)
+  const person = renderer.pickPerson(w.x, w.y)
+  if (person) return openGroupsPersonMenu(e, person.id, zoneAt(w)?.id)
+  const s = toScreen(e)
+  const pill = renderer.pillAt(s.x, s.y)
+  const zid = pill ? pill.id : zoneAt(w)?.id
+  if (zid) return openGroupMenu(e, zid)
+  openGroupsCanvasMenu(e)
+}
+
+function openGroupsPersonMenu(e, id, zoneId) {
+  store.selectPerson(id, { modal: false })
+  const ro = store.readOnly
+  const member = activeFactions.value.filter((f) => (f.member_ids || []).includes(id))
+  // the group they were right-clicked in comes first
+  member.sort((a, b) => (b.id === zoneId) - (a.id === zoneId))
+  const addable = activeFactions.value.filter((f) => !(f.member_ids || []).includes(id))
+  const extra = ro
+    ? []
+    : [
+        ...member.map((f) => ({
+          label: tr('ctx.groups.removeFrom', { group: defaultNameLabel(f.name) }),
+          icon: 'user-minus',
+          swatch: f.color,
+          run: () => store.removePersonFromGroup(id, f.id)
+        })),
+        addable.length && {
+          label: tr('groups.addToGroup'),
+          icon: 'user-plus',
+          items: addable.map((f) => ({
+            label: defaultNameLabel(f.name),
+            swatch: f.color,
+            run: () => store.addPersonToGroup(id, f.id)
+          }))
+        }
+      ]
+  const m = personMenu(id, { extra, topic: 'groups' })
+  openContextMenu(e, m.items, m.header)
+}
+
+async function renameGroup(f) {
+  const name = await promptDialog({
+    title: tr('ctx.groups.renameTitle'),
+    label: tr('ctx.groups.renameLabel'),
+    value: defaultNameLabel(f.name),
+    placeholder: tr('groups.groupName'),
+    confirmLabel: tr('ctx.project.renameConfirm'),
+    icon: 'pencil',
+    maxLength: 60
+  })
+  if (!name || name === f.name) return
+  await store.updateGroup({ id: f.id, name, color: f.color, icon: f.icon })
+}
+
+/** Delete the group's tag everywhere (one undo step), like the tag manager. */
+async function deleteGroupTag(f) {
+  const name = defaultNameLabel(f.name)
+  const count = (f.member_ids || []).length
+  const ok = await confirmDialog({
+    title: tr('confirm.deleteGroup', { name }),
+    message: (count ? tr('confirm.deleteGroupBody', { count }) + ' ' : '') + tr('dialog.undoHint'),
+    tone: 'danger'
+  })
+  if (!ok) return
+  const res = await store.deleteTag(f.id)
+  if (res?.success) undoToast(tr('groups.manage.tagDeleted', { name }), 'tags:delete')
+}
+
+function openGroupMenu(e, fid) {
+  const f = factionById.value.get(fid)
+  if (!f) return
+  const ro = store.readOnly
+  const hidden = f.visible === false
+  openContextMenu(
+    e,
+    [
+      !ro && {
+        id: 'rename',
+        label: tr('ctx.groups.rename'),
+        icon: 'pencil',
+        run: () => renameGroup(f)
+      },
+      !ro && {
+        id: 'colour',
+        label: tr('ctx.groups.recolour'),
+        icon: 'palette',
+        items: PRESET_COLORS.map((c, i) => ({
+          label: tr(`ctx.graph.colours.${PRESET_COLOR_NAMES[i]}`),
+          swatch: c,
+          checked: (f.color || '').toLowerCase() === c,
+          run: () => store.updateGroup({ id: f.id, name: f.name, color: c, icon: f.icon })
+        }))
+      },
+      !ro && {
+        id: 'effect',
+        label: tr('ctx.groups.effect'),
+        icon: 'sparkles',
+        run: () => store.openAuras({ kind: 'tag', id: f.id })
+      },
+      { separator: true },
+      {
+        id: 'visible',
+        label: hidden ? tr('ctx.groups.show') : tr('ctx.groups.hide'),
+        icon: hidden ? 'eye' : 'eye-off',
+        run: () => toggleVisible(f)
+      },
+      !ro && {
+        id: 'unplace',
+        label: tr('ctx.groups.remove'),
+        icon: 'layers',
+        run: () => store.unplaceGroup(f.id)
+      },
+      !ro && {
+        id: 'manage',
+        label: tr('ctx.groups.manage'),
+        icon: 'tags',
+        run: () => (manageOpen.value = true)
+      },
+      { separator: true },
+      docsEntry('groups#zones'),
+      docsEntry('tags'),
+      !ro && { separator: true },
+      !ro && {
+        id: 'delete',
+        label: tr('ctx.groups.deleteTag'),
+        icon: 'trash-2',
+        danger: true,
+        run: () => deleteGroupTag(f)
+      }
+    ],
+    {
+      title: defaultNameLabel(f.name),
+      subtitle: tr('ctx.groups.members', { n: (f.member_ids || []).length }),
+      color: f.color,
+      icon: f.icon || 'groups'
+    }
+  )
+}
+
+function openGroupsCanvasMenu(e) {
+  const ro = store.readOnly
+  openContextMenu(e, [
+    !ro && {
+      id: 'add-person',
+      label: tr('ctx.addPerson'),
+      icon: 'user-plus',
+      run: () => store.openForm()
+    },
+    !ro && {
+      id: 'new-group',
+      label: tr('groups.newGroup'),
+      icon: 'plus',
+      run: handleCreateFaction
+    },
+    !ro && {
+      id: 'manage',
+      label: tr('ctx.groups.manage'),
+      icon: 'tags',
+      run: () => (manageOpen.value = true)
+    },
+    { separator: true },
+    {
+      id: 'zones',
+      label: tr('ctx.groups.zones'),
+      icon: 'circle-dashed',
+      items: ZONE_STYLES.map((s) => ({
+        label: tr(`ctx.groups.${s.id}`),
+        icon: s.icon,
+        checked: store.groupsSettings.zoneStyle === s.id,
+        run: () => setZoneStyle(s.id)
+      }))
+    },
+    visibleFactions.value.length > 1 && {
+      id: 'arrange',
+      label: tr('ctx.groups.arrange'),
+      icon: 'sparkles',
+      run: autoArrange
+    },
+    activeFactions.value.length && {
+      id: 'fit',
+      label: tr('ctx.canvas.fit'),
+      icon: 'maximize',
+      run: () => fitAll(true)
+    },
+    !ro && {
+      id: 'new-scene',
+      label: tr('ctx.canvas.newScene'),
+      icon: 'layers',
+      run: () => addScenario(false)
+    },
+    { separator: true },
+    {
+      id: 'style',
+      label: tr('ctx.styleView'),
+      icon: 'style',
+      run: () => store.toggleSettings(true, { layer: 'view' })
+    },
+    { separator: true },
+    docsEntry('groups')
+  ])
 }
 
 // ── Smooth tween for zoom buttons / fit ─────────────────────────────────────

@@ -5,6 +5,7 @@
   <button
     type="button"
     class="hf"
+    :data-person-id="person.id"
     :class="{ child: role === 'child', sel: selected, dead: deceased }"
     :title="person.name || t('directory.card.unnamed')"
     :aria-label="personLabel(person)"

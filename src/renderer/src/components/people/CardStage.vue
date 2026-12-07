@@ -27,6 +27,7 @@
         v-for="s in slots"
         :key="s.p.id"
         class="stage-slot"
+        :data-person-id="s.p.id"
         role="listitem"
         :aria-setsize="count"
         :aria-posinset="s.i + 1"
@@ -237,8 +238,7 @@ function onWheel(e) {
 // Keyboard: arrows / Home / End / Enter — only while nothing overlays us.
 function onKeydown(e) {
   if (store.modalOpen || store.formOpen || store.curtain.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
   if (e.key === 'ArrowLeft') {

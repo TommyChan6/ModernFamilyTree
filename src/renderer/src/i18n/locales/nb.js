@@ -1,6 +1,9 @@
 // Norsk bokmål — translated from en.js (the source locale). Missing keys fall
 // back to English, so new strings can land in en.js first.
+import docs from './docs/nb.js'
+
 export default {
+  docs,
   // Relasjonsdynamikk — følelseslaget + grafens Dynamikk-linse
   sentiment: {
     lens: 'Dynamikk',
@@ -572,6 +575,7 @@ export default {
     }
   },
   dialog: {
+    save: 'Lagre',
     confirm: 'Bekreft',
     cancel: 'Avbryt',
     ok: 'OK',
@@ -581,6 +585,150 @@ export default {
     areYouSure: 'Er du sikker?',
     undo: 'Angre',
     undoHint: 'Du kan angre dette med Ctrl+Z.'
+  },
+  // Right-click menus (lib/contextMenu.ts, lib/menus.ts)
+  ctx: {
+    menu: 'Hurtigmeny',
+    learnAbout: 'Les om {topic}',
+    docs: 'Dokumentasjon',
+    copyName: 'Kopier navn',
+    copyNames: 'Kopier navn',
+    copied: 'Kopierte «{text}»',
+    copyFailed: 'Kunne ikke kopiere til utklippstavlen',
+    undo: 'Angre',
+    redo: 'Gjør om',
+    search: 'Søk og kommandoer',
+    addPerson: 'Legg til person',
+    settings: 'Innstillinger',
+    styleView: 'Stil for denne visningen…',
+    exportImage: 'Eksporter bilde…',
+    open: 'Åpne',
+    rename: 'Gi nytt navn…',
+    duplicate: 'Dupliser',
+    delete: 'Slett',
+    more: 'Mer',
+    person: {
+      viewProfile: 'Vis profil',
+      edit: 'Rediger…',
+      addRelative: 'Legg til slektning',
+      addParent: 'Forelder',
+      addChild: 'Barn',
+      addPartner: 'Partner',
+      focus: 'Fokuser på personen',
+      trace: 'Spor herfra',
+      traceTo: 'Spor til {name}',
+      kinship: 'Slektskapslinse',
+      spotlight: 'Gjør til hovedperson',
+      pin: 'Fest på plass',
+      unpin: 'Løsne',
+      size: 'Nodestørrelse',
+      colour: 'Nodefarge',
+      defaultColour: 'Standardfarge',
+      select: 'Velg',
+      addToSelection: 'Legg til i utvalget',
+      removeFromSelection: 'Fjern fra utvalget',
+      clearSelection: 'Tøm utvalget',
+      delete: 'Slett {noun}',
+      deleteMany: 'Slett {n} valgte',
+      showOnGraph: 'Vis i grafen',
+      showOnTimeline: 'Vis på tidslinjen',
+      tags: 'Merkelapper'
+    },
+    rel: {
+      edit: 'Rediger relasjon…',
+      details: 'Relasjonsdetaljer',
+      open: 'Åpne {name}',
+      delete: 'Slett relasjon',
+      between: '{a} og {b}',
+      solo: 'Vis bare denne typen',
+      showAll: 'Vis alle typer'
+    },
+    canvas: {
+      fit: 'Vis alt',
+      resetView: 'Tilbakestill visningen',
+      refresh: 'Oppdater oppsett',
+      arrange: 'Ordne',
+      layout: 'Oppsett',
+      mode: 'Modus',
+      selectAll: 'Velg alle',
+      lockNodes: 'Lås posisjoner',
+      cleanView: 'Ren visning',
+      tilt: 'Perspektivvipp',
+      chronicle: 'Vis krøniken',
+      timeDrag: 'Tidsdra',
+      newScene: 'Ny scene',
+      addHere: 'Legg til person her'
+    },
+    graph: {
+      colours: {
+        blue: 'Blå',
+        pink: 'Rosa',
+        amber: 'Rav',
+        green: 'Grønn',
+        violet: 'Fiolett',
+        cyan: 'Turkis',
+        red: 'Rød',
+        slate: 'Skifergrå',
+        lime: 'Limegrønn',
+        coral: 'Korall',
+        indigo: 'Indigo'
+      }
+    },
+    groups: {
+      manage: 'Administrer grupper…',
+      hide: 'Skjul i denne scenen',
+      show: 'Vis',
+      remove: 'Fjern fra denne scenen',
+      effect: 'Spesialeffekt…',
+      rename: 'Gi gruppen nytt navn…',
+      renameTitle: 'Gi gruppen nytt navn',
+      renameLabel: 'Gruppenavn',
+      recolour: 'Farge',
+      deleteTag: 'Slett gruppe…',
+      members: '{n} medlemmer',
+      removeFrom: 'Fjern fra {group}',
+      arrange: 'Ordne grupper',
+      zones: 'Soner',
+      rings: 'Ringer',
+      venn: 'Venn'
+    },
+    project: {
+      rename: 'Gi prosjektet nytt navn…',
+      renameTitle: 'Gi prosjektet nytt navn',
+      renameLabel: 'Prosjektnavn',
+      renameConfirm: 'Endre navn',
+      renamed: 'Nytt navn: «{name}»',
+      openPage: 'Åpne prosjektsiden',
+      open: 'Åpne prosjekt',
+      current: 'Gjeldende prosjekt',
+      save: 'Lagre sjekkpunkt',
+      exportFile: 'Eksporter prosjektfil',
+      importFile: 'Importer prosjektfil…',
+      fingerprint: 'Fingeravtrykk',
+      duplicate: 'Dupliser',
+      delete: 'Slett prosjekt…',
+      editDetails: 'Rediger detaljer…',
+      favorite: 'Legg til i favoritter',
+      unfavorite: 'Fjern fra favoritter',
+      browse: 'Utforsk fellesskapets trær',
+      renameHint: 'Gi dette prosjektet nytt navn'
+    },
+    scene: {
+      rename: 'Gi scenen nytt navn…',
+      renameTitle: 'Gi scenen nytt navn',
+      renameLabel: 'Scenenavn',
+      duplicate: 'Dupliser scene',
+      delete: 'Slett scene…',
+      open: 'Åpne scene',
+      add: 'Ny scene'
+    },
+    dir: {
+      viewMode: 'Visningsmodus'
+    },
+    view: {
+      open: 'Åpne {view}',
+      style: 'Stil for {view}…'
+    }
   },
   confirm: {
     deletePerson: 'Slette {name}?',
@@ -1316,7 +1464,7 @@ export default {
         { keys: 'Alt + 1 … 7', desc: 'Bytt visning (Graf, Katalog, Relasjoner …)' },
         { keys: 'Alt + N', desc: 'Legg til en person' },
         { keys: 'Hold W', desc: 'Handlingshjulet i grafen' },
-        { keys: 'Shift + klikk på to personer', desc: 'Spor koblingen mellom dem' },
+        { keys: 'Ctrl + klikk på to personer', desc: 'Spor koblingen mellom dem' },
         { keys: '?', desc: 'Vis denne hjelpen' },
         { keys: 'Esc', desc: 'Lukk en dialog' }
       ]
@@ -2594,7 +2742,7 @@ export default {
     label: 'Tips',
     list: [
       'Hold inne Tab i grafen for å åpne hjulet med redigeringsmoduser.',
-      'Shift-klikk to personer for å følge tråden som binder dem sammen.',
+      'Ctrl-klikk to personer for å følge tråden som binder dem sammen.',
       'Dobbeltklikk på hvem som helst for å åpne profilen deres.',
       'Ctrl+Z angrer alt — selv når du har flyttet folk rundt i grafen.',
       'Ctrl+S lagrer et sjekkpunkt du alltid kan gå tilbake til.',

@@ -1,5 +1,10 @@
 <template>
-  <div class="people-view" role="region" :aria-label="t('rail.directory')">
+  <div
+    class="people-view"
+    role="region"
+    :aria-label="t('rail.directory')"
+    @contextmenu="onContextMenu"
+  >
     <!-- Toolbar -->
     <div class="pv-toolbar">
       <div class="pv-heading">
@@ -278,6 +283,7 @@
             :key="c.p.id"
             class="pv-cell"
             :class="{ 'pv-fresh': c.fresh }"
+            :data-person-id="c.p.id"
             :style="{ left: c.x + 'px', top: c.y + 'px' }"
             role="listitem"
             :aria-setsize="displayed.length"
@@ -383,6 +389,8 @@ import { useDragScroll } from './people/useDragScroll.js'
 import { useSlashSearch } from './people/useSlashSearch.js'
 import { ageOf, pickHydration, CARD_W, CARD_H, GAP, PAD, ROW_H } from './people/peopleLayout.js'
 import { nameCollator } from './people/personSearch'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu, docsEntry } from '../lib/menus'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -803,6 +811,59 @@ onBeforeUnmount(() => {
   if (animTimer) clearTimeout(animTimer)
   if (hydrateRaf) cancelAnimationFrame(hydrateRaf)
 })
+
+// ── Right-click ──────────────────────────────────────────────────────────────
+// ONE delegated listener for every medium: a person is whatever element under
+// the pointer carries `data-person-id` (canvas-painted modes — the Board's
+// overview, the Bubbles dot canvas — hit-test themselves and tag the event
+// with `kithPersonId`). Anywhere else gets the Directory's own menu.
+const SHOWCASE_IDS = ['roster', 'codex', 'board', 'elements', 'ranks', 'bubbles', 'handscroll']
+const PLAIN_IDS = ['grid', 'wheel', 'flow', 'fan', 'deck', 'hive', 'reel', 'sheet']
+function modeEntry(id) {
+  return {
+    label: t(`directory.modes.${id}.label`),
+    checked: store.viewMode === id,
+    run: () => store.setViewMode(id)
+  }
+}
+function onContextMenu(e) {
+  if (e.defaultPrevented) return
+  const el = e.target instanceof Element ? e.target : null
+  if (!el) return
+  if (
+    el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]')
+  )
+    return
+  if (String(window.getSelection?.() || '').trim()) return
+  const id = e.kithPersonId || el.closest('[data-person-id]')?.dataset.personId
+  if (id && store.persons.some((p) => p.id === id)) {
+    // Highlight first (like a click, minus the profile modal) so the menu reads as theirs.
+    if (store.selectedPersonId !== id) store.selectPerson(id, { modal: false })
+    const m = personMenu(id, { topic: 'directory' })
+    openContextMenu(e, m.items, m.header)
+    return
+  }
+  openContextMenu(e, [
+    !store.readOnly && {
+      label: t('ctx.addPerson'),
+      icon: 'user-plus',
+      kbd: 'Alt N',
+      run: () => store.openForm()
+    },
+    {
+      label: t('ctx.dir.viewMode'),
+      icon: 'layout-grid',
+      items: [
+        ...PLAIN_IDS.map(modeEntry),
+        { heading: t('directory.modes.showcaseViews') },
+        ...SHOWCASE_IDS.map(modeEntry)
+      ]
+    },
+    { separator: true },
+    docsEntry('directory'),
+    store.viewMode === 'sheet' && docsEntry('sheet')
+  ])
+}
 </script>
 
 <style scoped>

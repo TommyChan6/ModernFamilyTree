@@ -2,6 +2,7 @@
   <div
     class="rv-rowwrap"
     role="listitem"
+    :data-rel-id="rel.id"
     :aria-setsize="setsize"
     :aria-posinset="pos"
     :class="{ issue: issues.length, expanded, 'rv-animate': animate }"
@@ -14,6 +15,7 @@
         type="button"
         class="rv-person"
         :disabled="!a"
+        :data-person-id="a?.id"
         :title="a ? t('relsView.viewPerson', { name: a.name }) : ''"
         @click.stop="a && store.selectPerson(a.id)"
       >
@@ -103,6 +105,7 @@
         type="button"
         class="rv-person"
         :disabled="!b"
+        :data-person-id="b?.id"
         :title="b ? t('relsView.viewPerson', { name: b.name }) : ''"
         @click.stop="b && store.selectPerson(b.id)"
       >

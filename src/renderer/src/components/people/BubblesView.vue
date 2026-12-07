@@ -12,6 +12,7 @@
     @pointerout="onOut"
     @pointermove="onDotHover"
     @pointerleave="onDotLeave"
+    @contextmenu="onContext"
   >
     <div v-if="!persons.length" class="bb-empty">
       <div class="bb-empty-icon">
@@ -69,6 +70,7 @@
               tabindex="0"
               :class="[b.tier, { sel: store.selectedPersonId === b.id, dead: b.dead }]"
               :data-id="b.id"
+              :data-person-id="b.id"
               :style="b.vars"
               :aria-label="personLabel(b.p)"
               :aria-current="store.selectedPersonId === b.id ? 'true' : undefined"
@@ -835,6 +837,14 @@ function drawDots(t) {
   }
   ctx.globalAlpha = 1
 }
+// Right-click on a canvas-painted dot: tag the event with that person so the
+// Directory's delegated menu (PeopleView) finds them.
+function onContext(e) {
+  if (e.target.closest?.('.bb')) return
+  const id = dotAt(e.clientX, e.clientY)
+  if (id) e.kithPersonId = id
+}
+
 // The painted dot under a screen point (bubbles are packed, so at most one).
 function dotAt(clientX, clientY) {
   if (!dotPaint.value || !paintNodes.length || !rootEl.value) return null
@@ -1194,8 +1204,7 @@ function setHover(id) {
 function onKeydown(e) {
   if (!rootEl.value || !rootEl.value.getClientRects().length) return // view hidden
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
   if (t?.isContentEditable) return

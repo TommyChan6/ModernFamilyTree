@@ -571,6 +571,7 @@ const listDefs = computed(() => {
 async function populate(person) {
   formError.value = ''
   pendingLinks.value = []
+  seedPresetLinks(person)
   pickerFor.value = null
   removalsPending.value = new Set()
   sessionDefIds.value = new Set()
@@ -855,6 +856,28 @@ function addLink(person) {
     formedDate: ''
   })
   pickerFor.value = null
+}
+
+// "Add child / parent / partner of X" (context menus): the store hands the
+// new person's form its first pending links; consumed once.
+function seedPresetLinks(person) {
+  const preset = store.formPreset
+  store.formPreset = null
+  if (person || !Array.isArray(preset)) return
+  for (const l of preset) {
+    const def = store.relTypeByKey.get(l.defKey)
+    if (!def || !store.persons.some((p) => p.id === l.personId)) continue
+    const intent = allIntents.value.find((i) => i.defKey === l.defKey && i.dir === l.dir)
+    pendingLinks.value.push({
+      key: `l${linkKey++}`,
+      personId: l.personId,
+      defKey: l.defKey,
+      dir: l.dir,
+      roleLabel: intent?.label || relTypeLabel(def),
+      status: statusesOf(l.defKey)[0] || 'active',
+      formedDate: ''
+    })
+  }
 }
 
 function personName(pid) {

@@ -1,5 +1,8 @@
 // 繁體中文 (Traditional Chinese)
+import docs from './docs/zh-Hant.js'
+
 export default {
+  docs,
   // 關係動態 —— 情感層 + 圖譜的「動態」透鏡
   sentiment: {
     lens: '動態',
@@ -540,6 +543,7 @@ export default {
     }
   },
   dialog: {
+    save: '儲存',
     confirm: '確認',
     cancel: '取消',
     ok: '好',
@@ -549,6 +553,150 @@ export default {
     areYouSure: '確定嗎？',
     undo: '復原',
     undoHint: '可以用 Ctrl+Z 復原。'
+  },
+  // Right-click menus (lib/contextMenu.ts, lib/menus.ts)
+  ctx: {
+    menu: '右鍵選單',
+    learnAbout: '了解{topic}',
+    docs: '使用說明',
+    copyName: '複製姓名',
+    copyNames: '複製姓名',
+    copied: '已複製「{text}」',
+    copyFailed: '無法複製到剪貼簿',
+    undo: '復原',
+    redo: '重做',
+    search: '搜尋與指令',
+    addPerson: '新增人物',
+    settings: '設定',
+    styleView: '設定此檢視樣式…',
+    exportImage: '匯出圖片…',
+    open: '開啟',
+    rename: '重新命名…',
+    duplicate: '建立副本',
+    delete: '刪除',
+    more: '更多',
+    person: {
+      viewProfile: '查看資料',
+      edit: '編輯…',
+      addRelative: '新增親屬',
+      addParent: '父母',
+      addChild: '子女',
+      addPartner: '伴侶',
+      focus: '聚焦此人',
+      trace: '從此人追溯',
+      traceTo: '追溯到{name}',
+      kinship: '親屬透鏡',
+      spotlight: '設為主角',
+      pin: '固定位置',
+      unpin: '取消固定',
+      size: '節點大小',
+      colour: '節點顏色',
+      defaultColour: '預設顏色',
+      select: '選取',
+      addToSelection: '加入選取',
+      removeFromSelection: '移出選取',
+      clearSelection: '清除選取',
+      delete: '刪除{noun}',
+      deleteMany: '刪除所選 {n} 項',
+      showOnGraph: '在關係圖中顯示',
+      showOnTimeline: '在時間軸中顯示',
+      tags: '標籤'
+    },
+    rel: {
+      edit: '編輯關係…',
+      details: '關係詳情',
+      open: '開啟{name}',
+      delete: '刪除關係',
+      between: '{a} 與 {b}',
+      solo: '只顯示此類型',
+      showAll: '顯示所有類型'
+    },
+    canvas: {
+      fit: '顯示全部',
+      resetView: '重設檢視',
+      refresh: '重新整理版面',
+      arrange: '整理',
+      layout: '版面',
+      mode: '模式',
+      selectAll: '全選',
+      lockNodes: '鎖定位置',
+      cleanView: '簡潔檢視',
+      tilt: '透視傾斜',
+      chronicle: '顯示編年史',
+      timeDrag: '時間拖曳',
+      newScene: '新增場景',
+      addHere: '在此新增人物'
+    },
+    graph: {
+      colours: {
+        blue: '藍',
+        pink: '粉',
+        amber: '琥珀',
+        green: '綠',
+        violet: '紫',
+        cyan: '青',
+        red: '紅',
+        slate: '石板灰',
+        lime: '萊姆綠',
+        coral: '珊瑚色',
+        indigo: '靛藍'
+      }
+    },
+    groups: {
+      manage: '管理群組…',
+      hide: '在此場景中隱藏',
+      show: '顯示',
+      remove: '從此場景移除',
+      effect: '特效…',
+      rename: '重新命名群組…',
+      renameTitle: '重新命名群組',
+      renameLabel: '群組名稱',
+      recolour: '顏色',
+      deleteTag: '刪除群組…',
+      members: '{n} 名成員',
+      removeFrom: '從{group}中移除',
+      arrange: '整理群組',
+      zones: '區域',
+      rings: '圓環',
+      venn: '文氏圖'
+    },
+    project: {
+      rename: '重新命名專案…',
+      renameTitle: '重新命名專案',
+      renameLabel: '專案名稱',
+      renameConfirm: '重新命名',
+      renamed: '已重新命名為「{name}」',
+      openPage: '開啟專案頁面',
+      open: '開啟專案',
+      current: '目前專案',
+      save: '儲存檢查點',
+      exportFile: '匯出專案檔',
+      importFile: '匯入專案檔…',
+      fingerprint: '家族指紋',
+      duplicate: '建立副本',
+      delete: '刪除專案…',
+      editDetails: '編輯詳情…',
+      favorite: '加入最愛',
+      unfavorite: '從最愛移除',
+      browse: '瀏覽社群家譜',
+      renameHint: '重新命名此專案'
+    },
+    scene: {
+      rename: '重新命名場景…',
+      renameTitle: '重新命名場景',
+      renameLabel: '場景名稱',
+      duplicate: '複製場景',
+      delete: '刪除場景…',
+      open: '開啟場景',
+      add: '新增場景'
+    },
+    dir: {
+      viewMode: '瀏覽方式'
+    },
+    view: {
+      open: '開啟{view}',
+      style: '設定{view}樣式…'
+    }
   },
   confirm: {
     deletePerson: '刪除 {name}？',
@@ -1266,7 +1414,7 @@ export default {
         { keys: 'Alt + 1 … 7', desc: '切換檢視（關係圖、名錄、關係……）' },
         { keys: 'Alt + N', desc: '新增人物' },
         { keys: '按住 W', desc: '關係圖操作輪盤' },
-        { keys: 'Shift + 點擊兩個人', desc: '追蹤兩人之間的聯繫' },
+        { keys: 'Ctrl + 點擊兩個人', desc: '追蹤兩人之間的聯繫' },
         { keys: '?', desc: '顯示此說明' },
         { keys: 'Esc', desc: '關閉對話方塊' }
       ]
@@ -2538,7 +2686,7 @@ export default {
     label: '小提示',
     list: [
       '在關係圖上按住 Tab 鍵，開啟編輯模式輪盤。',
-      '按住 Shift 點選兩個人，追溯連接他們的那條線。',
+      '按住 Ctrl 點選兩個人，追溯連接他們的那條線。',
       '雙擊任何人即可開啟其人物資料。',
       'Ctrl+Z 可以復原任何操作——連在關係圖上拖動人物也可以。',
       'Ctrl+S 儲存一個檢查點，隨時可以回到這裡。',

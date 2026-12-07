@@ -12,7 +12,7 @@
     </div>
 
     <!-- Person List (virtualized: only rows near the viewport are in the DOM) -->
-    <div ref="listEl" class="person-list" @scroll.passive="onScroll">
+    <div ref="listEl" class="person-list" @scroll.passive="onScroll" @contextmenu="onRowMenu">
       <div
         class="person-list-body"
         role="list"
@@ -32,6 +32,7 @@
             type="button"
             class="person-card"
             :class="{ selected: store.selectedPersonId === row.p.id }"
+            :data-person-id="row.p.id"
             :aria-current="store.selectedPersonId === row.p.id ? 'true' : undefined"
             draggable="true"
             @click="store.selectPerson(row.p.id)"
@@ -117,11 +118,23 @@ import { medievalAvatarBg } from '../lib/medievalArt'
 import { nodeColor } from './graph/linkHelpers.js'
 import UiIcon from './ui/UiIcon.js'
 import SearchField from './ui/SearchField.vue'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu } from '../lib/menus'
 
 const store = useMainStore()
 const { t } = useI18n()
 const searchQuery = ref('')
 const groupSelectId = useId()
+
+// Right-click a roster row: the shared person menu (one delegated listener).
+function onRowMenu(e) {
+  if (e.defaultPrevented) return
+  const id = e.target instanceof Element && e.target.closest('[data-person-id]')?.dataset.personId
+  if (!id) return
+  if (store.selectedPersonId !== id) store.selectPerson(id, { modal: false })
+  const m = personMenu(id)
+  openContextMenu(e, m.items, m.header)
+}
 
 // Drag-to-group has a non-drag alternative: with the Groups view up and someone
 // selected, a select lists the groups they are not yet in.

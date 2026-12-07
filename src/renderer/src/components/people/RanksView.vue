@@ -76,6 +76,7 @@
                   :key="s.e.id"
                   v-clickable
                   class="rk-fig"
+                  :data-person-id="s.e.id"
                   :class="{ selected: store.selectedPersonId === s.e.id, dead: s.dead }"
                   :title="s.p.name || t('directory.ranks.unnamed')"
                   :aria-label="rankLabel(s.p, s.e, s.dead)"
@@ -177,6 +178,7 @@
           <div
             v-clickable
             class="rk-row"
+            :data-person-id="r.id"
             :class="r.cls"
             :style="r.style"
             :aria-label="rankLabel(r.p, r.e, r.dead)"
@@ -708,8 +710,7 @@ function rankLabel(p, e, dead) {
 
 function onKeydown(e) {
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return
   if (t && t.isContentEditable) return

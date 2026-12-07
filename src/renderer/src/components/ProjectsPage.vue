@@ -1,7 +1,11 @@
 <template>
   <Teleport to="body">
     <Transition name="ppage">
-      <div v-if="store.projectsPageOpen && store.authUser" class="pp-root">
+      <div
+        v-if="store.projectsPageOpen && store.authUser"
+        class="pp-root"
+        @contextmenu="onPageMenu"
+      >
         <!-- Living night sky: parallax starfield + shooting stars (canvas) -->
         <canvas ref="skyRef" class="pp-sky" aria-hidden="true"></canvas>
         <div class="pp-aurora">
@@ -139,6 +143,7 @@
                 v-for="(p, i) in shown"
                 :key="p.id"
                 class="pp-card"
+                :data-project-id="p.id"
                 :class="{
                   live: p.id === store.activeProjectId,
                   confirming: confirmId === p.id,
@@ -384,6 +389,7 @@
                 v-for="(p, i) in shown"
                 :key="p.id"
                 class="pp-row"
+                :data-project-id="p.id"
                 :class="{
                   live: p.id === store.activeProjectId,
                   confirming: confirmId === p.id,
@@ -748,6 +754,9 @@ import CountUp from './ui/CountUp.js'
 import InkBackdrop from './ui/InkBackdrop.vue'
 import SearchField from './ui/SearchField.vue'
 import UiIcon from './ui/UiIcon.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { docsEntry } from '../lib/menus'
+import { promptDialog } from '../lib/dialogs.js'
 
 const store = useMainStore()
 const { t, locale } = useI18n()
@@ -1116,6 +1125,87 @@ async function doDelete(p) {
   await load()
   store.refreshUsage()
   showToast(t('projectsPage.deleted'), 'ok')
+}
+
+// ── Right-click ──────────────────────────────────────────────────────────────
+// A card (grid or list row) gets the same verbs as its ⋯ menu; empty page
+// space offers New project. Dialogs, the ⋯ menu and text fields keep theirs.
+function onPageMenu(e) {
+  if (e.defaultPrevented) return
+  const el = e.target instanceof Element ? e.target : null
+  if (!el || el.closest('[role="dialog"], .pp-menu')) return
+  if (
+    el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]')
+  )
+    return
+  if (String(window.getSelection?.() || '').trim()) return
+  menuId.value = null
+  const id = el.closest('[data-project-id]')?.dataset.projectId
+  const p = id && cards.value.find((c) => c.id === id)
+  if (p) {
+    openContextMenu(e, projectMenuItems(p), {
+      title: defaultNameLabel(p.name),
+      subtitle:
+        p.id === store.activeProjectId
+          ? t('ctx.project.current')
+          : t('pagesX.quotaDetail.people', { n: p.counts?.persons ?? 0 }),
+      color: `hsl(${hueOf(p)} 70% 55%)`,
+      icon: 'folder-tree'
+    })
+    return
+  }
+  openContextMenu(e, [
+    { label: t('projectsPage.new'), icon: 'plus', run: newProject },
+    { separator: true },
+    docsEntry('projects')
+  ])
+}
+function projectMenuItems(p) {
+  const busy = confirmId.value === p.id || renamingId.value === p.id
+  return [
+    { label: t('projectsPage.menu.open'), icon: 'arrow-up-right', run: () => openProject(p, true) },
+    { label: t('ctx.project.rename'), icon: 'pencil', disabled: busy, run: () => promptRename(p) },
+    { label: t('ctx.project.editDetails'), icon: 'square-pen', run: () => openEdit(p) },
+    {
+      label: t(p.favorite ? 'ctx.project.unfavorite' : 'ctx.project.favorite'),
+      icon: p.favorite ? 'star-off' : 'star',
+      run: () => toggleFavorite(p)
+    },
+    { separator: true },
+    { label: t('fingerprint.menu'), icon: 'fingerprint', run: () => store.openFingerprint(p.id) },
+    { label: t('projectsPage.menu.duplicate'), icon: 'copy', run: () => duplicate(p) },
+    { label: t('ctx.project.exportFile'), icon: 'file-down', run: () => exportFile(p) },
+    { separator: true },
+    docsEntry('projects'),
+    { separator: true },
+    {
+      label: t('ctx.project.delete'),
+      icon: 'trash-2',
+      danger: true,
+      disabled: cards.value.length <= 1 || busy,
+      run: () => menuDelete(p)
+    }
+  ]
+}
+async function promptRename(p) {
+  const name = await promptDialog({
+    title: t('ctx.project.renameTitle'),
+    label: t('ctx.project.renameLabel'),
+    value: defaultNameLabel(p.name),
+    placeholder: t('ctx.project.renameLabel'),
+    confirmLabel: t('ctx.project.renameConfirm'),
+    icon: 'folder-tree',
+    maxLength: 120
+  })
+  if (!name || name === p.name) return
+  const res = await store.updateProject(p.id, { name })
+  if (res.success) patchCard(res.data)
+  else showToast(res.error || t('pagesX.couldNotRename'), 'err')
+}
+async function exportFile(p) {
+  const res = await store.exportProjectFile(p.id)
+  if (res?.success) showToast(t('toasts.exported', { file: res.data.file }), 'ok')
+  else showToast(res?.error || t('app.exportFailed'), 'err')
 }
 
 // ── Toast ─────────────────────────────────────────────────────────────────────

@@ -1,5 +1,5 @@
 <template>
-  <div class="rv">
+  <div class="rv" @contextmenu="onViewMenu">
     <!-- Toolbar -->
     <div class="rv-toolbar">
       <div class="rv-heading">
@@ -653,6 +653,8 @@ import { translate as tr, useI18n } from '../i18n'
 import { defaultNameLabel, relRoleLabel, relStatusLabel, relTypeLabel } from '../lib/dataLabels'
 import RelRow from './relationships/RelRow.vue'
 import { useRelDisplay } from './relationships/relDisplay.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu, relationshipMenu, docsEntry } from '../lib/menus'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -754,7 +756,7 @@ const personById = computed(() => {
   return m
 })
 // Type colours/labels shared with the row component.
-const { meta, defOf } = useRelDisplay()
+const { meta, defOf, isDirected } = useRelDisplay()
 function statusesOf(type) {
   return defOf(type)?.statuses || ['active']
 }
@@ -1283,6 +1285,61 @@ async function removeRel(row) {
   const res = await store.deleteRelationship(row.rel.id)
   if (res?.success) undoToast(tr('toasts.deletedBond'), 'relationships:delete')
 }
+// ── Right-click ──────────────────────────────────────────────────────────────
+// One delegated listener: a person cell → the person menu, a row → the
+// relationship menu (Edit opens the row's inline editor), anywhere else →
+// the view's own verbs. The inline editor keeps the app's fallback menu.
+function onViewMenu(e) {
+  if (e.defaultPrevented) return
+  const el = e.target instanceof Element ? e.target : null
+  if (!el || el.closest('.rv-editor')) return
+  if (
+    el.closest('input, textarea, select, [contenteditable=""], [contenteditable="true"], a[href]')
+  )
+    return
+  if (String(window.getSelection?.() || '').trim()) return
+  const pid = el.closest('.rv-person[data-person-id]')?.dataset.personId
+  if (pid) {
+    const m = personMenu(pid)
+    openContextMenu(e, m.items, m.header)
+    return
+  }
+  const relId = el.closest('[data-rel-id]')?.dataset.relId
+  const row = relId && rows.value.find((x) => x.rel.id === relId)
+  if (row) {
+    const m = relationshipMenu(relId, {
+      onEdit: () => startEdit(row.rel),
+      extra: [
+        !store.readOnly &&
+          isDirected(row.rel.type) && {
+            label: t('relsView.swapDirection'),
+            icon: 'arrow-left-right',
+            run: () => swapRel(row)
+          }
+      ]
+    })
+    openContextMenu(e, m.items, m.header)
+    return
+  }
+  openContextMenu(e, [
+    !store.readOnly && {
+      label: t('relsView.addRel'),
+      icon: 'plus',
+      run: () => {
+        if (editing.value?.id !== 'new') startAdd()
+      }
+    },
+    store.caps.customRelTypes && {
+      label: t('relsView.manageTypes'),
+      icon: 'settings',
+      run: () => (typesOpen.value = true)
+    },
+    { separator: true },
+    docsEntry('relationships'),
+    docsEntry('rel-types')
+  ])
+}
+
 async function swapRel(row) {
   await store.updateRelationship({
     id: row.rel.id,

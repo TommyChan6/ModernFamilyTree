@@ -772,7 +772,21 @@ function closeHelp() {
   if (!store.spaceHintSeen) store.markSpaceHintSeen()
 }
 
+/** What sits under a client point — `{ node }`, `{ link, x, y }` (overlay px)
+ *  or null. GraphCanvas's right-click menu asks. */
+function pickAt(clientX, clientY) {
+  if (!renderer || !overlayEl.value) return null
+  const rect = overlayEl.value.getBoundingClientRect()
+  const x = clientX - rect.left,
+    y = clientY - rect.top
+  const node = renderer.pickNode(x, y, gs().nodeRadius)
+  if (node) return { node }
+  const link = store.lockLines ? null : renderer.pickLink(x, y, 8)
+  return link ? { link, x, y } : null
+}
+
 defineExpose({
+  pickAt,
   dollyIn,
   dollyOut,
   fitAll,

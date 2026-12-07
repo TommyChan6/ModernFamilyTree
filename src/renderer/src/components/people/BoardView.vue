@@ -9,6 +9,7 @@
     @pointermove="onHoverMove"
     @pointerleave="onBoardLeave"
     @wheel.prevent="onWheel"
+    @contextmenu="onContext"
   >
     <!-- Cork: tiled procedural grain, moved/scaled with the camera by applyCam() -->
     <div ref="corkEl" class="cork" aria-hidden="true"></div>
@@ -49,6 +50,7 @@
           class="pol"
           :class="v.cls"
           :data-pid="v.id"
+          :data-person-id="v.id"
           :style="v.style"
           :aria-label="personLabel(v.p)"
           :aria-current="v.selected ? 'true' : undefined"
@@ -1132,6 +1134,15 @@ function placeFarTip() {
   el.style.transform = `translate(${sx.toFixed(1)}px, ${(sy - 10).toFixed(1)}px) translate(-50%, -100%)`
 }
 watch(farTipName, () => nextTick(placeFarTip))
+
+// Right-click over the painted overview: tag the event with the polaroid under
+// the pointer so the Directory's delegated menu (PeopleView) finds the person.
+function onContext(e) {
+  if (!rootEl.value || !overview.value || e.target.closest('.pol, .board-ui')) return
+  const { sx, sy } = localXY(e)
+  const id = hitAt(sx, sy)
+  if (id) e.kithPersonId = id
+}
 
 // Topmost painted polaroid under a screen point (overview only; rotation ignored —
 // the chips are a few pixels wide out here).

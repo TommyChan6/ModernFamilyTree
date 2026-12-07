@@ -13,6 +13,7 @@
           v-if="featured"
           :key="featured.p.id"
           class="elx-detail"
+          :data-person-id="featured.p.id"
           :class="{ dead: featured.dead }"
           :style="{ '--el-cc': featured.color }"
         >
@@ -183,6 +184,7 @@
             <div
               v-clickable
               class="el"
+              :data-person-id="tl.p.id"
               :class="{
                 enter: tl.enter,
                 pop: tl.pop,

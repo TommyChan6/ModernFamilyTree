@@ -49,6 +49,7 @@
                 v-else-if="it.kind === 'colophon'"
                 v-clickable
                 class="hs-colo"
+                :data-person-id="it.p.id"
                 :aria-label="personLabel(it.p)"
                 :style="{
                   left: it.x0 + 'px',
@@ -426,8 +427,7 @@ function openPerson(id) {
 function onKeydown(e) {
   if (store.activeView !== 'directory') return
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target
   if (

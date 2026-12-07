@@ -62,6 +62,7 @@
       @pointerleave="onStageLeave"
       @click="onStageClick"
       @dblclick="onStageDblClick"
+      @contextmenu="onStageContext"
     >
       <canvas ref="bgEl" class="tl-canvas" aria-hidden="true"></canvas>
       <canvas ref="glEl" class="tl-canvas" aria-hidden="true"></canvas>
@@ -698,6 +699,8 @@ import MiniMap from './MiniMap.vue'
 import CanvasToggles from './CanvasToggles.vue'
 import { confirmDialog, toast } from '../lib/dialogs.js'
 import { undoToast } from '../lib/undoToast.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu, relationshipMenu, docsEntry } from '../lib/menus'
 import { translate as tr, locale } from '../i18n'
 import { setEditPrompts } from './timeline/timelineText.js'
 import { relTypeLabel, relRoleLabel, nounLabel, defaultNameLabel } from '../lib/dataLabels'
@@ -1882,6 +1885,237 @@ function onStageClick(e) {
     store.relPopup = null
     if (store.selectedPersonIds.length) store.selectPerson(null, { modal: false })
   }
+}
+
+// ── Right-click menus ───────────────────────────────────────────────────────
+// A life → the person menu (+ trace / kin lens / graph); a marriage badge → the
+// relationship menu; a family line / household → its people; a chronicle item
+// → edit it; empty space → mode, refresh, toggles, style, docs. Hit tests run
+// once, on the event — nothing per pointer move.
+function onStageContext(e) {
+  if (e.defaultPrevented || !stageEl.value || !renderer) return
+  if (!e.target?.classList?.contains('tl-canvas')) return // panes inside the stage
+  bondTip.value = null
+  chronTip.value = null
+  // Shift+F10 / the Menu key: no point — act on the selection, else the canvas.
+  if (e.button !== 2) {
+    if (selIds.value.length) openLifeMenu(e, store.selectedPersonId || selIds.value[0])
+    else openCanvasMenu(e)
+    return
+  }
+  const p = stagePoint(e)
+  if (tool.value) toolGhost(p)
+  const ch = renderer.chronicleAt(p.x, p.y)
+  if (ch) return openChronicleMenu(e, ch)
+  const badge = renderer.badgeAt(p.x, p.y)
+  if (badge) {
+    const m = relationshipMenu(badge.m.id, {
+      onEdit: store.readOnly ? undefined : () => openMarriageEdit(badge.m, e)
+    })
+    if (m.items.length) return openContextMenu(e, m.items, m.header)
+  }
+  const person = p.x > GUTTER ? livePersonAt(p) : null
+  if (person) return openLifeMenu(e, person.id)
+  const hit = renderer.linkAt(p.x, p.y)
+  if (hit) return openLineMenu(e, hit, p)
+  openCanvasMenu(e)
+}
+
+function openLifeMenu(e, id) {
+  const sel = selIds.value
+  const multi = sel.length > 1 && sel.includes(id)
+  if (!multi && !(sel.length === 1 && sel[0] === id)) store.selectPerson(id, { modal: false })
+  const anchor = pathAnchor.value
+  const extra = multi
+    ? [
+        {
+          id: 'refresh',
+          label: tr('arrange.refreshSel', { n: sel.length }),
+          icon: 'refresh-cw',
+          run: refreshLayout
+        },
+        {
+          id: 'clear-selection',
+          label: tr('ctx.person.clearSelection'),
+          icon: 'x',
+          run: () => store.selectPerson(null, { modal: false })
+        }
+      ]
+    : [
+        {
+          id: 'focus',
+          label: tr('ctx.person.focus'),
+          icon: 'crosshair',
+          run: () => focusPerson(id)
+        },
+        anchor && anchor !== id
+          ? {
+              id: 'trace-to',
+              label: tr('ctx.person.traceTo', { name: shortName(anchor) }),
+              icon: 'route',
+              run: () => tracePair([anchor, id])
+            }
+          : {
+              id: 'trace',
+              label: tr('ctx.person.trace'),
+              icon: 'route',
+              kbd: 'Ctrl+Click',
+              run: () => traceFrom(id)
+            },
+        {
+          id: 'kinship',
+          label: tr('ctx.person.kinship'),
+          icon: 'kinship',
+          run: () => openKinLens(id)
+        },
+        {
+          id: 'show-on-graph',
+          label: tr('ctx.person.showOnGraph'),
+          icon: 'graph',
+          run: () => {
+            store.activeView = 'graph'
+            store.selectPerson(id, { modal: false })
+          }
+        }
+      ]
+  const m = personMenu(id, {
+    extra,
+    selection: multi ? sel : undefined,
+    topic: 'timeline'
+  })
+  openContextMenu(e, m.items, m.header)
+}
+
+/** A family line (stem / branch) or a household channel: its people. */
+function openLineMenu(e, hit, p) {
+  const tip = bondTipFor(hit, p)
+  const ids =
+    hit.kind === 'household'
+      ? hit.household.members
+      : hit.kind === 'family'
+        ? [...hit.family.parents, ...hit.family.children]
+        : [...hit.branch.parents, hit.branch.childId]
+  const people = [...new Set(ids)].filter((id) => personById.value.has(id))
+  const select = () => {
+    store.selectPerson(people[0], { modal: false })
+    for (const id of people.slice(1)) store.toggleSelectPerson(id)
+  }
+  openContextMenu(
+    e,
+    [
+      ...people.slice(0, 12).map((id) => ({
+        label: tr('ctx.rel.open', { name: fullName(id) }),
+        icon: 'id-card',
+        swatch: genderColor(personById.value.get(id)?.gender),
+        run: () => store.selectPerson(id)
+      })),
+      people.length > 12 && { heading: `+${people.length - 12}` },
+      people.length > 1 && { separator: true },
+      people.length > 1 && {
+        label: tr('ctx.person.select'),
+        icon: 'users',
+        hint: String(people.length),
+        run: select
+      },
+      { separator: true },
+      docsEntry('timeline#read')
+    ],
+    { title: tip.title, subtitle: tip.when, icon: tip.icon, color: tip.color }
+  )
+}
+
+function openChronicleMenu(e, ch) {
+  const era = ch.kind === 'era'
+  const row = (era ? store.eras : store.events).find((x) => x.id === ch.id)
+  openContextMenu(
+    e,
+    [
+      {
+        label: tr(era ? 'chronicle.editor.editEra' : 'chronicle.editor.editEvent'),
+        icon: 'pencil',
+        run: () => (era ? store.openEraEditor({ id: ch.id }) : store.openEventEditor({ id: ch.id }))
+      },
+      { separator: true },
+      docsEntry('chronicle')
+    ],
+    row
+      ? {
+          title: defaultNameLabel(era ? row.name : row.title),
+          subtitle: altWhen(row.start || row.date, row.end),
+          icon: 'chronicle',
+          color: row.color || undefined
+        }
+      : null
+  )
+}
+
+function openCanvasMenu(e) {
+  const ro = store.readOnly
+  openContextMenu(e, [
+    !ro && {
+      id: 'add-person',
+      label: tr('ctx.addPerson'),
+      icon: 'user-plus',
+      run: () => store.openForm()
+    },
+    !ro && { separator: true },
+    {
+      id: 'mode',
+      label: tr('ctx.canvas.mode'),
+      icon: 'columns-3',
+      items: timelineModes.map((m) => ({
+        label: tr(`timeline.modes.${m.id}.label`),
+        icon: m.icon,
+        checked: timelineMode.value === m.id,
+        run: () => setTimelineMode(m.id)
+      }))
+    },
+    {
+      id: 'refresh',
+      label: tr('ctx.canvas.refresh'),
+      icon: 'refresh-cw',
+      run: refreshLayout
+    },
+    {
+      id: 'fit',
+      label: tr('ctx.canvas.fit'),
+      icon: 'maximize',
+      run: () => fitAll(true)
+    },
+    { separator: true },
+    !ro && {
+      id: 'time-drag',
+      label: tr('ctx.canvas.timeDrag'),
+      icon: 'move-vertical',
+      checked: !!store.timeDrag,
+      run: () => (store.timeDrag = !store.timeDrag)
+    },
+    {
+      id: 'chronicle',
+      label: tr('ctx.canvas.chronicle'),
+      icon: 'chronicle',
+      checked: chronicleOpen.value,
+      run: () => (chronicleOpen.value = !chronicleOpen.value)
+    },
+    {
+      id: 'tilt',
+      label: tr('ctx.canvas.tilt'),
+      icon: 'rotate-3d',
+      kbd: 'T',
+      checked: tiltOn.value,
+      run: toggleTilt
+    },
+    { separator: true },
+    {
+      id: 'style',
+      label: tr('ctx.styleView'),
+      icon: 'style',
+      run: () => toggleStyle(true)
+    },
+    { separator: true },
+    docsEntry('timeline'),
+    docsEntry('chronicle')
+  ])
 }
 
 // ── Smooth tween for zoom buttons / fit ─────────────────────────────────────
@@ -3424,14 +3658,7 @@ function onTiltKey(e) {
   if (!singleKeyAllowed(e)) return
   if (!props.active || store.activeView !== 'timeline') return
   if (store.modalOpen || store.formOpen || store.chronicleEditor) return
-  if (
-    !store.authUser ||
-    store.curtain?.active ||
-    store.userPageOpen ||
-    store.projectsPageOpen ||
-    store.browsePageOpen
-  )
-    return
+  if (!store.authUser || store.curtain?.active || store.fullPageOpen) return
   if (document.querySelector('.home') || document.querySelector('.dh-backdrop')) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   e.preventDefault()

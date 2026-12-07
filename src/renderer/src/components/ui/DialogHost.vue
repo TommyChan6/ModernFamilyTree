@@ -6,7 +6,7 @@
         <div
           class="dh-box ink-mount ink-unroll ink-rollers"
           :class="'dh-' + current.tone"
-          role="alertdialog"
+          :role="current.kind === 'prompt' ? 'dialog' : 'alertdialog'"
           aria-modal="true"
           :aria-labelledby="'dh-title-' + current.id"
           :aria-describedby="'dh-msg-' + current.id"
@@ -23,23 +23,41 @@
           <p v-if="current.message" :id="'dh-msg-' + current.id" class="dh-msg">
             {{ current.message }}
           </p>
+          <div v-if="current.kind === 'prompt'" class="dh-field">
+            <input
+              ref="promptInput"
+              v-model="promptValue"
+              class="dh-input"
+              type="text"
+              :maxlength="current.maxLength"
+              :placeholder="current.placeholder"
+              :aria-label="current.label"
+              spellcheck="false"
+            />
+            <span class="dh-count" :class="{ near: promptValue.length > current.maxLength * 0.85 }"
+              >{{ promptValue.length }}/{{ current.maxLength }}</span
+            >
+          </div>
           <div class="dh-actions">
-            <button v-if="current.kind === 'confirm'" class="btn btn-ghost" @click="cancel">
+            <button v-if="current.kind !== 'alert'" class="btn btn-ghost" @click="cancel">
               {{ current.cancelLabel || t('dialog.cancel') }}
             </button>
             <button
               ref="confirmBtn"
               class="btn"
               :class="current.tone === 'danger' ? 'btn-danger-solid' : 'btn-primary'"
+              :disabled="promptBlocked"
               @click="accept"
             >
               {{
                 current.confirmLabel ||
                 (current.kind === 'alert'
                   ? t('dialog.ok')
-                  : current.tone === 'danger'
-                    ? t('dialog.delete')
-                    : t('dialog.confirm'))
+                  : current.kind === 'prompt'
+                    ? t('dialog.save')
+                    : current.tone === 'danger'
+                      ? t('dialog.delete')
+                      : t('dialog.confirm'))
               }}
             </button>
           </div>
@@ -99,14 +117,25 @@ import UiIcon, { hasIcon } from './UiIcon.js'
 const { t } = useI18n()
 const current = computed(() => dialogState.dialogs[0] || null)
 const confirmBtn = ref(null)
+const promptInput = ref(null)
+const promptValue = ref('')
 const held = reactive(new Set())
 let restoreFocus = null
+
+// A prompt can't be confirmed empty (unless allowed) or unchanged-and-empty.
+const promptBlocked = computed(
+  () => current.value?.kind === 'prompt' && !current.value.allowEmpty && !promptValue.value.trim()
+)
 
 watch(current, async (d, prev) => {
   if (d && !prev) restoreFocus = document.activeElement
   if (d) {
+    if (d.kind === 'prompt') promptValue.value = String(d.value ?? '')
     await nextTick()
-    confirmBtn.value?.focus()
+    if (d.kind === 'prompt') {
+      promptInput.value?.focus()
+      promptInput.value?.select()
+    } else confirmBtn.value?.focus()
   } else if (restoreFocus && typeof restoreFocus.focus === 'function') {
     restoreFocus.focus()
     restoreFocus = null
@@ -124,10 +153,17 @@ function toastIcon(tst) {
 }
 
 function accept() {
-  if (current.value) settleDialog(current.value.id, true)
+  const d = current.value
+  if (!d) return
+  if (d.kind === 'prompt') {
+    if (promptBlocked.value) return
+    settleDialog(d.id, promptValue.value.trim())
+  } else settleDialog(d.id, true)
 }
 function cancel() {
-  if (current.value) settleDialog(current.value.id, current.value.kind === 'alert')
+  const d = current.value
+  if (!d) return
+  settleDialog(d.id, d.kind === 'prompt' ? null : d.kind === 'alert')
 }
 
 function onKey(e) {
@@ -137,13 +173,15 @@ function onKey(e) {
     e.preventDefault()
     cancel()
   } else if (e.key === 'Enter' && !e.isComposing) {
-    // Let a focused button handle its own Enter (Cancel stays Cancel).
+    // Let a focused button handle its own Enter (Cancel stays Cancel). Enter
+    // in the prompt's field accepts (this capture handler stops the key
+    // before the field's own listeners would see it).
     if (e.target instanceof HTMLButtonElement && e.target.closest('.dh-box')) return
     e.preventDefault()
     accept()
   } else if (e.key === 'Tab') {
     // Keep focus inside the dialog.
-    const btns = [...document.querySelectorAll('.dh-box button')]
+    const btns = [...document.querySelectorAll('.dh-box input, .dh-box button:not(:disabled)')]
     if (!btns.length) return
     const i = btns.indexOf(document.activeElement)
     e.preventDefault()
@@ -263,6 +301,42 @@ onUnmounted(() => window.removeEventListener('keydown', onKey, true))
   color: var(--t2);
   line-height: 1.55;
   white-space: pre-line;
+}
+
+/* The prompt's text field */
+.dh-field {
+  position: relative;
+  margin-top: 16px;
+  text-align: left;
+}
+.dh-input {
+  width: 100%;
+  min-height: var(--ctl-lg);
+  padding: 0 64px 0 14px;
+  font-size: var(--fs-lg);
+  font-weight: 600;
+  border-radius: var(--r-md);
+  animation: dh-field-in 0.4s var(--ease-out) 0.08s backwards;
+}
+.dh-count {
+  position: absolute;
+  right: 12px;
+  top: 50%;
+  transform: translateY(-50%);
+  font-size: var(--fs-xs);
+  color: var(--t3);
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: color var(--dur) ease;
+}
+.dh-count.near {
+  color: var(--warning);
+}
+@keyframes dh-field-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .dh-actions {

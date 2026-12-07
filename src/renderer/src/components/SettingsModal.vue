@@ -235,6 +235,16 @@
             <section v-else-if="active === 'help'" class="sm-section">
               <h3 class="sm-h">{{ t('help.title') }}</h3>
               <p class="sm-intro">{{ t('help.intro') }}</p>
+              <button type="button" class="sm-docs" @click="store.openDocs()">
+                <span class="sm-docs-ic" aria-hidden="true"
+                  ><UiIcon name="book-open" :size="20"
+                /></span>
+                <span class="sm-docs-text">
+                  <span class="sm-docs-title">{{ t('docs.page.open') }}</span>
+                  <span class="sm-docs-sub">{{ t('docs.page.openHint') }}</span>
+                </span>
+                <UiIcon class="sm-docs-go" name="arrow-right" :size="16" />
+              </button>
 
               <h4 class="sm-sub">{{ t('help.gettingStarted.title') }}</h4>
               <ol class="sm-steps">
@@ -410,6 +420,59 @@ onUnmounted(() => window.removeEventListener('keydown', onKeydown))
 </script>
 
 <style scoped>
+.sm-docs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  margin: 4px 0 18px;
+  padding: 12px 14px;
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  border-radius: var(--r-lg);
+  background:
+    linear-gradient(110deg, rgba(var(--accent-rgb), 0.12), transparent 70%), var(--surface);
+  color: var(--t1);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    transform 0.3s var(--ease-spring),
+    box-shadow 0.3s ease;
+}
+.sm-docs:hover {
+  transform: translateY(-2px);
+  box-shadow: var(--shadow);
+}
+.sm-docs-ic {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+  border-radius: 11px;
+  color: var(--on-accent);
+  background: var(--accent-strong);
+}
+.sm-docs-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.sm-docs-title {
+  font-size: var(--fs-md);
+  font-weight: 700;
+}
+.sm-docs-sub {
+  font-size: var(--fs-sm);
+  color: var(--t3);
+}
+.sm-docs-go {
+  color: var(--accent-text);
+  transition: transform 0.3s var(--ease-spring);
+}
+.sm-docs:hover .sm-docs-go {
+  transform: translateX(4px);
+}
+
 .sm-backdrop {
   position: fixed;
   inset: 0;

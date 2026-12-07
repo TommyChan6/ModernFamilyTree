@@ -2783,9 +2783,7 @@ function hotkeysBlocked() {
     newOpen.value ||
     !store.authUser ||
     store.curtain?.active ||
-    store.userPageOpen ||
-    store.projectsPageOpen ||
-    store.browsePageOpen ||
+    store.fullPageOpen ||
     store.formOpen ||
     store.modalOpen ||
     !!document.querySelector('.home')

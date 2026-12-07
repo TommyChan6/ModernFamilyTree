@@ -60,7 +60,7 @@
       aria-labelledby="dock-tab-inspector"
     >
       <template v-if="person">
-        <div class="insp-hero">
+        <div class="insp-hero" @contextmenu="onPersonMenu($event, person.id)">
           <div class="insp-avatar" :style="{ background: avatarGradient(person) }">
             <img
               v-if="person.primary_image && imageUrl(person.primary_image)"
@@ -108,6 +108,7 @@
                 class="chip kin-chip"
                 :title="t('dock.selectKin', { name: p.name || t('directory.common.unnamed') })"
                 @click="store.selectPerson(p.id, { modal: false })"
+                @contextmenu="onPersonMenu($event, p.id)"
               >
                 <span class="kin-dot" :style="{ background: dotColor(p) }"></span>
                 <span class="kin-name">{{ p.name || t('directory.common.unnamed') }}</span>
@@ -174,6 +175,8 @@ import { medievalAvatarBg } from '../lib/medievalArt'
 import { nodeColor } from './graph/linkHelpers.js'
 import { closeKin } from '../lib/closeKin'
 import UiIcon from './ui/UiIcon.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu } from '../lib/menus'
 
 // The tabbed, collapsible right dock: Inspector (selection details + quick
 // edit) and Directory (the draggable member roster, dragged onto a canvas to
@@ -185,6 +188,13 @@ defineProps({ collapsed: { type: Boolean, default: false } })
 defineEmits(['toggle-collapse'])
 
 const person = computed(() => store.selectedPerson)
+
+// Right-click the inspected person or a family chip: the shared person menu.
+function onPersonMenu(e, id) {
+  if (e.defaultPrevented || !id) return
+  const m = personMenu(id)
+  openContextMenu(e, m.items, m.header)
+}
 
 // ── Family strip (lib/closeKin.ts): only computed while the Inspector shows
 // someone, one pass over the bonds + one over the people.

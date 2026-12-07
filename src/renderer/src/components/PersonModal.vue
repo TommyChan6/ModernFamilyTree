@@ -1332,15 +1332,7 @@ const backLabel = computed(() => {
 function onKeydown(e) {
   if (!store.modalOpen || !person.value) return
   // Yield to overlays stacked above the profile.
-  if (
-    store.formOpen ||
-    store.curtain.active ||
-    store.appSettingsOpen ||
-    store.userPageOpen ||
-    store.projectsPageOpen ||
-    store.browsePageOpen
-  )
-    return
+  if (store.formOpen || store.curtain.active || store.appSettingsOpen || store.fullPageOpen) return
   if (e.key === 'Escape') {
     e.preventDefault()
     if (lightbox.value !== null) lightbox.value = null

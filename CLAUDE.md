@@ -1317,7 +1317,29 @@ otherwise render as the light theme. Tests: `tests/medievalArt.test.js`.
 - Never use native `alert`/`confirm`: `await confirmDialog({...})` / `toast(msg,
   { tone })` from `lib/dialogs.js` (rendered by `components/ui/DialogHost.vue`), and
   `undoToast(msg, channel)` (`lib/undoToast.js`) after undoable deletes — its Undo
-  only ever reverts that exact edit.
+  only ever reverts that exact edit. Renames use `promptDialog({...})` (→ trimmed
+  string | null), never commit-on-blur.
+- **Right-click menus** (`lib/contextMenu.ts` engine — pure `placeMenu` /
+  `placeSubmenu` / `normalizeEntries` / type-ahead, tests `tests/contextMenu.test.js`;
+  host `ui/ContextMenuHost.vue` mounted in App.vue): `openContextMenu(e, entries,
+  header?)` (entries = items / `{separator}` / `{heading}` / falsy; `items` = submenu,
+  `checked` = toggle). Shared verbs live in `lib/menus.ts` (`personMenu`,
+  `relationshipMenu`, `docsEntry(topic)`, `deletePeople`, `addRelative` →
+  `store.openForm(null, { links })`, `promptRenameProject`, `promptRenameScene`) — use
+  them so a person has the same verbs everywhere; end menus with a "Learn about…" docs
+  entry; hide edit verbs under `store.readOnly`. App.vue's window `contextmenu`
+  FALLBACK menu runs only when no handler called `openContextMenu` (checks
+  `e.defaultPrevented`) — container handlers must skip already-handled events too.
+  Shift+F10 / Menu key anchor the menu to the focused element.
+- **Documentation page** (`components/docs/DocsPage.vue`, topbar book button, `?`,
+  `store.openDocs(topic?)` with `'topic#section'`, `store.docsPageOpen`; full-screen
+  pages are gated together by `store.fullPageOpen`): the catalog (chapters, topic ids,
+  section ids, related, "Try it") is pure in `docs/docsCatalog.ts` with search; the
+  prose lives in `i18n/locales/docs/<locale>.js` (`docs.topics.<id>.sections.<sid>`:
+  `title`, `body[]`, `steps[]`, `tips[]`, `keys[[key, desc]]`; inline `**bold**`,
+  `` `Key` ``, `[[topic#section|text]]`, rendered by `DocsInline.vue`, never v-html).
+  A new feature gets a section (all four locales) — `tests/docsCatalog.test.js` fails
+  on missing sections, broken links or unbalanced markup.
 - Keep view layout math pure and testable (`components/graph/`, `components/timeline/
   timelineLayout.js`, `components/factions/factionLayout.js`); keep Three.js/canvas
   drawing inside the renderer modules and interaction/state in the view components.

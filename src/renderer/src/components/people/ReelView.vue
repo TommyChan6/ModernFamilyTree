@@ -31,6 +31,7 @@
           <div
             v-clickable
             class="strip"
+            :data-person-id="s.p.id"
             :class="{
               'is-focus': s.i === focusedIndex,
               dead: s.dead,
@@ -247,8 +248,7 @@ function onWheel(e) {
 
 function onKeydown(e) {
   if (store.modalOpen || store.formOpen || store.curtain.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   const tgt = e.target
   if (tgt && (tgt.tagName === 'INPUT' || tgt.tagName === 'TEXTAREA' || tgt.tagName === 'SELECT'))
     return

@@ -19,6 +19,7 @@
         :data-tip="t('rail.' + v.id)"
         :data-key="i < 9 ? '  ·  Alt+' + (i + 1) : ''"
         @click="store.activeView = v.id"
+        @contextmenu="onViewMenu($event, v.id)"
       >
         <UiIcon class="rail-icon" :name="v.id" :size="18" :stroke="1.7" />
       </button>
@@ -34,6 +35,7 @@
       :data-tip="t('rail.addPerson')"
       data-key="  ·  Alt+N"
       @click="store.openForm()"
+      @contextmenu="onAddMenu"
     >
       <UiIcon class="rail-icon" name="add" :size="18" :stroke="2.1" />
     </button>
@@ -48,6 +50,7 @@
       :aria-pressed="store.settingsOpen"
       :data-tip="t('rail.style')"
       @click="store.toggleSettings()"
+      @contextmenu="onStyleMenu"
     >
       <UiIcon class="rail-icon" name="style" :size="18" :stroke="1.7" />
     </button>
@@ -59,6 +62,8 @@ import { computed } from 'vue'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import UiIcon from './ui/UiIcon.js'
+import { openContextMenu } from '../lib/contextMenu'
+import { docsEntry, viewDocsEntry } from '../lib/menus'
 
 // The slim left icon rail: the views + add + style. Everything that used to
 // live in the old left sidebar (stats, export/import, save, the Present date)
@@ -74,6 +79,59 @@ const visibleViews = computed(() =>
 )
 const activeIndex = computed(() => visibleViews.value.findIndex((v) => v.id === store.activeView))
 const STEP = 44 // button height (40) + gap (4)
+
+// ── Right-click ──────────────────────────────────────────────────────────────
+function onViewMenu(e, id) {
+  const name = t('rail.' + id)
+  openContextMenu(
+    e,
+    [
+      {
+        label: t('ctx.view.open', { view: name }),
+        icon: id,
+        disabled: store.activeView === id && !store.fullPageOpen,
+        run: () => openView(id)
+      },
+      store.caps.style !== 'none' && {
+        label: t('ctx.view.style', { view: name }),
+        icon: 'style',
+        run: () => {
+          openView(id)
+          store.toggleSettings(true, { layer: 'view' })
+        }
+      },
+      { separator: true },
+      viewDocsEntry(id)
+    ],
+    { title: name, icon: id }
+  )
+}
+function openView(id) {
+  store.activeView = id
+}
+function onAddMenu(e) {
+  openContextMenu(e, [
+    { label: t('ctx.addPerson'), icon: 'user-plus', kbd: 'Alt N', run: () => store.openForm() },
+    { separator: true },
+    docsEntry('people')
+  ])
+}
+function onStyleMenu(e) {
+  openContextMenu(e, [
+    {
+      label: t('ctx.styleView'),
+      icon: 'style',
+      run: () => store.toggleSettings(true, { layer: 'view' })
+    },
+    {
+      label: t('styleStudio.layers.app'),
+      icon: 'palette',
+      run: () => store.toggleSettings(true, { layer: 'app' })
+    },
+    { separator: true },
+    docsEntry('style-studio')
+  ])
+}
 </script>
 
 <style scoped>

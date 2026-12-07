@@ -85,6 +85,7 @@
               <button
                 type="button"
                 class="cx-row"
+                :data-person-id="r.p.id"
                 :class="{ on: r.i === active, dead: r.dead }"
                 :style="r.style"
                 :aria-current="r.i === active ? 'true' : undefined"
@@ -115,6 +116,7 @@
             :key="L.key"
             :ref="(el) => onLayerEl(el, L)"
             class="cx-page"
+            :data-person-id="L.e.p.id"
             :class="['cx-' + L.kind, L.dir ? 'cx-leaf-' + L.dir : '']"
             :style="{ zIndex: L.z }"
             :aria-hidden="L.kind === 'leaf' ? 'true' : null"
@@ -309,6 +311,7 @@
                               v-if="r.linked"
                               type="button"
                               class="cx-rel"
+                              :data-person-id="r.id"
                               :title="t('directory.codex.turnTo', { name: r.name })"
                               :tabindex="L.kind === 'leaf' ? -1 : null"
                               @click="turnToId(r.id)"
@@ -981,8 +984,7 @@ let lastKeyTurn = 0
 function onKeydown(e) {
   if (!count.value) return
   if (store.modalOpen || store.formOpen || store.curtain?.active) return
-  if (store.appSettingsOpen || store.userPageOpen || store.projectsPageOpen || store.browsePageOpen)
-    return
+  if (store.appSettingsOpen || store.fullPageOpen) return
   if (e.ctrlKey || e.metaKey || e.altKey) return
   const t = e.target
   if (t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT')) return

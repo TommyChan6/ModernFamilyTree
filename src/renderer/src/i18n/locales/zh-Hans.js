@@ -1,5 +1,8 @@
 // 简体中文 (Simplified Chinese)
+import docs from './docs/zh-Hans.js'
+
 export default {
+  docs,
   // 关系动态 —— 情感层 + 图谱的「动态」透镜
   sentiment: {
     lens: '动态',
@@ -540,6 +543,7 @@ export default {
     }
   },
   dialog: {
+    save: '保存',
     confirm: '确认',
     cancel: '取消',
     ok: '好',
@@ -549,6 +553,150 @@ export default {
     areYouSure: '确定吗？',
     undo: '撤销',
     undoHint: '可以用 Ctrl+Z 撤销。'
+  },
+  // Right-click menus (lib/contextMenu.ts, lib/menus.ts)
+  ctx: {
+    menu: '右键菜单',
+    learnAbout: '了解{topic}',
+    docs: '使用文档',
+    copyName: '复制姓名',
+    copyNames: '复制姓名',
+    copied: '已复制“{text}”',
+    copyFailed: '无法复制到剪贴板',
+    undo: '撤销',
+    redo: '重做',
+    search: '搜索与命令',
+    addPerson: '添加人物',
+    settings: '设置',
+    styleView: '设置此视图样式…',
+    exportImage: '导出图片…',
+    open: '打开',
+    rename: '重命名…',
+    duplicate: '创建副本',
+    delete: '删除',
+    more: '更多',
+    person: {
+      viewProfile: '查看资料',
+      edit: '编辑…',
+      addRelative: '添加亲属',
+      addParent: '父母',
+      addChild: '子女',
+      addPartner: '伴侣',
+      focus: '聚焦此人',
+      trace: '从此人追溯',
+      traceTo: '追溯到{name}',
+      kinship: '亲属透镜',
+      spotlight: '设为主角',
+      pin: '固定位置',
+      unpin: '取消固定',
+      size: '节点大小',
+      colour: '节点颜色',
+      defaultColour: '默认颜色',
+      select: '选择',
+      addToSelection: '加入选择',
+      removeFromSelection: '移出选择',
+      clearSelection: '清除选择',
+      delete: '删除{noun}',
+      deleteMany: '删除所选 {n} 项',
+      showOnGraph: '在关系图中显示',
+      showOnTimeline: '在时间线中显示',
+      tags: '标签'
+    },
+    rel: {
+      edit: '编辑关系…',
+      details: '关系详情',
+      open: '打开{name}',
+      delete: '删除关系',
+      between: '{a} 与 {b}',
+      solo: '只显示此类型',
+      showAll: '显示所有类型'
+    },
+    canvas: {
+      fit: '显示全部',
+      resetView: '重置视图',
+      refresh: '刷新布局',
+      arrange: '整理',
+      layout: '布局',
+      mode: '模式',
+      selectAll: '全选',
+      lockNodes: '锁定位置',
+      cleanView: '简洁视图',
+      tilt: '透视倾斜',
+      chronicle: '显示编年史',
+      timeDrag: '时间拖动',
+      newScene: '新建场景',
+      addHere: '在此添加人物'
+    },
+    graph: {
+      colours: {
+        blue: '蓝',
+        pink: '粉',
+        amber: '琥珀',
+        green: '绿',
+        violet: '紫',
+        cyan: '青',
+        red: '红',
+        slate: '石板灰',
+        lime: '青柠绿',
+        coral: '珊瑚色',
+        indigo: '靛蓝'
+      }
+    },
+    groups: {
+      manage: '管理群组…',
+      hide: '在此场景中隐藏',
+      show: '显示',
+      remove: '从此场景移除',
+      effect: '特效…',
+      rename: '重命名群组…',
+      renameTitle: '重命名群组',
+      renameLabel: '群组名称',
+      recolour: '颜色',
+      deleteTag: '删除群组…',
+      members: '{n} 名成员',
+      removeFrom: '从{group}中移除',
+      arrange: '整理群组',
+      zones: '区域',
+      rings: '圆环',
+      venn: '维恩图'
+    },
+    project: {
+      rename: '重命名项目…',
+      renameTitle: '重命名项目',
+      renameLabel: '项目名称',
+      renameConfirm: '重命名',
+      renamed: '已重命名为“{name}”',
+      openPage: '打开项目页面',
+      open: '打开项目',
+      current: '当前项目',
+      save: '保存检查点',
+      exportFile: '导出项目文件',
+      importFile: '导入项目文件…',
+      fingerprint: '家族指纹',
+      duplicate: '创建副本',
+      delete: '删除项目…',
+      editDetails: '编辑详情…',
+      favorite: '加入收藏',
+      unfavorite: '取消收藏',
+      browse: '浏览社区家谱',
+      renameHint: '重命名此项目'
+    },
+    scene: {
+      rename: '重命名场景…',
+      renameTitle: '重命名场景',
+      renameLabel: '场景名称',
+      duplicate: '复制场景',
+      delete: '删除场景…',
+      open: '打开场景',
+      add: '新建场景'
+    },
+    dir: {
+      viewMode: '浏览方式'
+    },
+    view: {
+      open: '打开{view}',
+      style: '设置{view}样式…'
+    }
   },
   confirm: {
     deletePerson: '删除 {name}？',
@@ -1266,7 +1414,7 @@ export default {
         { keys: 'Alt + 1 … 7', desc: '切换视图（关系图、名录、关系……）' },
         { keys: 'Alt + N', desc: '添加人物' },
         { keys: '按住 W', desc: '关系图操作轮盘' },
-        { keys: 'Shift + 点击两个人', desc: '追踪两人之间的联系' },
+        { keys: 'Ctrl + 点击两个人', desc: '追踪两人之间的联系' },
         { keys: '?', desc: '显示此帮助' },
         { keys: 'Esc', desc: '关闭对话框' }
       ]
@@ -2538,7 +2686,7 @@ export default {
     label: '小贴士',
     list: [
       '在关系图上按住 Tab 键，打开编辑模式轮盘。',
-      '按住 Shift 点选两个人，追溯连接他们的那根线。',
+      '按住 Ctrl 点选两个人，追溯连接他们的那根线。',
       '双击任何人即可打开其人物资料。',
       'Ctrl+Z 可以撤销任何操作——连在关系图上拖动人物也可以。',
       'Ctrl+S 保存一个检查点，随时可以回到这里。',

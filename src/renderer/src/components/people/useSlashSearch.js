@@ -19,13 +19,7 @@ export function useSlashSearch(searchRef, isActive = () => true) {
     )
       return
     if (!store.authUser || store.curtain?.active || store.modalOpen || store.formOpen) return
-    if (
-      store.appSettingsOpen ||
-      store.userPageOpen ||
-      store.projectsPageOpen ||
-      store.browsePageOpen
-    )
-      return
+    if (store.appSettingsOpen || store.fullPageOpen) return
     if (document.querySelector('.home, [aria-modal="true"]')) return
     if (!isActive()) return
     e.preventDefault()

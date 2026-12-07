@@ -58,11 +58,39 @@ export function alertDialog(opts = {}) {
   })
 }
 
+/**
+ * Ask for a line of text (a rename…). Resolves the trimmed text, or null when
+ * cancelled. Options: title, message, value (prefilled + selected),
+ * placeholder, label (the field's accessible name), confirmLabel, icon,
+ * maxLength, allowEmpty.
+ */
+export function promptDialog(opts = {}) {
+  return new Promise((resolve) => {
+    dialogState.dialogs.push({
+      id: ++seq,
+      kind: 'prompt',
+      title: opts.title || '',
+      message: opts.message || '',
+      value: opts.value ?? '',
+      placeholder: opts.placeholder || '',
+      label: opts.label || opts.title || '',
+      confirmLabel: opts.confirmLabel,
+      cancelLabel: opts.cancelLabel,
+      maxLength: opts.maxLength || 120,
+      allowEmpty: !!opts.allowEmpty,
+      tone: 'primary',
+      icon: opts.icon ?? 'pencil',
+      resolve
+    })
+  })
+}
+
 export function settleDialog(id, value) {
   const i = dialogState.dialogs.findIndex((d) => d.id === id)
   if (i === -1) return
   const [d] = dialogState.dialogs.splice(i, 1)
-  d.resolve(!!value)
+  if (d.kind === 'prompt') d.resolve(typeof value === 'string' ? value : null)
+  else d.resolve(!!value)
 }
 
 // Default icon per tone (UiIcon names; callers may pass their own `icon`).

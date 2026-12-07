@@ -1030,6 +1030,8 @@ import { undoToast } from '../lib/undoToast.js'
 import { shiftLivesUpdates } from './timeline/timelineEdit.js'
 import { translate as tr, useI18n } from '../i18n'
 import { relTypeLabel, relRoleLabel, nounLabel, defaultNameLabel } from '../lib/dataLabels'
+import { openContextMenu } from '../lib/contextMenu'
+import { personMenu, relationshipMenu, docsEntry } from '../lib/menus'
 
 const store = useMainStore()
 const { t, locale } = useI18n()
@@ -2288,6 +2290,356 @@ function tracePair([a, b]) {
   pathInfo.value = shortestPath(a, b, store.relationships) || { none: true, fromId: a, toId: b }
 }
 
+// ── Right-click menus ───────────────────────────────────────────────────────
+// A person, a bond and the empty canvas (2D and the 3D Space) each open a
+// context menu: lib/menus.ts builds the shared person / bond verbs, the graph
+// adds the action pane's. Built only when a menu opens — nothing here runs per
+// pointer move. The right button never starts a drag / pan / marquee (every
+// pointerdown handler returns for button !== 0; the 3D view's right-DRAG pans,
+// so a contextmenu that ends a real drag opens nothing).
+const MENU_SIZES = [
+  // GraphActionPane's presets (labels: graphActions.sizes.<id>.*)
+  { id: 's', v: 0.7 },
+  { id: 'm', v: 1 },
+  { id: 'l', v: 1.4 },
+  { id: 'xl', v: 1.9 }
+]
+const MENU_COLORS = [
+  // GraphActionPane's swatches, named for the menu (ctx.graph.colours.<id>)
+  { id: 'blue', c: '#6c8ef5' },
+  { id: 'pink', c: '#f06292' },
+  { id: 'amber', c: '#f5a623' },
+  { id: 'green', c: '#4caf72' },
+  { id: 'violet', c: '#a06cf5' },
+  { id: 'cyan', c: '#26c6da' },
+  { id: 'red', c: '#ef5350' },
+  { id: 'slate', c: '#8a93a6' }
+]
+let rightDown = null // { x, y } of the last right-button press
+let menuKeyAt = 0 // when Shift+F10 / the Menu key was last pressed on the stage
+
+function onRightDown(e) {
+  if (e.button === 2) rightDown = { x: e.clientX, y: e.clientY }
+}
+function onMenuKey(e) {
+  if (e.key === 'ContextMenu' || (e.shiftKey && e.key === 'F10')) menuKeyAt = Date.now()
+}
+
+/** Size ▸ / Colour ▸ — the pane's node styling, for whoever is selected. */
+function styleMenuItems() {
+  if (spaceActive.value) return []
+  const cur = selStyle.value
+  return [
+    {
+      id: 'size',
+      label: t('ctx.person.size'),
+      icon: 'maximize-2',
+      items: MENU_SIZES.map((s) => ({
+        label: t(`graphActions.sizes.${s.id}.title`),
+        hint: t(`graphActions.sizes.${s.id}.label`),
+        checked: cur.size === s.v,
+        run: () => setSelectedStyle({ size: s.v })
+      }))
+    },
+    {
+      id: 'colour',
+      label: t('ctx.person.colour'),
+      icon: 'palette',
+      items: [
+        {
+          label: t('ctx.person.defaultColour'),
+          icon: 'rotate-ccw',
+          checked: !cur.color,
+          run: () => setSelectedStyle({ color: null })
+        },
+        { separator: true },
+        ...MENU_COLORS.map((c) => ({
+          label: t(`ctx.graph.colours.${c.id}`),
+          swatch: c.c,
+          checked: cur.color === c.c,
+          run: () => setSelectedStyle({ color: c.c })
+        }))
+      ]
+    }
+  ]
+}
+
+/** The action pane's single-person verbs (same visibility rules). */
+function personMenuVerbs(id) {
+  if (spaceActive.value) return []
+  const n = ctx.nodesData.find((x) => x.id === id)
+  const anchor = pathAnchor.value && pathAnchor.value !== id ? pathAnchor.value : null
+  const pinned = !!n && n.fx != null
+  return [
+    {
+      id: 'focus',
+      label: t('ctx.person.focus'),
+      icon: 'locate-fixed',
+      run: () => focusOnPerson(id)
+    },
+    anchor && {
+      id: 'trace-to',
+      label: t('ctx.person.traceTo', { name: personName(anchor) }),
+      icon: 'route',
+      run: () => tracePair([anchor, id])
+    },
+    { id: 'trace', label: t('ctx.person.trace'), icon: 'route', run: () => traceFrom(id) },
+    { id: 'kinship', label: t('ctx.person.kinship'), icon: 'dna', run: () => openKinLens(id) },
+    store.caps.typePicker &&
+      !(spotlightActive.value && spotlightMain.value === id) && {
+        id: 'spotlight',
+        label: t('ctx.person.spotlight'),
+        icon: 'star',
+        run: () => setMainCharacter(id)
+      },
+    currentMode.value === 'auto' &&
+      n && {
+        id: 'pin',
+        label: pinned ? t('ctx.person.unpin') : t('ctx.person.pin'),
+        icon: pinned ? 'pin-off' : 'pin',
+        checked: pinned,
+        run: togglePinSelected
+      },
+    { separator: true },
+    ...styleMenuItems()
+  ]
+}
+
+/** Several selected people: the pane's bulk verbs. */
+function selectionMenuVerbs(ids) {
+  const flat = !spaceActive.value
+  return [
+    flat &&
+      ids.length === 2 && {
+        id: 'trace-pair',
+        label: t('graphActions.traceConnection'),
+        icon: 'route',
+        run: () => tracePair([ids[0], ids[1]])
+      },
+    flat && {
+      id: 'frame',
+      label: t('graph.ctrl.frameSelection'),
+      icon: 'scan',
+      run: frameSelection
+    },
+    ...styleMenuItems(),
+    { separator: true },
+    {
+      id: 'clear-selection',
+      label: t('ctx.person.clearSelection'),
+      icon: 'x',
+      run: () => store.clearGraphSelection()
+    }
+  ]
+}
+
+function openPersonMenu(e, id) {
+  const sel = store.selectedPersonIds
+  const multi = sel.length > 1 && sel.includes(id)
+  if (!multi) {
+    // Like a click (without the profile card), so the menu clearly applies to them.
+    store.relPopup = null
+    store.selectPerson(id, { modal: false })
+  }
+  const m = multi
+    ? personMenu(id, { selection: [...sel], extra: selectionMenuVerbs(sel) })
+    : personMenu(id, { extra: personMenuVerbs(id), topic: 'graph' })
+  openContextMenu(e, m.items, m.header)
+}
+
+function openBondMenu(e, link, at = null) {
+  const id = link.id
+  const r = store.relationships.find((x) => x.id === id)
+  if (!r) return
+  const solo = soloType.value === r.type
+  const m = relationshipMenu(id, {
+    // The same bond pane a left-click on the line opens.
+    onEdit: () => {
+      store.selectPerson(null, { modal: false })
+      store.relPopup = at ? { rel: link, ...at } : { rel: link }
+    },
+    extra: [
+      !spaceActive.value && {
+        id: 'solo',
+        label: solo ? t('ctx.rel.showAll') : t('ctx.rel.solo'),
+        icon: solo ? 'eye' : 'filter',
+        run: () => toggleSolo(r.type)
+      }
+    ]
+  })
+  openContextMenu(e, m.items, m.header)
+}
+
+/** Empty canvas: add, camera, layout, selection, view toggles, style, docs.
+ *  `w` = the world point under the cursor (null in 3D / from the keyboard). */
+function openCanvasMenu(e, w) {
+  const ro = store.readOnly
+  const flat = !spaceActive.value
+  const mode = modes.find((m) => m.id === currentMode.value)
+  const layouts = visibleModes.value
+  const visibleIds = flat ? ctx.nodesData.filter((n) => !nodeTimeHidden(n)).map((n) => n.id) : []
+  const anySelected = hasSelection.value || !!store.relPopup || store.marqueeActive
+  const arrangeItem = (kind, order, icon) => ({
+    label: t(`arrange.${order}`),
+    icon,
+    run: () => (kind === 'siblings' ? arrangeSiblings(order) : arrangeCouples(order))
+  })
+  const items = [
+    !ro && {
+      id: 'add-here',
+      label: t('ctx.canvas.addHere'),
+      icon: 'user-plus',
+      run: () => (flat && w ? addPersonAt(w) : store.openForm())
+    },
+    {
+      id: 'fit',
+      label: t('ctx.canvas.fit'),
+      icon: 'maximize',
+      run: () => (flat ? fitAll() : graph3dRef.value?.fitAll())
+    },
+    { separator: true },
+    layouts.length > 1 && {
+      id: 'layout',
+      label: t('ctx.canvas.layout'),
+      icon: 'layout-grid',
+      hint: mode ? t(`graph.modes.${mode.key}.label`) : undefined,
+      items: layouts.map((m) => ({
+        label: t(`graph.modes.${m.key}.label`),
+        icon: m.icon,
+        checked: currentMode.value === m.id,
+        run: () => {
+          if (currentMode.value !== m.id) switchMode(m.id)
+        }
+      }))
+    },
+    {
+      id: 'refresh',
+      label: t('ctx.canvas.refresh'),
+      icon: 'refresh-cw',
+      run: () => (flat ? refreshLayout() : graph3dRef.value?.refreshLayout())
+    },
+    canArrange.value && {
+      id: 'arrange',
+      label: t('ctx.canvas.arrange'),
+      icon: 'list-ordered',
+      items: [
+        { heading: t('arrange.siblings') },
+        arrangeItem('siblings', 'ltr', 'arrow-right'),
+        arrangeItem('siblings', 'rtl', 'arrow-left'),
+        { heading: t('arrange.couples') },
+        arrangeItem('couples', 'maleLeft', 'mars'),
+        arrangeItem('couples', 'maleRight', 'venus'),
+        arrangeItem('couples', 'random', 'shuffle')
+      ]
+    },
+    { separator: true },
+    flat &&
+      visibleIds.length > 0 && {
+        id: 'select-all',
+        label: t('ctx.canvas.selectAll'),
+        icon: 'square-dashed',
+        run: () => store.setMarqueeSelection({ personIds: visibleIds, relIds: [] })
+      },
+    anySelected && {
+      id: 'clear-selection',
+      label: t('ctx.person.clearSelection'),
+      icon: 'x',
+      run: () => store.clearGraphSelection()
+    },
+    editMode.value && {
+      id: 'exit-mode',
+      label: t('graph.hud.exitAria'),
+      icon: 'circle-x',
+      kbd: 'Esc',
+      run: exitEditMode
+    },
+    { separator: true },
+    {
+      id: 'lock',
+      label: t('ctx.canvas.lockNodes'),
+      icon: 'lock',
+      checked: !!store.lockNodes,
+      run: () => (store.lockNodes = !store.lockNodes)
+    },
+    {
+      id: 'clean',
+      label: t('ctx.canvas.cleanView'),
+      icon: 'eye-off',
+      checked: !!store.cleanView,
+      run: () => (store.cleanView = !store.cleanView)
+    },
+    flat && {
+      id: 'tilt',
+      label: t('ctx.canvas.tilt'),
+      icon: 'rotate-3d',
+      checked: tiltOn.value,
+      run: toggleTilt
+    },
+    { separator: true },
+    {
+      id: 'style',
+      label: t('ctx.styleView'),
+      icon: 'palette',
+      run: () => store.toggleSettings(true, { layer: 'view' })
+    },
+    { separator: true },
+    docsEntry('graph'),
+    docsEntry('graph-edit')
+  ]
+  openContextMenu(e, items, {
+    title: t('rail.graph'),
+    subtitle: mode ? t(`graph.modes.${mode.key}.label`) : undefined,
+    icon: 'graph'
+  })
+}
+
+function onStageContextMenu(e) {
+  const tgt = e.target
+  const on2d = !spaceActive.value && tgt === overlayEl.value
+  // (OrbitControls already prevented the 3D canvas' native menu — that's fine.)
+  const on3d =
+    spaceActive.value && tgt instanceof Element && tgt.classList.contains('space3d-overlay')
+  if (!on2d && !on3d) return // the search box, panes, bars… keep their own menus
+  if (on2d && e.defaultPrevented) return
+  const down = rightDown
+  rightDown = null
+  const viaKeyboard = Date.now() - menuKeyAt < 600
+  menuKeyAt = 0
+  // A right-drag (the 3D view pans with it) ends in a contextmenu too: no menu.
+  if (!viaKeyboard && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5) {
+    e.preventDefault()
+    return
+  }
+  if (nameBubble.value) commitNameBubble(true)
+  if (viaKeyboard) {
+    // Shift+F10 / Menu key: the person the keyboard is on, else the canvas.
+    const id = on2d ? kbCursorId || store.selectedPersonId : store.selectedPersonId
+    if (id && store.persons.some((p) => p.id === id)) openPersonMenu(e, id)
+    else {
+      // "Add person here" lands mid-view.
+      const r = overlayEl.value.getBoundingClientRect()
+      openCanvasMenu(e, on2d ? clientToWorld(r.left + r.width / 2, r.top + r.height / 2) : null)
+    }
+    return
+  }
+  if (on3d) {
+    const hit = graph3dRef.value?.pickAt?.(e.clientX, e.clientY)
+    if (hit?.node) openPersonMenu(e, hit.node.id)
+    else if (hit?.link) openBondMenu(e, hit.link, { x: hit.x, y: hit.y - 10 })
+    else openCanvasMenu(e, null)
+    return
+  }
+  const w = clientToWorld(e.clientX, e.clientY)
+  const node = pickVisibleNode(w.x, w.y)
+  if (node) return openPersonMenu(e, node.id)
+  let link = store.lockLines
+    ? null
+    : ctx.renderer?.pickLink(w.x, w.y, store.graphSettings, linkPickTol())
+  if (link && linkTimeHidden(link)) link = null
+  if (link) return openBondMenu(e, link)
+  openCanvasMenu(e, w)
+}
+
 // ── Action wheel (hold W) ─────────────────────────────────────────────────
 // Holding W (or Tab, with the canvas focused by mouse) blooms a radial menu of edit modes under the cursor; flick
 // toward one and release to enter it. An active mode routes plain clicks to
@@ -2396,14 +2748,7 @@ function onWheelKeyDown(e) {
   if (spaceActive.value) return // the 3D stage owns its own controls (for now)
   // Full-screen overlays (landing page, auth, curtain, profile) own the stage —
   // the graph is merely mounted beneath them.
-  if (
-    !store.authUser ||
-    store.curtain.active ||
-    store.userPageOpen ||
-    store.projectsPageOpen ||
-    store.browsePageOpen
-  )
-    return
+  if (!store.authUser || store.curtain.active || store.fullPageOpen) return
   if (document.querySelector('.home')) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   if (isTab) {
@@ -3044,13 +3389,7 @@ function ticked() {
 // the d3 simulation is parked: anything that restarts it meanwhile (a data
 // edit, a project load, a scene entry) only marks it pending, and it resumes
 // with its alpha intact when the graph comes back on screen.
-const graphShown = computed(
-  () =>
-    store.activeView === 'graph' &&
-    !store.userPageOpen &&
-    !store.projectsPageOpen &&
-    !store.browsePageOpen
-)
+const graphShown = computed(() => store.activeView === 'graph' && !store.fullPageOpen)
 let simLive = false // the d3 timer is running
 let simParked = false // it should be running, but the graph is hidden
 function parkWhileHidden(sim) {
@@ -4284,6 +4623,11 @@ function installPointerHandlers() {
   el.addEventListener('dblclick', onDblClick)
   window.addEventListener('pointermove', onPointerMove)
   window.addEventListener('pointerup', onPointerUp)
+  // Right-click menus — on the stage, so the 3D Space's canvas is covered too.
+  const stage = containerEl.value
+  stage?.addEventListener('contextmenu', onStageContextMenu)
+  stage?.addEventListener('pointerdown', onRightDown, true)
+  stage?.addEventListener('keydown', onMenuKey, true)
 }
 function removePointerHandlers() {
   const el = overlayEl.value
@@ -4294,6 +4638,12 @@ function removePointerHandlers() {
     el.removeEventListener('dblclick', onDblClick)
     el.removeEventListener('wheel', onStretchWheel)
     el.removeEventListener('wheel', onTiltWheel)
+  }
+  const stage = containerEl.value
+  if (stage) {
+    stage.removeEventListener('contextmenu', onStageContextMenu)
+    stage.removeEventListener('pointerdown', onRightDown, true)
+    stage.removeEventListener('keydown', onMenuKey, true)
   }
   window.removeEventListener('pointermove', onPointerMove)
   window.removeEventListener('pointerup', onPointerUp)

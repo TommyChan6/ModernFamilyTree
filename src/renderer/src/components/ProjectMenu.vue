@@ -25,6 +25,26 @@
         :aria-label="t('projectMenu.button')"
         @click.stop
       >
+        <!-- The open project: its name, renamable in place -->
+        <div v-if="store.activeProject" class="pmenu-head">
+          <span class="pmenu-head-ic" aria-hidden="true">
+            <UiIcon name="folder-tree" :size="15" />
+          </span>
+          <span class="pmenu-head-text">
+            <span class="pmenu-head-eyebrow">{{ t('ctx.project.current') }}</span>
+            <span class="pmenu-head-name">{{ defaultNameLabel(store.activeProject.name) }}</span>
+          </span>
+          <button
+            class="pmenu-rename"
+            :title="t('ctx.project.renameHint')"
+            :aria-label="t('ctx.project.renameHint')"
+            @click="rename"
+          >
+            <UiIcon name="pencil" :size="14" />
+          </button>
+        </div>
+        <div v-if="store.activeProject" class="pmenu-sep"></div>
+
         <!-- Save model -->
         <button class="pmenu-item" :title="t('projectMenu.saveHint')" @click="emitAnd('save')">
           <UiIcon class="pmenu-icon" name="save" :size="16" />
@@ -57,6 +77,10 @@
         <button class="pmenu-item" :title="t('fingerprint.open')" @click="openFingerprint">
           <UiIcon class="pmenu-icon" name="fingerprint" :size="16" />
           {{ t('fingerprint.menu') }}
+        </button>
+        <button class="pmenu-item" @click="openDocs">
+          <UiIcon class="pmenu-icon" name="book-open" :size="16" />
+          {{ t('ctx.learnAbout', { topic: t('docs.topics.projects.title') }) }}
         </button>
 
         <div class="pmenu-sep"></div>
@@ -120,6 +144,8 @@ import { useI18n } from '../i18n'
 import { generationCount } from './graph/graphInsights.js'
 import { useModalA11y } from '../lib/a11y'
 import UiIcon from './ui/UiIcon.js'
+import { defaultNameLabel } from '../lib/dataLabels'
+import { promptRenameProject, docsEntry } from '../lib/menus'
 
 // The Project ▾ dropdown in the top bar: Save/Revert, project file
 // Export/Import, the Current Date (Present) input and the project statistics.
@@ -136,6 +162,16 @@ useModalA11y(menuRef)
 function emitAnd(evt) {
   open.value = false
   emit(evt)
+}
+
+function rename() {
+  open.value = false
+  promptRenameProject(store.activeProjectId)
+}
+
+function openDocs() {
+  open.value = false
+  docsEntry('projects')?.run?.()
 }
 
 function openFingerprint() {
@@ -234,6 +270,63 @@ onUnmounted(() => {
   padding: 6px;
   z-index: 60;
   transform-origin: top left;
+}
+
+.pmenu-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 6px 8px 8px;
+}
+.pmenu-head-ic {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  color: var(--accent-text);
+  background: var(--adim);
+}
+.pmenu-head-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.pmenu-head-eyebrow {
+  font-size: var(--fs-xs);
+  color: var(--t3);
+}
+.pmenu-head-name {
+  font-size: var(--fs-md);
+  font-weight: 700;
+  color: var(--t1);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pmenu-rename {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: var(--ctl-sm);
+  height: var(--ctl-sm);
+  padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--t2);
+  cursor: pointer;
+  transition:
+    color var(--dur) ease,
+    border-color var(--dur) ease,
+    transform 0.35s var(--ease-spring);
+}
+.pmenu-rename:hover {
+  color: var(--accent-text);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  transform: rotate(-12deg) scale(1.08);
 }
 
 .pmenu-item {

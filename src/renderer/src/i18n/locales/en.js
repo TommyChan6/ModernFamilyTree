@@ -1,5 +1,8 @@
 // English — the source locale and fallback for every other language.
+import docs from './docs/en.js'
+
 export default {
+  docs,
   // Relationship dynamics — the sentiment layer + the graph's Dynamics lens
   sentiment: {
     lens: 'Dynamics',
@@ -572,6 +575,7 @@ export default {
     }
   },
   dialog: {
+    save: 'Save',
     confirm: 'Confirm',
     cancel: 'Cancel',
     ok: 'OK',
@@ -581,6 +585,150 @@ export default {
     areYouSure: 'Are you sure?',
     undo: 'Undo',
     undoHint: 'You can undo this with Ctrl+Z.'
+  },
+  // Right-click menus (lib/contextMenu.ts, lib/menus.ts)
+  ctx: {
+    menu: 'Context menu',
+    learnAbout: 'Learn about {topic}',
+    docs: 'Documentation',
+    copyName: 'Copy name',
+    copyNames: 'Copy names',
+    copied: 'Copied “{text}”',
+    copyFailed: 'Could not copy to the clipboard',
+    undo: 'Undo',
+    redo: 'Redo',
+    search: 'Search & commands',
+    addPerson: 'Add person',
+    settings: 'Settings',
+    styleView: 'Style this view…',
+    exportImage: 'Export image…',
+    open: 'Open',
+    rename: 'Rename…',
+    duplicate: 'Duplicate',
+    delete: 'Delete',
+    more: 'More',
+    person: {
+      viewProfile: 'View profile',
+      edit: 'Edit…',
+      addRelative: 'Add relative',
+      addParent: 'Parent',
+      addChild: 'Child',
+      addPartner: 'Partner',
+      focus: 'Focus on them',
+      trace: 'Trace from here',
+      traceTo: 'Trace to {name}',
+      kinship: 'Kinship lens',
+      spotlight: 'Make the main character',
+      pin: 'Pin in place',
+      unpin: 'Unpin',
+      size: 'Node size',
+      colour: 'Node colour',
+      defaultColour: 'Default colour',
+      select: 'Select',
+      addToSelection: 'Add to selection',
+      removeFromSelection: 'Remove from selection',
+      clearSelection: 'Clear selection',
+      delete: 'Delete {noun}',
+      deleteMany: 'Delete {n} selected',
+      showOnGraph: 'Show on the graph',
+      showOnTimeline: 'Show on the timeline',
+      tags: 'Tags'
+    },
+    rel: {
+      edit: 'Edit relationship…',
+      details: 'Relationship details',
+      open: 'Open {name}',
+      delete: 'Delete relationship',
+      between: '{a} & {b}',
+      solo: 'Show only this type',
+      showAll: 'Show every type'
+    },
+    canvas: {
+      fit: 'Fit everything',
+      resetView: 'Reset the view',
+      refresh: 'Refresh layout',
+      arrange: 'Arrange',
+      layout: 'Layout',
+      mode: 'Mode',
+      selectAll: 'Select all',
+      lockNodes: 'Lock positions',
+      cleanView: 'Clean view',
+      tilt: 'Perspective tilt',
+      chronicle: 'Show the chronicle',
+      timeDrag: 'Time drag',
+      newScene: 'New scene',
+      addHere: 'Add person here'
+    },
+    graph: {
+      colours: {
+        blue: 'Blue',
+        pink: 'Pink',
+        amber: 'Amber',
+        green: 'Green',
+        violet: 'Violet',
+        cyan: 'Cyan',
+        red: 'Red',
+        slate: 'Slate grey',
+        lime: 'Lime',
+        coral: 'Coral',
+        indigo: 'Indigo'
+      }
+    },
+    groups: {
+      manage: 'Manage groups…',
+      hide: 'Hide from this scene',
+      show: 'Show',
+      remove: 'Remove from this scene',
+      effect: 'Special effect…',
+      rename: 'Rename group…',
+      renameTitle: 'Rename group',
+      renameLabel: 'Group name',
+      recolour: 'Colour',
+      deleteTag: 'Delete group…',
+      members: '{n} members',
+      removeFrom: 'Remove from {group}',
+      arrange: 'Arrange groups',
+      zones: 'Zones',
+      rings: 'Rings',
+      venn: 'Venn'
+    },
+    project: {
+      rename: 'Rename project…',
+      renameTitle: 'Rename project',
+      renameLabel: 'Project name',
+      renameConfirm: 'Rename',
+      renamed: 'Renamed to “{name}”',
+      openPage: 'Open the Projects page',
+      open: 'Open project',
+      current: 'Current project',
+      save: 'Save checkpoint',
+      exportFile: 'Export project file',
+      importFile: 'Import project file…',
+      fingerprint: 'Fingerprint',
+      duplicate: 'Duplicate',
+      delete: 'Delete project…',
+      editDetails: 'Edit details…',
+      favorite: 'Add to favourites',
+      unfavorite: 'Remove from favourites',
+      browse: 'Browse community trees',
+      renameHint: 'Rename this project'
+    },
+    scene: {
+      rename: 'Rename scene…',
+      renameTitle: 'Rename scene',
+      renameLabel: 'Scene name',
+      duplicate: 'Duplicate scene',
+      delete: 'Delete scene…',
+      open: 'Open scene',
+      add: 'New scene'
+    },
+    dir: {
+      viewMode: 'Viewing mode'
+    },
+    view: {
+      open: 'Open {view}',
+      style: 'Style {view}…'
+    }
   },
   confirm: {
     deletePerson: 'Delete {name}?',
@@ -1312,7 +1460,7 @@ export default {
         { keys: 'Alt + 1 … 7', desc: 'Switch view (Graph, Directory, Relationships…)' },
         { keys: 'Alt + N', desc: 'Add a person' },
         { keys: 'Hold W', desc: 'Graph action wheel' },
-        { keys: 'Shift + click two people', desc: 'Trace the connection between them' },
+        { keys: 'Ctrl + click two people', desc: 'Trace the connection between them' },
         { keys: '?', desc: 'Show this help' },
         { keys: 'Esc', desc: 'Close a dialog' }
       ]
@@ -2590,7 +2738,7 @@ export default {
     label: 'Tip',
     list: [
       'Hold Tab on the graph to open the action wheel of edit modes.',
-      'Shift-click two people to trace the thread that connects them.',
+      'Ctrl-click two people to trace the thread that connects them.',
       'Double-click anyone to open their profile.',
       'Ctrl+Z undoes anything — even moving people around the graph.',
       'Ctrl+S saves a checkpoint you can always return to.',

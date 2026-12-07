@@ -28,6 +28,7 @@
           <div
             v-clickable
             class="hex"
+            :data-person-id="c.p.id"
             :class="{
               'hex-enter': entering,
               selected: store.selectedPersonId === c.p.id,
