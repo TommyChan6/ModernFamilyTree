@@ -7,10 +7,15 @@
 // Motion: on first show every loop inflates out of its members and its rim
 // traces itself in, oldest generations first, while a ripple leaves the
 // root(s). Hovering a loop (or a person) lifts the loops they belong to and
-// fades the rest; switching off fades everything out. Styles: halo, lasso
-// (hand-drawn rope with a loose end), ants (marching dashes), aurora (a
-// slowly turning colour ring), bubble (soap film with a glint), comet (a
-// spark running the rim). Reduced motion: no intro, everything still.
+// fades the rest; switching off fades everything out. Styles: halo, haze (a
+// soft blurred area, no rim), watercolor (layered washes pooling at the
+// edge), lasso (hand-drawn rope with a loose end), ants (marching dashes),
+// dotted (a string of beads), aurora (a slowly turning colour ring), bubble
+// (soap film with a glint), comet (a spark running the rim). Shapes: round,
+// square (traced as boxes + elbow connectors in familyLoops.ts) and cloud
+// (the rim scalloped here, in screen space, so bumps keep their size at any
+// zoom). Tuning: spec.line scales strokes, spec.room the clearance, spec.waist
+// the thickness between two people. Reduced motion: no intro, all still.
 import { worldToScreen } from './coords.js'
 import { loopOutline, pointInRings, ringArea } from '../familyLoops'
 
@@ -75,7 +80,8 @@ export class FamilyLoopsDrawer {
   /**
    * spec: { loops: [{ id, roots, members, gen, color:[r,g,b], label }], style, key,
    *         hoverLoopId, hoverPersonId, nodeById: Map, radiusOf(n), hidden(n),
-   *         baseRadius, light, reduced, labelBg, labelFg }
+   *         baseRadius, light, reduced, labelBg, labelFg,
+   *         shape: 'round'|'square'|'cloud', line, room, waist }
    * Returns true while the loops still need frames (intro, motion, fades).
    */
   draw(ctx, spec, t, w, h) {
@@ -122,6 +128,10 @@ export class FamilyLoopsDrawer {
       if (l.gen < minGen) minGen = l.gen
     }
     const R0 = spec.baseRadius || 18
+    const shape = spec.shape || 'round'
+    const square = shape === 'square'
+    const room = spec.room ?? 1
+    const waist = spec.waist ?? 0.45
     const t0 = performance.now()
     const live = new Set()
     for (const l of loops) {
@@ -141,8 +151,8 @@ export class FamilyLoopsDrawer {
           0
       }
       const nest = Math.min(4, maxGen - l.gen)
-      const pad = R0 * (0.62 + 0.4 * nest)
-      sig = (sig ^ Math.round(pad * 8)) | 0
+      const pad = R0 * (0.62 + 0.4 * nest) * room
+      sig = (sig ^ Math.round(pad * 8) ^ (Math.round(waist * 100) * 131) ^ (square ? 7919 : 0)) | 0
       const c = this.cache.get(l.id)
       if (pts.length < 2) {
         this.cache.delete(l.id)
@@ -157,7 +167,14 @@ export class FamilyLoopsDrawer {
         busy = true
         continue
       }
-      const rings = loopOutline(pts, { pad, bridge: 0.5, smooth: pad * 1.1, maxCells: 110 })
+      const rings = loopOutline(pts, {
+        pad,
+        waist,
+        shape: square ? 'square' : 'round',
+        // square keeps crisp corners; round blends more as the waist thickens
+        smooth: square ? pad * 0.22 : pad * (0.6 + 1.1 * waist),
+        maxCells: 110
+      })
       let cx = 0,
         cy = 0,
         x0 = Infinity,
@@ -240,7 +257,9 @@ export class FamilyLoopsDrawer {
       const sc = reduced ? 1 : 0.8 + 0.2 * easeOutBack(clamp01(p * 1.15))
       const C = worldToScreen(c.cx, c.cy, t)
       const seed = hashOf(l.id)
-      const wob = spec.style === 'bubble' || spec.style === 'aurora'
+      const wob = !square && (spec.style === 'bubble' || spec.style === 'aurora')
+      // cloud bumps: about a node's width, in screen px
+      const bump = Math.min(40, Math.max(7, R0 * room * 0.8 * t.k * sc))
       const rings = []
       for (const r of c.rings) {
         const out = []
@@ -255,7 +274,10 @@ export class FamilyLoopsDrawer {
           lx = x
           ly = y
         }
-        if (out.length >= 6) rings.push(wob && T ? wobble(out, T, seed, 1.2 + lift) : out)
+        if (out.length < 6) continue
+        let ring = shape === 'cloud' ? scallop(out, bump) : out
+        if (wob && T) ring = wobble(ring, T, seed, 1.2 + lift)
+        rings.push(ring)
       }
       if (!rings.length) continue
       let area = 0
@@ -280,7 +302,8 @@ export class FamilyLoopsDrawer {
         seed,
         C,
         light: spec.light,
-        fillK: easeOutCubic(p)
+        fillK: easeOutCubic(p),
+        lw: spec.line ?? 1
       })
 
       // root ripple during the intro, a seed ring on the roots when lifted
@@ -371,6 +394,61 @@ function smoothPath(path, r) {
   for (let i = 1; i <= n; i++)
     path.quadraticCurveTo(r[(i % n) * 2], r[(i % n) * 2 + 1], mx(i), my(i))
   path.closePath()
+}
+
+/** Evenly spaced points along a closed flat ring (whole number of steps). */
+function resample(r, step) {
+  const n = r.length / 2
+  let L = 0
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n
+    L += Math.hypot(r[j * 2] - r[i * 2], r[j * 2 + 1] - r[i * 2 + 1])
+  }
+  const count = Math.max(3, Math.round(L / step))
+  const gap = L / count
+  const out = []
+  let want = 0,
+    acc = 0
+  for (let i = 0; i < n && out.length < count * 2; i++) {
+    const j = (i + 1) % n
+    const ax = r[i * 2],
+      ay = r[i * 2 + 1]
+    const seg = Math.hypot(r[j * 2] - ax, r[j * 2 + 1] - ay)
+    while (want <= acc + seg && out.length < count * 2) {
+      const f = seg ? (want - acc) / seg : 0
+      out.push(ax + (r[j * 2] - ax) * f, ay + (r[j * 2 + 1] - ay) * f)
+      want += gap
+    }
+    acc += seg
+  }
+  return out
+}
+
+/** Scallop a ring into a cloud: a half-round bump outward between samples. */
+export function scallop(r, bump) {
+  const pts = resample(r, bump)
+  const m = pts.length / 2
+  if (m < 3) return r
+  const sign = ringArea(r) > 0 ? -1 : 1
+  const SUB = 6
+  const out = []
+  for (let i = 0; i < m; i++) {
+    const j = (i + 1) % m
+    const ax = pts[i * 2],
+      ay = pts[i * 2 + 1]
+    const dx = pts[j * 2] - ax,
+      dy = pts[j * 2 + 1] - ay
+    const len = Math.hypot(dx, dy) || 1
+    const nx = (-dy / len) * sign,
+      ny = (dx / len) * sign
+    const h = len * 0.42
+    for (let k = 0; k < SUB; k++) {
+      const u = k / SUB
+      const b = h * Math.sin(Math.PI * u)
+      out.push(ax + dx * u + nx * b, ay + dy * u + ny * b)
+    }
+  }
+  return out
 }
 
 function perimeter(rings) {
@@ -478,11 +556,55 @@ const STYLES = {
     ctx.fillStyle = rgba(o.col, (o.light ? 0.07 : 0.09) * o.a * o.fillK * (1 + o.lift))
     ctx.fill(o.path, 'evenodd')
     ctx.strokeStyle = rgba(o.col, (0.12 + 0.12 * o.lift) * o.a)
-    ctx.lineWidth = 7 + 5 * o.lift
+    ctx.lineWidth = (7 + 5 * o.lift) * o.lw
     revealStroke(ctx, o, o.path)
     ctx.strokeStyle = rgba(o.col, 0.9 * o.a)
-    ctx.lineWidth = 1.7 + 1.2 * o.lift
+    ctx.lineWidth = (1.7 + 1.2 * o.lift) * o.lw
     revealStroke(ctx, o, o.path)
+  },
+
+  haze(ctx, o) {
+    // a soft area with no rim: the fill itself is blurred (Line = softness)
+    const soft = 9 * o.lw + 5 * o.lift
+    const a = (o.light ? 0.2 : 0.24) * o.a * o.fillK * (1 + 0.5 * o.lift)
+    if ('filter' in ctx) {
+      const prev = ctx.filter
+      ctx.filter = `blur(${soft.toFixed(1)}px)`
+      ctx.fillStyle = rgba(o.col, a)
+      ctx.fill(o.path, 'evenodd')
+      ctx.filter = prev
+    } else {
+      // no canvas filters (older Safari): stacked translucent rims
+      ctx.fillStyle = rgba(o.col, a * 0.55)
+      ctx.fill(o.path, 'evenodd')
+      ctx.strokeStyle = rgba(o.col, a * 0.18)
+      for (const w of [2.4, 1.6, 0.9]) {
+        ctx.lineWidth = soft * w
+        ctx.stroke(o.path)
+      }
+    }
+  },
+
+  watercolor(ctx, o) {
+    // three slightly misregistered washes; pigment pools at their edges
+    const k = o.fillK
+    const N = o.rings.map(normals)
+    for (let pass = 0; pass < 3; pass++) {
+      const p = new Path2D()
+      o.rings.forEach((r, i) =>
+        smoothPath(p, offsetRing(r, N[i], (pass - 1) * 1.8, o.seed + pass * 53, 3.4))
+      )
+      ctx.fillStyle = rgba(
+        hueShift(o.col, (pass - 1) * 12),
+        (o.light ? 0.075 : 0.085) * o.a * k * (1 + 0.6 * o.lift)
+      )
+      ctx.fill(p, 'evenodd')
+      if (pass !== 1) {
+        ctx.strokeStyle = rgba(o.col, (o.light ? 0.34 : 0.28) * o.a * (0.4 + 0.6 * k))
+        ctx.lineWidth = (pass ? 1.2 : 0.7) * (1 + o.lift) * o.lw
+        revealStroke(ctx, o, p)
+      }
+    }
   },
 
   lasso(ctx, o) {
@@ -493,7 +615,7 @@ const STYLES = {
       for (const r of o.rings)
         smoothPath(p, offsetRing(r, normals(r), pass ? -1.2 : 0.8, o.seed + pass * 31, 2.1))
       ctx.strokeStyle = rgba(o.col, (pass ? 0.45 : 0.85) * o.a)
-      ctx.lineWidth = (pass ? 1 : 1.6) + o.lift
+      ctx.lineWidth = ((pass ? 1 : 1.6) + o.lift) * o.lw
       revealStroke(ctx, o, p)
     }
     // the rope's loose end, curling off the rim
@@ -527,7 +649,7 @@ const STYLES = {
       y + ny * 18 + ty * 2
     )
     ctx.strokeStyle = rgba(o.col, 0.75 * o.a)
-    ctx.lineWidth = 1.3 + o.lift
+    ctx.lineWidth = (1.3 + o.lift) * o.lw
     ctx.stroke()
   },
 
@@ -535,15 +657,38 @@ const STYLES = {
     ctx.fillStyle = rgba(o.col, 0.06 * o.a * o.fillK * (1 + o.lift))
     ctx.fill(o.path, 'evenodd')
     ctx.strokeStyle = rgba(o.col, 0.25 * o.a)
-    ctx.lineWidth = 1
+    ctx.lineWidth = o.lw
     revealStroke(ctx, o, o.path)
     if (o.reveal < 1) return
-    ctx.setLineDash([7, 6])
-    ctx.lineDashOffset = -(o.T * 0.028) % 13
+    const dk = Math.max(1, o.lw)
+    ctx.setLineDash([7 * dk, 6 * dk])
+    ctx.lineDashOffset = -(o.T * 0.028) % (13 * dk)
     ctx.strokeStyle = rgba(o.col, 0.95 * o.a)
-    ctx.lineWidth = 2 + o.lift
+    ctx.lineWidth = (2 + o.lift) * o.lw
     ctx.stroke(o.path)
     ctx.setLineDash([])
+  },
+
+  dotted(ctx, o) {
+    // a string of beads along the rim (Line = bead size)
+    ctx.fillStyle = rgba(o.col, 0.05 * o.a * o.fillK * (1 + o.lift))
+    ctx.fill(o.path, 'evenodd')
+    const rad = 1.7 * o.lw + 0.9 * o.lift
+    const gap = Math.max(6, rad * 4.4)
+    ctx.fillStyle = rgba(o.col, 0.92 * o.a)
+    ctx.beginPath()
+    for (const r of o.rings) {
+      const pts = resample(r, gap)
+      const m = pts.length / 2
+      const show = o.reveal < 1 ? Math.floor(m * o.reveal) : m
+      for (let i = 0; i < show; i++) {
+        const x = pts[i * 2],
+          y = pts[i * 2 + 1]
+        ctx.moveTo(x + rad, y)
+        ctx.arc(x, y, rad, 0, Math.PI * 2)
+      }
+    }
+    ctx.fill()
   },
 
   aurora(ctx, o) {
@@ -554,11 +699,11 @@ const STYLES = {
     const prev = ctx.globalCompositeOperation
     if (!o.light) ctx.globalCompositeOperation = 'lighter'
     ctx.strokeStyle = conic(ctx, o, ang, hues, (o.light ? 0.18 : 0.14) * o.a * (1 + o.lift))
-    ctx.lineWidth = 11 + 6 * o.lift
+    ctx.lineWidth = (11 + 6 * o.lift) * o.lw
     revealStroke(ctx, o, o.path)
     ctx.globalCompositeOperation = prev
     ctx.strokeStyle = conic(ctx, o, ang, hues, 0.92 * o.a)
-    ctx.lineWidth = 2.6 + 1.2 * o.lift
+    ctx.lineWidth = (2.6 + 1.2 * o.lift) * o.lw
     revealStroke(ctx, o, o.path)
   },
 
@@ -576,7 +721,7 @@ const STYLES = {
     // iridescent film
     const ang = o.T * 0.0003 + (o.seed % 628) / 100
     ctx.strokeStyle = conic(ctx, o, ang, [0, 70, 150, 220, 290, 360], 0.7 * o.a)
-    ctx.lineWidth = 1.6 + o.lift
+    ctx.lineWidth = (1.6 + o.lift) * o.lw
     revealStroke(ctx, o, o.path)
     if (o.reveal < 1) return
     // the glint: the rim facing the light (up-left), inset a little
@@ -596,7 +741,7 @@ const STYLES = {
         } else open = false
       }
       ctx.strokeStyle = `rgba(255,255,255,${(o.light ? 0.75 : 0.5) * o.a})`
-      ctx.lineWidth = 2.4
+      ctx.lineWidth = 2.4 * o.lw
       ctx.stroke()
     }
   },
@@ -605,7 +750,7 @@ const STYLES = {
     ctx.fillStyle = rgba(o.col, 0.04 * o.a * o.fillK * (1 + o.lift))
     ctx.fill(o.path, 'evenodd')
     ctx.strokeStyle = rgba(o.col, (0.28 + 0.2 * o.lift) * o.a)
-    ctx.lineWidth = 1.2 + o.lift
+    ctx.lineWidth = (1.2 + o.lift) * o.lw
     revealStroke(ctx, o, o.path)
     if (o.reveal < 1) return
     const r = o.rings[0]
@@ -646,7 +791,7 @@ const STYLES = {
         const q = s / steps
         const p1 = at(head - trail + trail * q)
         ctx.strokeStyle = rgba(o.col, q * q * 0.9 * o.a)
-        ctx.lineWidth = 0.8 + q * (2.6 + o.lift)
+        ctx.lineWidth = (0.8 + q * (2.6 + o.lift)) * o.lw
         ctx.beginPath()
         ctx.moveTo(p0[0], p0[1])
         ctx.lineTo(p1[0], p1[1])

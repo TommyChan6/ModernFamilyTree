@@ -3,6 +3,7 @@
 // the same facts as text: "Name, Female, b. 1950 – d. 2010".
 import { translate as t } from '../../i18n'
 import { genderLabel } from '../../lib/dataLabels'
+import { yearText } from '../../lib/yearText'
 
 interface PersonLike {
   name?: string | null
@@ -13,8 +14,8 @@ interface PersonLike {
 
 /** "b. 1950 – d. 2010" / "b. 1950" / "d. 2010" / '' when no year is known. */
 export function lifeSpanLabel(p: PersonLike): string {
-  const b = p.birth?.year
-  const d = p.death?.year
+  const b = p.birth?.year ? yearText(p.birth) : ''
+  const d = p.death?.year ? yearText(p.death) : ''
   if (b && d)
     return `${t('directory.common.born', { year: b })} – ${t('directory.common.died', { year: d })}`
   if (b) return t('directory.common.born', { year: b }) as string

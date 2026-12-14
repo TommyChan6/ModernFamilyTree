@@ -143,6 +143,14 @@
           <button type="submit" class="btn btn-primary btn-sm" :disabled="!newTagName.trim()">
             <UiIcon name="plus" :size="14" />{{ t('groups.manage.addTag') }}
           </button>
+          <button
+            type="button"
+            class="btn btn-soft btn-sm"
+            :title="t('smartTags.createHint')"
+            @click="newSmartTag"
+          >
+            <UiIcon name="wand-sparkles" :size="14" />{{ t('smartTags.createEntry') }}
+          </button>
         </form>
 
         <TransitionGroup v-if="tagList.length" name="ttm-row" tag="ul" class="ttm-list">
@@ -150,6 +158,7 @@
             v-for="(r, i) in tagList"
             :key="r.tag.id"
             class="ttm-row"
+            :class="{ 'smart-shimmer': shimmering(store, r.tag.id) }"
             :style="{ '--i': Math.min(i, 12), '--tag-c': r.tag.color }"
           >
             <label class="ttm-swatch" :title="t('groups.manage.tagColor')">
@@ -197,6 +206,16 @@
               <UiIcon :name="r.placed ? 'check' : 'plus'" :size="12" />{{
                 t('groups.manage.onScene')
               }}
+            </button>
+            <button
+              v-if="r.tag.source === 'derived'"
+              type="button"
+              class="ttm-ib ttm-smart"
+              :title="smartTagTitle(r.tag, store)"
+              :aria-label="t('smartTags.editRuleOf', { name: r.name })"
+              @click="editSmart(r.tag)"
+            >
+              <UiIcon name="wand-sparkles" :size="14" />
             </button>
             <button
               type="button"
@@ -359,6 +378,7 @@ import { useModalA11y } from '../../lib/a11y'
 import { confirmDialog, toast } from '../../lib/dialogs.js'
 import { undoToast } from '../../lib/undoToast.js'
 import { defaultNameLabel, fieldLabel, nounLabel } from '../../lib/dataLabels'
+import { shimmering, smartTagTitle } from '../smartTags/ruleWords.js'
 import UiIcon from '../ui/UiIcon.js'
 import SearchField from '../ui/SearchField.vue'
 import AddFieldBar from '../personForm/AddFieldBar.vue'
@@ -520,6 +540,21 @@ async function removeTag(r) {
   const res = await store.deleteTag(r.tag.id)
   if (!failed(res)) undoToast(t('groups.manage.tagDeleted', { name: r.name }), 'tags:delete')
   keepFocus()
+}
+
+// Smart tags: the rule editor is its own dialog, so this one steps aside.
+function newSmartTag() {
+  const type = newTagType.value.replace(/\s+/g, ' ').trim() || (typeFilter.value ?? '')
+  emit('close')
+  store.openSmartTagEditor(null, {
+    label: newTagName.value.trim(),
+    type,
+    afterSave: (tag) => placeAtCenter(tag.id)
+  })
+}
+function editSmart(tag) {
+  emit('close')
+  store.openSmartTagEditor(tag.id)
 }
 
 function openEffects(kind, id) {
@@ -1032,7 +1067,8 @@ watch(typeStrip, (chips) => {
   background: var(--hover);
   color: var(--t1);
 }
-.ttm-ib.on {
+.ttm-ib.on,
+.ttm-smart {
   color: var(--accent-text);
 }
 .ttm-ib:disabled {

@@ -179,9 +179,11 @@ export function whenOpsFor(def: Pick<FieldDef, 'type'>): AuraWhen['op'][] {
     case 'number_range':
     case 'date':
     case 'date_range':
+    case 'custom_date':
+    case 'custom_date_range':
       return ['any', 'range']
     default:
-      return ['any'] // boolean (= true), custom dates
+      return ['any'] // boolean (= true)
   }
 }
 
@@ -193,7 +195,9 @@ export function canScale(def: Pick<FieldDef, 'type'>): boolean {
     def.type === 'slider' ||
     def.type === 'number_range' ||
     def.type === 'date' ||
-    def.type === 'date_range'
+    def.type === 'date_range' ||
+    def.type === 'custom_date' ||
+    def.type === 'custom_date_range'
   )
 }
 /** Same set as canScale — named for the colour ramp. */
@@ -275,8 +279,10 @@ export function numericOf(def: Pick<FieldDef, 'type'>, value: unknown): number |
       return na == null ? nb : nb == null ? na : (na + nb) / 2
     }
     case 'date':
+    case 'custom_date': // years in the value's own calendar
       return yearOf(value)
-    case 'date_range': {
+    case 'date_range':
+    case 'custom_date_range': {
       const { from, to } = obj(value)
       const ya = yearOf(from)
       const yb = yearOf(to)

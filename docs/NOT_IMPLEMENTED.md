@@ -110,7 +110,7 @@ waits on the new address.*
 ## 2. Graph view
 
 ### 2.1 Editable links with break points
-- **Status:** Partial · **Effort:** M · **Source:** designDraft ("add breaking points so that the lines can curve and have angle"), design.md roadmap
+- **Status:** Done (2026-12-09): the `shape` edit mode — see CLAUDE.md → Shaped links · **Effort:** M · **Source:** designDraft ("add breaking points so that the lines can curve and have angle"), design.md roadmap
 - **Today:** under the *Bezier* line style, a link can be reshaped as **one cubic bezier**: two handles plus dragging the curve body (`GraphCanvas.vue` `applyCurves` / `curveEditLink` / `bendCurveAt`). The shape is saved per relationship in the scene's `curves` map and can be undone. The angled styles (elbow / trident / circuit, in `graph/linkRouting.js`) are global automatic routes.
 - **Missing:**
   - adding and removing **break points** on a link;
@@ -165,7 +165,7 @@ waits on the new address.*
 - Listed under §3.3, since the right dock is shared by every view.
 
 ### 2.6 Physics sliders with explainers
-- **Status:** Partial · **Effort:** S · **Source:** designDraft ("sliders for auto mode … gravity, stretchiness of lines, generational top to bottom alignment … question mark next to the sliders"), design.md, MID_DEVELOPMENT Phase C
+- **Status:** Done (2026-12-09): Style Studio → Graph → Physics with "?" explainers — see CLAUDE.md → Tag clusters / Physics chapter · **Effort:** S · **Source:** designDraft ("sliders for auto mode … gravity, stretchiness of lines, generational top to bottom alignment … question mark next to the sliders"), design.md, MID_DEVELOPMENT Phase C
 - **Today:**
   - Style → Physics/layout has two sliders, *Link distance* and *Repulsion*, shown in Advanced mode only and without explainers;
   - the Relationships pane has a *Social gravity* ×1–4 slider with a tooltip;
@@ -173,17 +173,17 @@ waits on the new address.*
 - **Missing:** centre-gravity, link-stretch/strength and generational-pull sliders; a "?" explainer popover per slider; and possibly a lighter version for Standard mode.
 
 ### 2.7 Image as graph background
-- **Status:** Not started · **Effort:** M · **Source:** designDraft ("allow import image as background, maps or household, school maps etc"), design.md, MID_DEVELOPMENT Phase D
+- **Status:** Done (2026-12-09) for the graph: per-scene background picture — see CLAUDE.md → Graph looks. Still open: an image base layer for the Map view · **Effort:** M · **Source:** designDraft ("allow import image as background, maps or household, school maps etc"), design.md, MID_DEVELOPMENT Phase D
 - **Today:** the only graph backdrop is the ink theme's painted one (`InkBackdrop.js`). The Map view draws only generated maps and can't import an image either.
 - **To do:** a per-scene background image (an `images:*` record or a data URL on `scene.config`) with position, scale and opacity, drawn as a textured quad behind the nodes. It should be included in exports. The same feature fits the Map view as a custom base layer.
 
 ### 2.8 Mother and father links in different colours
-- **Status:** Partial · **Effort:** S · **Source:** designDraft visuals ("different color for mother or father relationship")
+- **Status:** Done (2026-12-09): Palette → "Colour parent lines by side" — see CLAUDE.md → Graph looks · **Effort:** S · **Source:** designDraft visuals ("different color for mother or father relationship")
 - **Today:** father links turn blue and mother links pink only while Focus → Lineage is set to Paternal or Maternal, and only one side at a time (`linkHelpers.js` `getLinkStroke`).
 - **Missing:** an always-on "colour by parent side" option showing both sides together, with Style-panel colour pickers. The colours should come from design tokens or settings, not literals.
 
 ### 2.9 Tag-type toggles that regroup the graph
-- **Status:** Partial · **Effort:** L · **Source:** designDraft big feature ("tags can have type … types options will appear somewhere on screen … clicking tags in the auto mode can realign the persons according to tags"), design.md "bigger bets"
+- **Status:** Done (2026-12-09): the "Cluster by tag" strip — see CLAUDE.md → Tag clusters · **Effort:** L · **Source:** designDraft big feature ("tags can have type … types options will appear somewhere on screen … clicking tags in the auto mode can realign the persons according to tags"), design.md "bigger bets"
 - **Today:** `Tag.type` exists but only shows as a chip label. Grouping by tag exists only in the separate Groups view.
 - **Missing:**
   - an on-canvas strip of tag types and tags;
@@ -196,22 +196,22 @@ waits on the new address.*
 - **Follow-ups:** couple lines keep the default line-effect scope (not star lines); the end gap is a fixed 15 units rather than per-star; no night sky in performance mode or on the Timeline's background list.
 
 ### 2.11 Fan chart as a graph layout type
-- **Status:** Partial · **Effort:** M · **Source:** WILD_IDEAS D1
+- **Status:** Done (2026-12-09): the `fan` layout type — see CLAUDE.md → Fan chart · **Effort:** M · **Source:** WILD_IDEAS D1
 - **Today:** `kinship/FanChart.vue` exists, but only inside the profile's Kinship section.
 - **Missing:** a `fan` graph layout type (an ego at the centre, ancestors on rings). It would be pure layout math like `spotlightLayout.ts`, plus ring guides in `TextGuideOverlay`, and would join the scene `layouts[type]` system.
 
 ### 2.12 "Trace connection" without Ctrl-click
-- **Status:** Partial · **Effort:** S · **Source:** designDraft ("the controls for the display of the shortest connection between two people needs a button")
+- **Status:** Done (2026-12-09): `TracePicker` + "Trace connection to…" — see CLAUDE.md → Fan chart. Still open: a trace in Space 3D · **Effort:** S · **Source:** designDraft ("the controls for the display of the shortest connection between two people needs a button")
 - **Today:** a Trace button exists in the action pane, and with two people selected there's a *Trace connection* button. But after pressing *Trace* on one person, the second still has to be **Ctrl-clicked**. There's no person picker, and the buttons are hidden in Space 3D.
 - **Missing:** after *Trace*, open the existing `PersonPicker` combobox to choose the target. Show the trace buttons in Space 3D too.
 
 ### 2.13 Breathing highlight ring
-- **Status:** Not started · **Effort:** S · **Source:** PERSON_FORM_REWORK ("a breathing ring stays a future polish")
+- **Status:** Done (2026-12-09): `highlightBreath` — see CLAUDE.md → Graph looks · **Effort:** S · **Source:** PERSON_FORM_REWORK ("a breathing ring stays a future polish")
 - **Today:** the highlight slot draws a static border (`GraphCanvas.vue`, `hl`). Only the selection halo pulses.
 - **To do:** drive the highlight border's alpha or width off `uTime` in `NodeMaterial.js`, the same way the selection halo works. It should respect reduced motion.
 
 ### 2.14 Action wheel outside the graph
-- **Status:** Not started · **Effort:** M · **Source:** graph.md ("timeline/groups views can adopt it later with their own catalogs")
+- **Status:** Done (2026-12-09): Timeline + Groups wheels — see CLAUDE.md → Action wheels · **Effort:** M · **Source:** graph.md ("timeline/groups views can adopt it later with their own catalogs")
 - **Today:** `ActionWheel` and `wheelModes` are imported only by `GraphCanvas.vue`.
 - **To do:** move the Tab handling into a composable, and give the Timeline (which already has edit tools 1–6) and Groups their own mode catalogs.
 
@@ -255,7 +255,7 @@ waits on the new address.*
 ## 4. People data
 
 ### 4.1 Custom calendars
-- **Status:** Not started (reserved only) · **Effort:** L · **Source:** design.md, data-model.md, PERSON_FORM_REWORK §8
+- **Status:** Done (2026-12-11): project calendars + editor — see CLAUDE.md → Calendars · **Effort:** L · **Source:** design.md, data-model.md, PERSON_FORM_REWORK §8
 - **Today:** the `custom_date` / `custom_date_range` field types are declared and accepted by the birth/death slots, but can't be created, and `coerce`/`format` return `null`. `DateValue.calendar` is the literal type `'gregorian'`, and `assertCalendar` (`calendarMath.ts`) throws on anything else. The timeline shows a toast "a calendar the timeline can't move yet".
 - **To do:**
   - a project-scoped `CalendarDef` (named units, e.g. *year ▸ 20 gex ▸ 100 days*, plus extra cycles and an epoch offset) with `calendars:*` channels;
@@ -265,7 +265,7 @@ waits on the new address.*
   - conversion to and from Gregorian for mixed projects.
 
 ### 4.2 Derived (smart) tags
-- **Status:** Partial · **Effort:** M · **Source:** design.md, data-model.md, client-structure.md §5.1, PERSON_FORM_REWORK §8
+- **Status:** Done (2026-12-11): rule-based smart tags — see CLAUDE.md → Smart tags & trait reshaping · **Effort:** M · **Source:** design.md, data-model.md, client-structure.md §5.1, PERSON_FORM_REWORK §8
 - **Today:** `Tag.source: 'manual'|'derived'` exists and `tags:create` accepts `'derived'`, but pickers filter derived tags out, and nothing defines or computes their members.
 - **Missing:**
   - a rule on the tag (`{ fieldId, op, value }`, e.g. occupation = smith, birth decade = 1880s, location contains "Oslo");
@@ -274,7 +274,7 @@ waits on the new address.*
   - showing derived tags in chips, Groups and filters, read-only.
 
 ### 4.3 Sources and citations
-- **Status:** Not started · **Effort:** M · **Source:** MID_DEVELOPMENT §5 (`person_sources`), §9; WILD_IDEAS H4
+- **Status:** Done (2026-12-11): Sources library + citations — see CLAUDE.md → Sources & confidence · **Effort:** M · **Source:** MID_DEVELOPMENT §5 (`person_sources`), §9; WILD_IDEAS H4
 - **Today:** there is no source field on `FieldValue` or `Relationship`.
 - **To do:** a project-scoped `Source` entity (title, URL, author, note) plus `source_ids` on `FieldValue` and `Relationship`. The profile and RelationshipsView show citation chips. Export/import and the hosted schema must carry it.
 
@@ -283,29 +283,29 @@ waits on the new address.*
 - **Notes:** this could be done with the trait system (a locked select trait) rather than new columns. A *Canon* lens would then dim headcanon people and edges.
 
 ### 4.5 Confidence and provenance shown visually
-- **Status:** Not started · **Effort:** M · **Source:** WILD_IDEAS H4
+- **Status:** Done (2026-12-11): confidence steps, dotted bonds, Certainty lens — see CLAUDE.md → Sources & confidence · **Effort:** M · **Source:** WILD_IDEAS H4
 - **Today:** dashed links mean an *ended* bond, not an uncertain one. `number_range`/`date_range` values carry date uncertainty only.
 - **To do:** a `confidence` value (0..1) on relationships and values. Uncertain links render faded or dotted, using a dash style distinct from *ended*. It ties into sources (§4.3).
 
 ### 4.6 Trait timeframes actually used
-- **Status:** Partial · **Effort:** M · **Source:** PERSON_FORM_REWORK §4
+- **Status:** Done (2026-12-11): timeframe histories read as of the Time slider — see CLAUDE.md → Trait timeframes · **Effort:** M · **Source:** PERSON_FORM_REWORK §4
 - **Today:** in Advanced mode, the trait menu can set or remove a timeframe, with year inputs saved via `coerceTimeframe`, but **nothing reads it**.
 - **Missing:** the time slider, graph labels, profile and Sheet should show a trait's value *as of* the scrubbed year (e.g. occupation or location over time). It also feeds §3.5's migration flows.
 
 ### 4.7 Trait menu: "Change type"
-- **Status:** Not started · **Effort:** S–M · **Source:** PERSON_FORM_REWORK §4 (deferred)
+- **Status:** Done (2026-12-11): Change type with a dry-run plan — see CLAUDE.md → Smart tags & trait reshaping · **Effort:** S–M · **Source:** PERSON_FORM_REWORK §4 (deferred)
 - **To do:** safe conversions (text↔select, number↔slider, date↔date_range) in `src/shared/fields.ts`, with a preview of values that can't convert before committing. It should be one undo step.
 
 ### 4.8 Trait menu: "Default value"
-- **Status:** Not started · **Effort:** S · **Source:** PERSON_FORM_REWORK §4 (deferred)
+- **Status:** Done (2026-12-11): `FieldDef.default_value` — see CLAUDE.md → Smart tags & trait reshaping · **Effort:** S · **Source:** PERSON_FORM_REWORK §4 (deferred)
 - **To do:** a `default_value` on `FieldDef` for locked defs. `persons:create` / `createMany` pre-fill it, and the form shows it pre-filled for new people.
 
 ### 4.9 Drag to reorder name-slot chips
-- **Status:** Not started · **Effort:** S · **Source:** PERSON_FORM_REWORK §3/§4 (`useDragList` was meant to be reused)
+- **Status:** Done (2026-12-11): drag / arrow-key reorder in the Slot Dock — see CLAUDE.md → Smart tags & trait reshaping · **Effort:** S · **Source:** PERSON_FORM_REWORK §3/§4 (`useDragList` was meant to be reused)
 - **Today:** `SlotDock.vue` `reorderName(def, ±1)` uses ‹ › buttons only.
 
 ### 4.10 Time travel, rebirth, physical age vs birth age
-- **Status:** Not started · **Effort:** L · **Source:** designDraft big fixes ("features to handle time travel, rebirth, physical age and birth age")
+- **Status:** Done (2026-12-11): physical age, aging stretches, stasis kind, rebirth lives — see CLAUDE.md → Physical age · **Effort:** L · **Source:** designDraft big fixes ("features to handle time travel, rebirth, physical age and birth age")
 - **Today:** age is always calendar time since the birth `DateValue`. `CharacterDoc.age_from`/`age_to` only choose a look.
 - **To do (design needed):**
   - an optional per-person **life segments** list (`[{from: DateValue, to: DateValue, ageAtStart}]`) or an "age offset" trait, so physical age can differ from elapsed calendar time;
@@ -313,12 +313,12 @@ waits on the new address.*
   - layout and age math in `layoutAge.js` / `timelineLayout.js` reading the physical age when present.
 
 ### 4.11 Media beyond photos
-- **Status:** Not started · **Effort:** L · **Source:** WILD_IDEAS E1
+- **Status:** Done (2026-12-11): audio / video / PDF attachments — see CLAUDE.md → Media attachments. Still open: hosted storage · **Effort:** L · **Source:** WILD_IDEAS E1
 - **Today:** `ImageRecord` is the only media type, and the file picker allows jpg/png/gif/webp only (`src/main/ipc.js`).
 - **To do:** a generalized `MediaRecord` (audio, video, PDF/scanned letters) with a player in the profile. On desktop, files go next to `images/` under a new protocol path. On web, IndexedDB blobs, not data URLs, since the files are large. Plan quotas would apply.
 
 ### 4.12 Rich lore pages per person
-- **Status:** Not started · **Effort:** M · **Source:** MID_DEVELOPMENT §9 ("story/lore attachments … link scenes/chapters")
+- **Status:** Done (2026-12-11): the `markdown` Lore page trait — see CLAUDE.md → Lore pages · **Effort:** M · **Source:** MID_DEVELOPMENT §9 ("story/lore attachments … link scenes/chapters")
 - **Today:** a plain multiline Bio trait, plus Chronicle events with casts.
 - **To do:** a rich-text (Markdown) trait type with internal links to people, events and eras.
 

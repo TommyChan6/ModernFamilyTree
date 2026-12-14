@@ -6,6 +6,7 @@
         v-for="tag in assignedTags"
         :key="tag.id"
         class="tag-chip"
+        :class="{ smart: tag.source === 'derived', 'smart-shimmer': shimmering(store, tag.id) }"
         :style="{ '--chip-c': tag.color }"
       >
         <input
@@ -18,6 +19,7 @@
         />
         <UiIcon v-if="tag.icon" class="chip-icon" :name="tag.icon" :size="13" />
         <span class="chip-label">{{ defaultNameLabel(tag.label) }}</span>
+        <SmartTagMark v-if="tag.source === 'derived'" :tag="tag" editable />
         <span
           v-if="tag.type"
           class="chip-type"
@@ -35,6 +37,7 @@
           <UiIcon name="sparkles" :size="12" />
         </button>
         <button
+          v-if="tag.source !== 'derived'"
           type="button"
           class="chip-remove"
           :title="t('tagChips.remove')"
@@ -93,6 +96,18 @@
         {{ t('tagChips.add') }}
       </button>
     </div>
+
+    <!-- A smart tag: members follow a rule instead of being picked -->
+    <button
+      v-if="!store.readOnly"
+      type="button"
+      class="btn btn-ghost btn-sm tag-smart-new"
+      :title="t('smartTags.createHint')"
+      @click="store.openSmartTagEditor()"
+    >
+      <UiIcon name="wand-sparkles" :size="14" />
+      {{ t('smartTags.createEntry') }}
+    </button>
   </div>
 </template>
 
@@ -102,6 +117,8 @@ import { useMainStore } from '../store/index.js'
 import UiIcon from './ui/UiIcon.js'
 import { useI18n } from '../i18n'
 import { defaultNameLabel } from '../lib/dataLabels'
+import SmartTagMark from './smartTags/SmartTagMark.vue'
+import { shimmering } from './smartTags/ruleWords.js'
 
 const props = defineProps({
   entityId: { type: String, required: true }
@@ -260,6 +277,15 @@ function removeTag(tagId) {
 .chip-fx:hover,
 .chip-fx.on {
   color: var(--chip-c);
+}
+
+.tag-chip.smart {
+  border-style: dashed;
+}
+
+.tag-smart-new {
+  align-self: flex-start;
+  color: var(--t2);
 }
 
 .tag-empty {

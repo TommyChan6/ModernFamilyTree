@@ -19,6 +19,9 @@
         <UiIcon v-if="def.icon" class="fr-icon" :name="def.icon" :size="14" />
         <span class="fr-label">{{ fieldLabel(def) }}</span>
         <span class="fr-type" :title="meta.label"><UiIcon :name="meta.icon" :size="12" /></span>
+        <span v-if="isDefault" class="fr-default" :title="t('traitMenu.defaultBadgeTitle')">{{
+          t('traitMenu.defaultBadge')
+        }}</span>
         <span v-if="def.locked" class="fr-lock" :title="t('personForm.row.templateHint')">
           <UiIcon name="lock" :size="12" />
         </span>
@@ -32,41 +35,28 @@
         <!-- special effects: lit (in the effect's colour) when this person's
              value wears one; click to edit them right here -->
         <TraitFxChip :def="def" :value="draft.value" :open="fxOpen" @toggle="fxOpen = !fxOpen" />
+        <!-- where this value came from + how sure (sources/CiteControl) -->
+        <CiteControl
+          :source-ids="draft.source_ids || []"
+          :confidence="draft.confidence ?? null"
+          :label="fieldLabel(def)"
+          @update="emit('update', $event)"
+        />
       </div>
 
-      <FieldInput
-        :def="def"
-        :model-value="draft.value"
-        @update:model-value="emit('update', { value: $event })"
-      />
+      <FieldInput :def="def" :model-value="draft.value" @update:model-value="onValue" />
 
       <Transition name="fr-cfg">
         <TraitEffectsPanel v-if="fxOpen" :def="def" :value="draft.value" @close="fxOpen = false" />
       </Transition>
 
-      <!-- timeframe (Advanced) -->
-      <div v-if="def.has_timeframe && advanced" class="fr-timeframe">
-        <span class="fr-tf-glyph" :title="t('personForm.row.timeframeHint')">
-          <UiIcon name="hourglass" :size="14" />
-        </span>
-        <input
-          class="fr-tf-input"
-          type="number"
-          :aria-label="fieldLabel(def) + ' — ' + t('personForm.input.from')"
-          :placeholder="t('personForm.input.from')"
-          :value="draft.timeframe?.from?.year ?? ''"
-          @input="setTimeframe('from', $event.target.value)"
-        />
-        <span class="fr-tf-dash">–</span>
-        <input
-          class="fr-tf-input"
-          type="number"
-          :aria-label="fieldLabel(def) + ' — ' + t('personForm.input.to')"
-          :placeholder="t('personForm.input.to')"
-          :value="draft.timeframe?.to?.year ?? ''"
-          @input="setTimeframe('to', $event.target.value)"
-        />
-      </div>
+      <!-- timeframes: the value's history (components/timeframes/) -->
+      <TraitHistory
+        v-if="def.has_timeframe"
+        :def="def"
+        :draft="draft"
+        @update="emit('update', $event)"
+      />
 
       <!-- inline trait config editor -->
       <Transition name="fr-cfg">
@@ -233,6 +223,17 @@
                 : t('personForm.row.setTimeframe')
             }}
           </button>
+          <!-- Trait-wide verbs (Change type / Default value). Type-specific
+               entries from other features slot in beside these. -->
+          <button v-if="typeTargets.length" class="fr-mi" type="button" @click="openDialog('type')">
+            <UiIcon class="fr-mi-ic" name="arrow-right-left" :size="14" />{{
+              t('traitMenu.changeType')
+            }}<span class="fr-mi-hint">{{ t('traitMenu.changeTypeMenuHint') }}</span>
+          </button>
+          <button v-if="def.locked" class="fr-mi" type="button" @click="openDialog('default')">
+            <UiIcon class="fr-mi-ic" name="pin" :size="14" />{{ t('traitMenu.defaultValue')
+            }}<span class="fr-mi-hint">{{ defaultHint }}</span>
+          </button>
           <button class="fr-mi" type="button" @click="openEffects">
             <UiIcon class="fr-mi-ic" name="sparkles" :size="14" />{{ t('auras.entry.trait')
             }}<span class="fr-mi-hint">{{ t('auras.entry.traitHint') }}</span>
@@ -277,13 +278,16 @@
         </div>
       </Transition>
     </div>
+    <ChangeTypeDialog v-if="dialog === 'type'" :def="def" @close="dialog = null" />
+    <DefaultValueDialog v-if="dialog === 'default'" :def="def" @close="dialog = null" />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, reactive, onMounted, onBeforeUnmount } from 'vue'
 import { useMainStore } from '../../store/index.js'
-import { yearDate } from '../../../../shared/calendarMath'
+import TraitHistory from '../timeframes/TraitHistory.vue'
+import { onTraitValue, confirmTimeframeOff } from '../timeframes/historyDraft'
 import { slotAccepts } from '../../../../shared/fields'
 import { typeMeta, SLOT_META } from './fieldUi.js'
 import FieldInput from './FieldInput.vue'
@@ -294,11 +298,18 @@ import { translate as tr, useI18n } from '../../i18n'
 import { fieldLabel, nounLabel } from '../../lib/dataLabels'
 import TraitEffectsPanel from '../auras/TraitEffectsPanel.vue'
 import TraitFxChip from './TraitFxChip.vue'
+import ChangeTypeDialog from './ChangeTypeDialog.vue'
+import DefaultValueDialog from './DefaultValueDialog.vue'
+import { conversionTargets } from '../../../../shared/traitConvert'
+import { formatValue } from '../../../../shared/fields'
+import CiteControl from '../sources/CiteControl.vue'
 
 const props = defineProps({
   def: { type: Object, required: true },
   draft: { type: Object, required: true }, // { value, display_in_graph, timeframe }
   advanced: { type: Boolean, default: false },
+  /** The value shown is the trait's default, pre-filled on a new person. */
+  isDefault: { type: Boolean, default: false },
   attached: { type: Boolean, default: false }
 })
 const emit = defineEmits(['update', 'drag-start', 'move', 'remove-from-person'])
@@ -366,10 +377,9 @@ function closeMenu() {
   menuBtn.value?.focus()
 }
 
-function setTimeframe(side, raw) {
-  const cur = props.draft.timeframe || { from: null, to: null }
-  const next = { ...cur, [side]: yearDate(raw) }
-  emit('update', { timeframe: next.from == null && next.to == null ? null : next })
+// A trait with timeframes: the main input edits the CURRENT period.
+function onValue(value) {
+  emit('update', props.def.has_timeframe ? onTraitValue(props.draft, value) : { value })
 }
 
 // ── menu actions ──────────────────────────────────────────────────────────────
@@ -436,7 +446,22 @@ async function applyAll() {
 
 async function toggleTimeframe() {
   menuOpen.value = false
+  // Off flattens every history to its current value — ask first.
+  if (props.def.has_timeframe && !(await confirmTimeframeOff(props.def))) return
   await store.updateFieldDef({ id: props.def.id, has_timeframe: !props.def.has_timeframe })
+}
+
+// Change type / Default value open their own (teleported) dialogs.
+const dialog = ref(null)
+const typeTargets = computed(() => conversionTargets(props.def))
+const defaultHint = computed(() =>
+  props.def.default_value != null
+    ? formatValue(props.def, props.def.default_value) || t('traitMenu.defaultSet')
+    : t('traitMenu.defaultMenuHint', { noun: nounLabel(store.noun).toLowerCase() })
+)
+function openDialog(kind) {
+  menuOpen.value = false
+  dialog.value = kind
 }
 
 function openEffects() {
@@ -905,6 +930,17 @@ async function deleteDef() {
 }
 .fr-mi-danger:hover {
   background: rgba(var(--danger-rgb), 0.1);
+}
+.fr-default {
+  flex-shrink: 0;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px dashed color-mix(in srgb, var(--accent) 55%, var(--border));
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  line-height: 16px;
 }
 .fr-mi-sep {
   height: 1px;

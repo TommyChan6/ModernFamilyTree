@@ -5,6 +5,8 @@
 // position the view needs (tiles, the gliding cursor, scroll targets) comes
 // from these functions.
 
+import { yearText } from '../../lib/yearText'
+
 export const TILE_W = 84 // tile bounding-box width (px)
 export const TILE_H = 78 // tile height (px)
 export const SLANT = 14 // horizontal offset of the parallelogram's top edge (px)
@@ -120,8 +122,8 @@ export function statFraction(value, max) {
 
 // "1901 – 1975" / "b. 1901" / "d. 1975" / ''.
 export function lifeLine(p) {
-  const b = p?.birth?.year
-  const d = p?.death?.year
+  const b = p?.birth?.year != null ? yearText(p.birth) : null
+  const d = p?.death?.year != null ? yearText(p.death) : null
   if (b != null && d != null) return `${b} – ${d}`
   if (b != null) return `b. ${b}`
   if (d != null) return `d. ${d}`

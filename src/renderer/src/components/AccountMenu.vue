@@ -91,6 +91,7 @@ import { avatarStyleFor } from '../lib/avatar.js'
 import LegalModal from './LegalModal.vue'
 import PlanBadge from './billing/PlanBadge.vue'
 import UiIcon from './ui/UiIcon.js'
+import { formatBytes } from '../../../shared/media'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -130,7 +131,19 @@ const usageRows = computed(() => {
       used: u.images,
       max: u.maxImages,
       ratio: u.images / u.maxImages
-    }
+    },
+    // Media attachments (shared/media.ts) — shown as space used.
+    ...(u.maxMediaBytes
+      ? [
+          {
+            id: 'media',
+            label: t('account.usage.media'),
+            used: formatBytes(u.mediaBytes),
+            max: formatBytes(u.maxMediaBytes),
+            ratio: (u.mediaBytes || 0) / u.maxMediaBytes
+          }
+        ]
+      : [])
   ]
 })
 

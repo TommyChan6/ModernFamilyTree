@@ -19,7 +19,7 @@
             hi: i === highlight,
             'is-empty': s.empty,
             'is-disabled': s.disabled,
-            'is-active': activeId && s.id === activeId
+            'is-active': (activeId && s.id === activeId) || s.on
           }"
           :style="sectorStyle(i, s)"
         >
@@ -53,14 +53,19 @@
 </template>
 
 <script setup>
+// The radial edit-mode menu, shared by the graph, timeline and groups views
+// (state + hold-key protocol: useActionWheel.ts; each view's catalog resolves
+// the 8 slots it is handed). Sectors spring out of the hub clockwise; the aimed
+// one lifts along its direction and glows in its mode colour; on commit the
+// picked sector snaps outward while the rest fold away (wheelfade leave).
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { announce } from '../../lib/a11y'
-import { sectorPath, sectorCentroid, sectorUnit, sectorFromPoint } from './wheelModes.js'
+import { sectorPath, sectorCentroid, sectorUnit, sectorFromPoint } from './wheelCore'
 
 const props = defineProps({
-  slots: { type: Array, required: true }, // 8 resolved slots (resolveWheelSlots)
+  slots: { type: Array, required: true }, // 8 resolved slots (a view catalog's resolver)
   x: { type: Number, required: true }, // wheel center, container px
   y: { type: Number, required: true },
   activeId: { type: String, default: null } // currently active mode (rendered lit)
@@ -189,7 +194,8 @@ function iconTransform(i) {
 
 /* Sectors bloom in clockwise, each springing out from the hub. */
 .wheel-sector {
-  transition: transform 0.22s cubic-bezier(0.34, 1.55, 0.5, 1);
+  transition: transform 0.22s var(--ease-spring);
+  transform-box: view-box;
   animation: wheel-sector-in 0.4s cubic-bezier(0.22, 1.35, 0.36, 1) backwards;
   animation-delay: calc(var(--i) * 0.026s);
 }
@@ -347,12 +353,52 @@ function iconTransform(i) {
   }
 }
 
+/* ── Commit / close ──────────────────────────────────────────────────────────
+   The host wraps the wheel in <Transition name="wheelfade">: on leave the picked
+   sector snaps out along its direction and flares, the others fold back into
+   the hub, the base and hub shrink — a satisfying click, ~200 ms. */
+.wheel-layer.wheelfade-leave-active {
+  transition: opacity 0.2s ease 0.05s;
+  pointer-events: none;
+}
+.wheel-layer.wheelfade-leave-to {
+  opacity: 0;
+}
+.wheel-layer.wheelfade-leave-active .wheel-sector {
+  transition:
+    transform 0.2s var(--ease-out),
+    opacity 0.16s ease;
+  transform: scale(0.82);
+  opacity: 0.4;
+}
+.wheel-layer.wheelfade-leave-active .wheel-sector.hi {
+  transform: translate(calc(var(--ux) * 15px), calc(var(--uy) * 15px)) scale(1.1);
+  opacity: 1;
+}
+.wheel-layer.wheelfade-leave-active .wheel-base,
+.wheel-layer.wheelfade-leave-active .wheel-hub {
+  transition: transform 0.2s var(--ease-out);
+  transform: scale(0.86);
+}
+.wheel-layer.wheelfade-leave-active .wheel-tip {
+  transition: opacity 0.12s ease;
+  opacity: 0;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wheel-base,
   .wheel-sector,
   .wheel-hub,
   .wheel-tip {
     animation: none;
+  }
+  .wheel-sector,
+  .wheel-ic-g,
+  .wheel-layer.wheelfade-leave-active .wheel-sector,
+  .wheel-layer.wheelfade-leave-active .wheel-base,
+  .wheel-layer.wheelfade-leave-active .wheel-hub {
+    transition: none;
+    transform: none;
   }
 }
 </style>

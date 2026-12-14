@@ -12,20 +12,32 @@
 //   { kind: 'swap' }                 — click a directed bond to flip it
 //   { kind: 'retime' }               — Birth layout: drag people up/down to
 //                                      change their birth year (death stays)
+//   { kind: 'shape' }                — add / move / remove break points on
+//                                      lines; smooth bends or corners
 //   null                             — empty slot (release opens the editor)
 //
 // `resolveWheelSlot` turns a stored descriptor into everything the UI needs
 // (label/icon/color/hint + gating), validating that referenced relationship
-// types / tags still exist. Sector geometry helpers live here too so the wheel
-// and the config editor draw identical rings.
+// types / tags still exist. Sector geometry lives in ../wheel/wheelCore.ts (shared
+// by the timeline and groups wheels) and is re-exported below. This is the
+// GRAPH catalog; wheel/timelineWheel.ts and wheel/groupsWheel.ts are the others.
 
 import { hasIcon } from '../ui/icons.js'
 import { translate as t } from '../../i18n'
 import { relTypeLabel, nounLabel, defaultNameLabel } from '../../lib/dataLabels'
+import { WHEEL_SLOT_COUNT } from '../wheel/wheelCore'
 
-export const WHEEL_SLOT_COUNT = 8
-
-export const WHEEL_DIRECTIONS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW']
+// The geometry + slot count are shared by every view's wheel (wheel/wheelCore.ts);
+// re-exported so graph callers keep importing from here.
+export {
+  WHEEL_SLOT_COUNT,
+  WHEEL_DIRECTIONS,
+  sectorAngle,
+  sectorFromPoint,
+  sectorPath,
+  sectorCentroid,
+  sectorUnit
+} from '../wheel/wheelCore'
 
 // Same accent presets the Groups view and the action pane offer.
 export const WHEEL_PAINT_COLORS = [
@@ -60,6 +72,7 @@ const KIND_META = {
   end: { icon: 'hourglass', color: '#8a93a6' },
   swap: { icon: 'arrow-right-left', color: '#26c6da' },
   retime: { icon: 'move-vertical', color: '#26c6da' },
+  shape: { icon: 'pen-tool', color: '#f06292' },
   link: { icon: 'link', color: '#6c8ef5' }
 }
 
@@ -145,6 +158,16 @@ export function resolveWheelSlot(slot, env) {
         label: t('graphWheel.kinds.retime.label'),
         hint: t('graphWheel.kinds.retime.hint')
       }
+    case 'shape':
+      // Break points on lines (graph/linkShapeEditor.js) — a look, so Simple mode
+      // (no Style) keeps it off like paint.
+      return {
+        ...base,
+        label: t('graphWheel.kinds.shape.label'),
+        hint: t('graphWheel.kinds.shape.hint'),
+        disabled: env.caps && env.caps.style === 'none',
+        disabledHint: t('graphWheel.kinds.shape.disabled')
+      }
     case 'paint': {
       const color = slot.color || WHEEL_PAINT_COLORS[2]
       return {
@@ -198,49 +221,4 @@ export function resolveWheelSlots(stored, env) {
   const raw =
     Array.isArray(stored) && stored.length === WHEEL_SLOT_COUNT ? stored : DEFAULT_WHEEL_SLOTS
   return raw.map((s) => resolveWheelSlot(s, env))
-}
-
-// ── Sector geometry ──────────────────────────────────────────────────────────
-// Slot 0 points up (north) and the ring runs clockwise. Each sector spans 45°,
-// centered on its direction, with a small angular gap between neighbours.
-
-/** The angle (radians) at the CENTER of sector i, 0 = up, clockwise. */
-export function sectorAngle(i) {
-  return (i * Math.PI) / 4 - Math.PI / 2
-}
-
-/** Which sector a pointer offset (dx, dy from the wheel center) falls in,
- *  or null inside the dead zone. */
-export function sectorFromPoint(dx, dy, deadZone = 28) {
-  if (Math.hypot(dx, dy) < deadZone) return null
-  const deg = (Math.atan2(dy, dx) * 180) / Math.PI // -180..180, 0 = east
-  return (Math.round((deg + 90) / 45) + WHEEL_SLOT_COUNT) % WHEEL_SLOT_COUNT
-}
-
-/** SVG path for sector i as a donut wedge between radii r0..r1 (origin 0,0). */
-export function sectorPath(i, r0, r1, gap = 0.045) {
-  const half = Math.PI / 8 - gap
-  const c = sectorAngle(i)
-  const a0 = c - half
-  const a1 = c + half
-  const p = (r, a) => `${(r * Math.cos(a)).toFixed(2)} ${(r * Math.sin(a)).toFixed(2)}`
-  return [
-    `M ${p(r0, a0)}`,
-    `A ${r0} ${r0} 0 0 1 ${p(r0, a1)}`,
-    `L ${p(r1, a1)}`,
-    `A ${r1} ${r1} 0 0 0 ${p(r1, a0)}`,
-    'Z'
-  ].join(' ')
-}
-
-/** The centroid of sector i at radius r (for icon placement). */
-export function sectorCentroid(i, r) {
-  const a = sectorAngle(i)
-  return { x: r * Math.cos(a), y: r * Math.sin(a) }
-}
-
-/** Unit direction of sector i — the highlight nudge direction. */
-export function sectorUnit(i) {
-  const a = sectorAngle(i)
-  return { x: Math.cos(a), y: Math.sin(a) }
 }

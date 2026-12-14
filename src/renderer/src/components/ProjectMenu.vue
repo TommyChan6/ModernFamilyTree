@@ -74,6 +74,10 @@
           <UiIcon class="pmenu-icon" name="file-up" :size="16" />
           {{ t('projectMenu.importJson') }}
         </button>
+        <button class="pmenu-item" :title="t('calendars.menuHint')" @click="openCalendars">
+          <UiIcon class="pmenu-icon" name="calendar-days" :size="16" />
+          {{ t('calendars.menu') }}
+        </button>
         <button class="pmenu-item" :title="t('fingerprint.open')" @click="openFingerprint">
           <UiIcon class="pmenu-icon" name="fingerprint" :size="16" />
           {{ t('fingerprint.menu') }}
@@ -172,6 +176,11 @@ function rename() {
 function openDocs() {
   open.value = false
   docsEntry('projects')?.run?.()
+}
+
+function openCalendars() {
+  open.value = false
+  store.openCalendars({})
 }
 
 function openFingerprint() {

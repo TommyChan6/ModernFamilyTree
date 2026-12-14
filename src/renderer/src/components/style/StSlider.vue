@@ -15,6 +15,8 @@
       @input="emit('update:modelValue', +$event.target.value)"
     />
     <span class="st-val" aria-hidden="true">{{ shown }}</span>
+    <!-- e.g. a StHelp "?" explainer -->
+    <slot name="after" />
   </div>
 </template>
 

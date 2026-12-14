@@ -162,6 +162,76 @@
           </template>
         </StColor>
       </section>
+      <!-- Parent sides: parent → child lines in the father's / mother's colour
+           ('' = the gender colours; graph/parentSides.ts) -->
+      <section class="st-section ast-sides" :class="{ on: gs.parentSides }">
+        <h4 class="st-sec-title">{{ t('graphLooks.sides.title') }}</h4>
+        <svg class="ast-sides-art" viewBox="0 0 200 58" aria-hidden="true">
+          <defs>
+            <linearGradient :id="gradId + 'f'" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" :stop-color="sideLine.father" />
+              <stop offset="1" :stop-color="sideLine.fatherEnd" />
+            </linearGradient>
+            <linearGradient :id="gradId + 'm'" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" :stop-color="sideLine.mother" />
+              <stop offset="1" :stop-color="sideLine.motherEnd" />
+            </linearGradient>
+          </defs>
+          <path
+            class="ast-sp-line ast-side-line"
+            :stroke="`url(#${gradId}f)`"
+            d="M60 13 C60 32 100 28 100 46"
+          />
+          <path
+            class="ast-sp-line ast-side-line ast-side-m"
+            :stroke="`url(#${gradId}m)`"
+            d="M140 13 C140 32 100 28 100 46"
+          />
+          <circle class="ast-sp-node" cx="60" cy="12" r="8" :fill="gs.maleColor" />
+          <circle class="ast-sp-node" cx="140" cy="12" r="8" :fill="gs.femaleColor" />
+          <circle class="ast-sp-node" cx="100" cy="48" r="7" :fill="gs.unknownColor" />
+        </svg>
+        <StSwitch
+          skey="parentSides"
+          :label="t('graphLooks.sides.toggle')"
+          :hint="t('graphLooks.sides.hint')"
+          :model-value="!!gs.parentSides"
+          @update:model-value="setG('parentSides', $event)"
+        />
+        <StColor
+          v-for="sd in SIDES"
+          :key="sd.key"
+          :skey="sd.key"
+          :label="t(sd.labelKey)"
+          :model-value="sideColors[sd.side]"
+          @update:model-value="setG(sd.key, $event)"
+        >
+          <template #lead>
+            <i
+              class="ast-bond ast-bond-grad"
+              :style="{ '--a': sideColors[sd.side], '--b': gs.parentChildColor }"
+            ></i>
+          </template>
+        </StColor>
+        <StSwitch
+          skey="parentSideFade"
+          :label="t('graphLooks.sides.fade')"
+          :model-value="gs.parentSideFade !== false"
+          :disabled="!gs.parentSides"
+          @update:model-value="setG('parentSideFade', $event)"
+        />
+        <p class="st-hint">
+          <UiIcon name="info" :size="13" />{{ t('graphLooks.sides.lensNote') }}
+          <button
+            v-if="gs.fatherColor || gs.motherColor"
+            type="button"
+            class="st-link"
+            @click="resetSides"
+          >
+            {{ t('graphLooks.sides.follow') }}
+          </button>
+        </p>
+      </section>
       <!-- The Dynamics lens's warm ↔ cold ramp ('' = the theme's default) -->
       <section class="st-section">
         <h4 class="st-sec-title">{{ t('sentiment.style.title') }}</h4>
@@ -311,6 +381,7 @@ import { LOADER_SETTINGS } from '../loader/loaderMotions'
 import { ICON_STYLES } from '../../lib/iconStyles'
 import AurasSheet from '../auras/AurasSheet.vue'
 import { sentimentGradient } from '../../../../shared/sentiment'
+import { parentSideColors, sideEnds } from '../graph/parentSides'
 
 defineProps({ chapter: { type: String, required: true } })
 
@@ -336,6 +407,26 @@ const DYNAMICS = [
   { key: 'dynamicsCold', side: 'cold', labelKey: 'sentiment.style.cold' }
 ]
 const dynGradient = computed(() => sentimentGradient(store.dynamicsPalette))
+const SIDES = [
+  { key: 'fatherColor', side: 'father', labelKey: 'graphLooks.sides.father' },
+  { key: 'motherColor', side: 'mother', labelKey: 'graphLooks.sides.mother' }
+]
+const sideColors = computed(() => parentSideColors(gs.value))
+// The little family above the controls: each parent's line in their side
+// colour, fading toward the child's end when the fade is on.
+const sideLine = computed(() => {
+  const c = sideColors.value
+  const base = gs.value.parentChildColor
+  const fade = gs.value.parentSideFade !== false
+  const ground = store.isLightTheme ? 'light' : 'dark'
+  const f = sideEnds(c.father, base, fade, ground)
+  const m = sideEnds(c.mother, base, fade, ground)
+  return { father: f.color, mother: m.color, fatherEnd: f.colorEnd, motherEnd: m.colorEnd }
+})
+function resetSides() {
+  store.updateGraphSetting('fatherColor', '')
+  store.updateGraphSetting('motherColor', '')
+}
 const PROFILES = [
   { id: 'cinematic', icon: 'clapperboard' },
   { id: 'scroll', icon: 'scroll' }
@@ -730,6 +821,30 @@ function setG(key, value) {
 }
 .ast-bond.dashed {
   border-top-style: dashed;
+}
+.ast-bond-grad {
+  height: 2.5px;
+  border-top: none;
+  border-radius: 2px;
+  background: linear-gradient(90deg, var(--a), var(--b));
+}
+/* ── Parent sides specimen: grey until the switch goes on ── */
+.ast-sides-art {
+  display: block;
+  width: 100%;
+  height: 58px;
+  margin: 2px 0 4px;
+}
+.ast-side-line {
+  stroke-width: 3;
+  opacity: 0.4;
+  transition: opacity var(--dur-slow) var(--ease-out);
+}
+.ast-sides:not(.on) .ast-side-line {
+  stroke: var(--t3);
+}
+.ast-sides.on .ast-side-line {
+  opacity: 1;
 }
 
 /* ── Profile cards ── */

@@ -74,5 +74,13 @@ export const api: ApiBackend = {
     }
     return res
   },
-  getImageUrl: (ref) => (visitOwnsImage(ref) ? ref || null : backend.getImageUrl(ref))
+  getImageUrl: (ref) => (visitOwnsImage(ref) ? ref || null : backend.getImageUrl(ref)),
+  // Media attachments: a visit's DB carries metadata only — no files.
+  getMediaUrl: async (ref) =>
+    ref && !visitActive() && backend.getMediaUrl ? backend.getMediaUrl(ref) : null,
+  releaseMediaUrl: (ref) => backend.releaseMediaUrl?.(ref),
+  stageMediaFile: (file) => backend.stageMediaFile?.(file) ?? null,
+  openMediaExternal: backend.openMediaExternal
+    ? (ref) => (backend.openMediaExternal as (r: string) => Promise<boolean>)(ref)
+    : undefined
 }

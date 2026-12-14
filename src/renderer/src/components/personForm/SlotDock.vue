@@ -62,33 +62,42 @@
       </div>
 
       <!-- slotted trait cards -->
-      <TransitionGroup name="sd-card" tag="div" class="sd-cards">
-        <div v-for="(def, i) in bay.defs" :key="def.id" class="sd-card">
+      <!-- name chips reorder by dragging the grip (useDragList; the
+           TransitionGroup's move class glides the others aside) -->
+      <TransitionGroup
+        name="sd-card"
+        tag="div"
+        class="sd-cards"
+        :class="{ 'is-sorting': bay.slot === 'name' && nameList.dragId.value }"
+      >
+        <div
+          v-for="def in cardsOf(bay)"
+          :key="def.id"
+          class="sd-card"
+          :class="{ dragging: nameList.dragId.value === def.id }"
+          :data-drag-id="bay.slot === 'name' ? def.id : null"
+          :style="bay.slot === 'name' ? nameList.styleOf(def.id) : null"
+        >
           <div class="sd-card-head">
+            <button
+              v-if="bay.slot === 'name' && bay.defs.length > 1 && !store.readOnly"
+              class="sd-mini sd-grip"
+              type="button"
+              :title="t('personForm.dock.reorderHint')"
+              :aria-label="t('personForm.dock.reorder', { name: fieldLabel(def) })"
+              @pointerdown="nameList.start(def.id, $event)"
+              @keydown="onGripKey(def, $event)"
+            >
+              <UiIcon name="grip-vertical" :size="14" />
+            </button>
             <UiIcon v-if="def.icon" class="sd-card-icon" :name="def.icon" :size="13" />
             <span class="sd-card-label">{{ fieldLabel(def) }}</span>
-            <template v-if="bay.slot === 'name' && bay.defs.length > 1">
-              <button
-                class="sd-mini"
-                type="button"
-                :disabled="i === 0"
-                :title="t('personForm.dock.earlier')"
-                :aria-label="t('personForm.dock.earlier')"
-                @click="reorderName(def, -1)"
-              >
-                <UiIcon name="chevron-left" :size="14" />
-              </button>
-              <button
-                class="sd-mini"
-                type="button"
-                :disabled="i === bay.defs.length - 1"
-                :title="t('personForm.dock.later')"
-                :aria-label="t('personForm.dock.later')"
-                @click="reorderName(def, 1)"
-              >
-                <UiIcon name="chevron-right" :size="14" />
-              </button>
-            </template>
+            <span
+              v-if="isDefault(def)"
+              class="sd-default"
+              :title="t('traitMenu.defaultBadgeTitle')"
+              >{{ t('traitMenu.defaultBadge') }}</span
+            >
             <input
               v-if="bay.slot === 'highlight'"
               type="color"
@@ -105,6 +114,24 @@
               always
               @toggle="fxOpen = fxOpen === def.id ? null : def.id"
             />
+            <CiteControl
+              v-if="bay.slot !== 'highlight'"
+              :source-ids="draft[def.id]?.source_ids || []"
+              :confidence="draft[def.id]?.confidence ?? null"
+              :label="fieldLabel(def)"
+              @update="emit('update', def.id, $event)"
+            />
+            <button
+              v-if="!store.readOnly && cardMenu(def).length"
+              class="sd-mini"
+              type="button"
+              :title="t('personForm.dock.more')"
+              :aria-label="t('personForm.dock.moreOf', { name: fieldLabel(def) })"
+              aria-haspopup="menu"
+              @click="openCardMenu(def, $event)"
+            >
+              <UiIcon name="ellipsis" :size="14" />
+            </button>
             <button
               class="sd-mini sd-eject"
               type="button"
@@ -141,21 +168,33 @@
         }}
       </div>
     </div>
+    <ChangeTypeDialog v-if="dialog?.kind === 'type'" :def="dialog.def" @close="dialog = null" />
+    <DefaultValueDialog
+      v-if="dialog?.kind === 'default'"
+      :def="dialog.def"
+      @close="dialog = null"
+    />
   </div>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, nextTick } from 'vue'
 import { useMainStore } from '../../store/index.js'
-import { genderInfo, lerpColorHex, slotAccepts } from '../../../../shared/fields'
+import { formatValue, genderInfo, lerpColorHex, slotAccepts } from '../../../../shared/fields'
+import { conversionTargets } from '../../../../shared/traitConvert'
+import { openContextMenu } from '../../lib/contextMenu'
+import { useDragList } from './useDragList.js'
+import ChangeTypeDialog from './ChangeTypeDialog.vue'
+import DefaultValueDialog from './DefaultValueDialog.vue'
 import { SLOT_META } from './fieldUi.js'
 import FieldInput from './FieldInput.vue'
 import NameDice from './NameDice.vue'
 import TraitFxChip from './TraitFxChip.vue'
+import CiteControl from '../sources/CiteControl.vue'
 import TraitEffectsPanel from '../auras/TraitEffectsPanel.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
-import { fieldLabel } from '../../lib/dataLabels'
+import { fieldLabel, nounLabel } from '../../lib/dataLabels'
 
 const props = defineProps({
   defs: { type: Array, required: true },
@@ -163,7 +202,9 @@ const props = defineProps({
   /** { active, defType, overSlot } while a list row is being dragged */
   dragState: { type: Object, default: () => ({ active: false, defType: null, overSlot: null }) },
   /** { selfId, parentIds, tagIds } for the name dice; null hides it. */
-  nameCtx: { type: Object, default: null }
+  nameCtx: { type: Object, default: null },
+  /** (def) => true while the value shown is the trait's pre-filled default */
+  isDefault: { type: Function, default: () => false }
 })
 const emit = defineEmits(['update'])
 const { t } = useI18n()
@@ -198,14 +239,64 @@ const genderColor = computed(() =>
     : lerpColorHex(store.graphSettings.maleColor, store.graphSettings.femaleColor, genderT.value)
 )
 
-function reorderName(def, dir) {
-  const nameDefs = bays.value.find((b) => b.slot === 'name').defs
-  const idx = nameDefs.findIndex((d) => d.id === def.id)
-  const swap = nameDefs[idx + dir]
-  if (!swap) return
-  // Two writes: give each the other's position.
-  store.setFieldSlot(def.id, 'name', swap.slot_order)
-  store.setFieldSlot(swap.id, 'name', def.slot_order)
+// ── name-chip order: drag the grip, or ←/→ on it; one undo step per drop ──
+const nameIds = () => bays.value.find((b) => b.slot === 'name').defs.map((d) => d.id)
+const nameList = useDragList({
+  ids: nameIds,
+  // the name bay's card strip (offset boxes are measured inside it)
+  container: {
+    get value() {
+      return dockEl.value?.querySelector('.sd-bay-name .sd-cards') || null
+    }
+  },
+  onDrop: (ids) => store.reorderNameSlot(ids)
+})
+
+function cardsOf(bay) {
+  if (bay.slot !== 'name' || !nameList.dragId.value) return bay.defs
+  const byId = new Map(bay.defs.map((d) => [d.id, d]))
+  return nameList.order.value.map((id) => byId.get(id)).filter(Boolean)
+}
+
+function onGripKey(def, e) {
+  const dir = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[e.key] || 0
+  if (!dir) return
+  e.preventDefault()
+  if (!nameList.nudge(def.id, dir)) return
+  // a moved DOM node drops focus — hand it back to the same grip
+  nextTick(() => dockEl.value?.querySelector(`[data-drag-id="${def.id}"] .sd-grip`)?.focus())
+}
+
+// ── slot-card menu: the trait-wide verbs the list rows have in their ⋯ ──
+const dialog = ref(null) // { kind: 'type' | 'default', def }
+function cardMenu(def) {
+  const out = []
+  if (conversionTargets(def).length)
+    out.push({
+      label: t('traitMenu.changeType'),
+      icon: 'arrow-right-left',
+      hint: t('traitMenu.changeTypeMenuHint'),
+      run: () => (dialog.value = { kind: 'type', def })
+    })
+  if (def.locked)
+    out.push({
+      label: t('traitMenu.defaultValue'),
+      icon: 'pin',
+      hint:
+        def.default_value != null
+          ? formatValue(def, def.default_value) || t('traitMenu.defaultSet')
+          : t('traitMenu.defaultMenuHint', { noun: nounLabel(store.noun).toLowerCase() }),
+      run: () => (dialog.value = { kind: 'default', def })
+    })
+  return out
+}
+function openCardMenu(def, e) {
+  e.preventDefault()
+  const r = e.currentTarget.getBoundingClientRect()
+  openContextMenu({ x: r.left, y: r.bottom + 4 }, cardMenu(def), {
+    title: fieldLabel(def),
+    icon: def.icon || 'list'
+  })
 }
 
 /** The name dice fills one or more name-slot values. */
@@ -319,6 +410,39 @@ defineExpose({ bayAt })
   display: flex;
   flex-direction: column;
   gap: 4px;
+}
+/* offset boxes for the name-chip drag are measured inside the strip */
+.sd-bay-name .sd-cards {
+  position: relative;
+}
+.sd-cards .sd-card.dragging {
+  position: relative;
+  transition: none;
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
+  outline: 1.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: 3px;
+  cursor: grabbing;
+}
+.sd-cards.is-sorting {
+  cursor: grabbing;
+  user-select: none;
+}
+.sd-grip {
+  cursor: grab;
+  touch-action: none;
+  margin-left: -4px;
+}
+.sd-default {
+  flex-shrink: 0;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  padding: 3px 6px;
+  border-radius: 999px;
+  color: var(--accent-text);
+  background: var(--adim);
 }
 .sd-card-enter-active,
 .sd-card-leave-active,

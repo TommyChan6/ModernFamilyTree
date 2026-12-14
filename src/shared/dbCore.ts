@@ -15,6 +15,7 @@
 
 import type {
   AuthCtx,
+  CalendarDef,
   CharacterDoc,
   MapDoc,
   DB,
@@ -23,6 +24,8 @@ import type {
   Era,
   StoryEvent,
   FieldDef,
+  Folder,
+  Anomaly,
   ImageRecord,
   Person,
   Project,
@@ -58,6 +61,14 @@ import {
 
 export { migrateFieldSystem } from './fields'
 import {
+  applyCalendarPatch,
+  blankCalendar,
+  convertProjectDates,
+  countCalendarDates,
+  presetPatch
+} from './calendars'
+import { applyTemporalPatch, collapseHistory, isTemporalPatch, setHistory } from './timeframeOps'
+import {
   backfillRelSentiment,
   clampWeight,
   coerceSymmetryRole,
@@ -72,8 +83,67 @@ import { applyMapPatch } from './maps'
 import { sanitizeAura, sanitizeTraitAuras } from './auras'
 import { sanitizeModel3D } from './character3d'
 import { applyEraPatch, applyEventPatch } from './chronicle'
+import { remapProjectLore } from './lore'
+import {
+  childrenIndex,
+  cleanFolderColor,
+  cleanFolderName,
+  compareFolders,
+  depthOf,
+  FOLDER_DEPTH_MAX,
+  placeFolder,
+  renumber,
+  repairFolders,
+  unfile
+} from './folders'
 import { fingerprintsFromDb } from './fingerprint'
+import {
+  applyCitationPatch,
+  applySourcePatch,
+  blankSource,
+  compareSources,
+  remapSourceIds,
+  uncite
+} from './sources'
+import {
+  applyAnomalyPatch,
+  anomalyProblem,
+  blankAnomaly,
+  compareAnomalies,
+  dropMembers
+} from './anomalies'
+import {
+  mediaHandlers,
+  MEDIA_WRITE_CHANNELS,
+  mediaUsageOf,
+  dropPersonMedia,
+  dropProjectMedia,
+  copyProjectMedia,
+  sanitizeImportedMedia,
+  unlinkEventMedia
+} from './media'
 import { UNDOABLE_CHANNELS, historyHandlers, withHistory } from './history'
+import { remapRule, sanitizeRule } from './smartTags'
+import {
+  applyTypeChange,
+  loreResolver,
+  cleanDefault,
+  defaultsFor,
+  planSummary,
+  planTypeChange,
+  recheckDefault,
+  rowsOfDef
+} from './traitConvert'
+import {
+  BACKDROP_SOURCE,
+  backdropRecords,
+  carryBackdrops,
+  exportBackdrops,
+  importBackdrops,
+  isImageDataUrl,
+  newBackdropRecord,
+  dropOrphanBackdrops
+} from './sceneBackdrop'
 
 export { UNDOABLE_CHANNELS } from './history'
 import {
@@ -156,7 +226,12 @@ export const EMPTY_DB = (): DB => ({
   maps: {},
   eras: {},
   events: {},
+  folders: {},
+  anomalies: {},
+  sources: {},
+  calendars: {},
   settings: {},
+  media: {},
   globalSettings: {},
   billing: EMPTY_BILLING()
 })
@@ -693,7 +768,8 @@ function usageOf(db: DB, user: User): UsageInfo {
     persons: Object.values(db.persons).filter((p) => owned.has(p.project_id)).length,
     maxPersons: limits.maxPersons,
     images: Object.values(db.images).filter((img) => owned.has(img.project_id)).length,
-    maxImages: limits.maxImages
+    maxImages: limits.maxImages,
+    ...mediaUsageOf(db, user)
   }
 }
 
@@ -746,7 +822,8 @@ function applyPersonPayload(
     for (const v of data.values as Array<Record<string, unknown>>) {
       const fieldId = String(v.field_id ?? v.fieldId ?? '')
       if (!db.field_defs[fieldId]) continue
-      upsertValue(db, env, person.id, fieldId, v, index)
+      if (isTemporalPatch(v)) applyTemporalPatch(db, env, person.id, fieldId, v, index)
+      else upsertValue(db, env, person.id, fieldId, v, index)
     }
   }
   if (Array.isArray(data.removals)) {
@@ -762,6 +839,19 @@ function assertPersonQuota(db: DB, ctx: AuthCtx | undefined, count: number): voi
   if (usage.persons + count > usage.maxPersons) {
     throw new Error(`Free plan limit reached: ${usage.maxPersons} people`)
   }
+}
+
+/** A smart tag's membership is computed — hand edits are refused with this. */
+export const SMART_TAG_ERROR = 'Smart tag: its members follow its rule'
+
+/** A smart tag's rule, sanitized against the active project's traits. */
+function smartRuleOf(db: DB, raw: unknown, env: Env) {
+  return (
+    sanitizeRule(raw, defsForProject(db, db.activeProjectId as string), () => env.uuid()) || {
+      match: 'all' as const,
+      conditions: []
+    }
+  )
 }
 
 /** Insert a person in the active project from a create payload (legacy
@@ -789,7 +879,12 @@ function createPersonRow(
     updated_at: now
   }
   db.persons[id] = person
-  applyPersonPayload(db, env, person, data, index)
+  // Trait defaults (traitConvert.ts) fill whatever the payload leaves unset.
+  const defaults = defaultsFor(db, person.project_id, data)
+  const payload = defaults.length
+    ? { ...data, values: [...defaults, ...(Array.isArray(data.values) ? data.values : [])] }
+    : data
+  applyPersonPayload(db, env, person, payload, index)
   return person
 }
 
@@ -815,6 +910,13 @@ function deletePersonCascade(db: DB, env: Env, id: string): void {
   for (const ev of Object.values(db.events || {})) {
     if (ev.person_ids.includes(id)) ev.person_ids = ev.person_ids.filter((p) => p !== id)
   }
+  // Folders keep going; the person just leaves theirs.
+  unfile(Object.values(db.folders || {}), [id])
+  // Anomalies lose the member; one left with too few members is no longer one.
+  for (const a of dropMembers(Object.values(db.anomalies || {}), [id]).dropped) {
+    delete db.anomalies[a.id]
+  }
+  dropPersonMedia(db, env, id) // attachments + their files (media.ts)
   cascadeEntityTags(db, { entityId: id })
   delete db.persons[id]
 }
@@ -867,6 +969,71 @@ function upsertEra(db: DB, data: Record<string, unknown>, env: Env): Era {
   applyEraPatch(era, { name: '', ...data })
   db.eras[id] = era
   return era
+}
+
+/** The active project's calendars, oldest first. */
+function projectCalendars(db: DB): CalendarDef[] {
+  return forProject(db, db.calendars || {}).sort((a, b) =>
+    a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id < b.id ? -1 : 1
+  )
+}
+
+/** copyProjectInto's calendar step: fresh row ids, the SAME keys (dates refer
+ *  to calendars by key, so nothing else needs remapping). */
+function copyCalendars(src: DB, srcId: string, dst: DB, pid: string, env: Env): void {
+  for (const c of Object.values(src.calendars || {})) {
+    if (c.project_id !== srcId) continue
+    const id = env.uuid()
+    dst.calendars = dst.calendars || {}
+    dst.calendars[id] = { ...JSON.parse(JSON.stringify(c)), id, project_id: pid }
+  }
+}
+
+/** projects:import: every calendar back through the channel's sanitizer. */
+function sanitizeImportedCalendars(src: DB, srcId: string, now: string, uuid: () => string): void {
+  for (const [id, raw] of Object.entries(src.calendars || {})) {
+    const r = raw as unknown as Record<string, unknown>
+    const key =
+      typeof r.key === 'string' && r.key.trim() ? r.key.trim().slice(0, 64) : `cal-${uuid()}`
+    try {
+      const c = applyCalendarPatch(blankCalendar(id, srcId, key, now), r, uuid)
+      if (typeof r.created_at === 'string') c.created_at = r.created_at
+      ;(src.calendars as Record<string, unknown>)[id] = c
+    } catch {
+      delete (src.calendars as Record<string, unknown>)[id] // a dayless calendar
+    }
+  }
+}
+
+/** The active project's anomalies, in a stable order. */
+function projectAnomalies(db: DB): Anomaly[] {
+  return forProject(db, db.anomalies || {}).sort(compareAnomalies)
+}
+
+/** The active project's folders, in a stable order. */
+function projectFolders(db: DB): Folder[] {
+  return forProject(db, db.folders || {}).sort(compareFolders)
+}
+
+/** A folder of the active project, or throw (another project's reads as missing). */
+function ownFolder(db: DB, id: unknown): Folder {
+  const f = id ? db.folders?.[String(id)] : null
+  if (!f || f.project_id !== db.activeProjectId) throw new Error('Folder not found')
+  return f
+}
+
+/** The given ids that are people of the active project (deduped, in order). */
+function filablePeople(db: DB, ids: unknown): string[] {
+  if (!Array.isArray(ids)) return []
+  const out: string[] = []
+  const seen = new Set<string>()
+  for (const raw of ids) {
+    const id = String(raw)
+    if (seen.has(id)) continue
+    seen.add(id)
+    if (db.persons[id]?.project_id === db.activeProjectId) out.push(id)
+  }
+  return out
 }
 
 /** Ids of every person in the active project (snapshot-recompute targets). */
@@ -962,6 +1129,14 @@ function copyProjectInto(
     tagIds.set(t.id, id)
     dst.tags[id] = { ...clone(t), id, project_id: pid }
   }
+  // Smart-tag rules point at traits / tags / custom relationship types by id.
+  const copiedDefs = [...defIds.values()].map((id) => dst.field_defs[id])
+  for (const id of tagIds.values()) {
+    const tag = dst.tags[id]
+    if (tag.source !== 'derived') delete tag.rule
+    else tag.rule = sanitizeRule(remapRule(tag.rule, defIds, tagIds, typeKeys), copiedDefs)
+  }
+  for (const def of copiedDefs) recheckDefault(def)
   for (const et of Object.values(src.entity_tags)) {
     const entityId = personIds.get(et.entity_id)
     const tagId = tagIds.get(et.tag_id)
@@ -979,6 +1154,7 @@ function copyProjectInto(
     return out
   }
   const sceneIds = new Map<string, string>()
+  const copiedScenes: Scene[] = []
   for (const s of Object.values(src.scenes)) {
     if (s.project_id !== srcId) continue
     const id = env.uuid()
@@ -1003,14 +1179,17 @@ function copyProjectInto(
         bag.curves = curves
       }
       for (const [key, layout] of Object.entries(scene.layouts)) {
-        if (key === 'styles' || key === 'curves') continue
+        if (key === 'styles' || key === 'curves' || key === 'background') continue
         layout.positions = remapKeys(layout.positions) as SceneLayout['positions']
         const extra = layout as SceneLayout & { styles?: unknown }
         if (extra.styles) extra.styles = remapKeys(extra.styles)
       }
     }
     dst.scenes[id] = scene
+    copiedScenes.push(scene)
   }
+  // Scene background pictures get their own copies (sceneBackdrop.ts).
+  carryBackdrops(src, dst, copiedScenes, pid, env)
   for (const st of Object.values(src.scene_tags)) {
     const sceneId = sceneIds.get(st.scene_id)
     const tagId = tagIds.get(st.tag_id)
@@ -1042,15 +1221,19 @@ function copyProjectInto(
   }
   // The chronicle: eras as-is, events with their cast remapped (people that no
   // longer exist simply leave the cast).
+  const eraIds = new Map<string, string>() // lore links (remapProjectLore below)
   for (const e of Object.values(src.eras || {})) {
     if (e.project_id !== srcId) continue
     const id = env.uuid()
+    eraIds.set(e.id, id)
     dst.eras = dst.eras || {}
     dst.eras[id] = { ...clone(e), id, project_id: pid }
   }
+  const eventIds = new Map<string, string>()
   for (const ev of Object.values(src.events || {})) {
     if (ev.project_id !== srcId) continue
     const id = env.uuid()
+    eventIds.set(ev.id, id)
     dst.events = dst.events || {}
     dst.events[id] = {
       ...clone(ev),
@@ -1061,6 +1244,59 @@ function copyProjectInto(
         .map((p) => personIds.get(p) as string)
     }
   }
+  // Directory folders: fresh ids, parents and members remapped (a parent
+  // that wasn't copied leaves the folder at the top level).
+  const folderIds = new Map<string, string>()
+  for (const f of Object.values(src.folders || {})) {
+    if (f.project_id === srcId) folderIds.set(f.id, env.uuid())
+  }
+  for (const f of Object.values(src.folders || {})) {
+    if (f.project_id !== srcId) continue
+    const id = folderIds.get(f.id) as string
+    dst.folders = dst.folders || {}
+    dst.folders[id] = {
+      ...clone(f),
+      id,
+      project_id: pid,
+      parent_id: (f.parent_id && folderIds.get(f.parent_id)) || null,
+      person_ids: (f.person_ids || [])
+        .filter((p) => personIds.has(p))
+        .map((p) => personIds.get(p) as string)
+    }
+  }
+  // Anomalies: fresh ids, members remapped (one left too small is dropped).
+  for (const a of Object.values(src.anomalies || {})) {
+    if (a.project_id !== srcId) continue
+    const members = (a.person_ids || [])
+      .filter((p) => personIds.has(p))
+      .map((p) => personIds.get(p) as string)
+    if (anomalyProblem({ kind: a.kind, person_ids: members })) continue
+    const id = env.uuid()
+    dst.anomalies = dst.anomalies || {}
+    dst.anomalies[id] = { ...clone(a), id, project_id: pid, person_ids: members }
+  }
+  copyCalendars(src, srcId, dst, pid, env) // calendars.ts — keys kept, so dates still resolve
+  // Sources: fresh ids, and every copied value / relationship's citations
+  // remapped onto them (sources.ts; a citation of a missing source drops).
+  const sourceIds = new Map<string, string>()
+  for (const s of Object.values(src.sources || {})) {
+    if (s.project_id !== srcId) continue
+    const id = env.uuid()
+    sourceIds.set(s.id, id)
+    dst.sources = dst.sources || {}
+    dst.sources[id] = { ...clone(s), id, project_id: pid }
+  }
+  const newPeople = new Set(personIds.values())
+  for (const v of Object.values(dst.field_values)) {
+    if (newPeople.has(v.person_id) && v.source_ids)
+      v.source_ids = remapSourceIds(v.source_ids, sourceIds)
+  }
+  for (const id of relIds.values()) {
+    const r = dst.relationships[id]
+    if (r?.source_ids) r.source_ids = remapSourceIds(r.source_ids, sourceIds)
+  }
+  // Media attachments: rows remapped, files shared by ref (media.ts).
+  copyProjectMedia(src, srcId, dst, pid, env.uuid, personIds, eventIds)
   // Project-scoped settings carry over (noun, wheel slots, active scenes —
   // with scene-id values remapped), except the checkpoint: its snapshot
   // references the source project's rows.
@@ -1071,6 +1307,8 @@ function copyProjectInto(
     const mapped = typeof value === 'string' && sceneIds.has(value) ? sceneIds.get(value) : value
     dst.settings[`${pid}:${rest}`] = clone(mapped)
   }
+  // Lore pages link by id: point their links at the copies (lore.ts).
+  remapProjectLore(dst, pid, { person: personIds, event: eventIds, era: eraIds })
   return project
 }
 
@@ -1093,7 +1331,12 @@ const PROJECT_TABLES = [
   ['characters', true],
   ['maps', true],
   ['eras', true],
-  ['events', true]
+  ['events', true],
+  ['folders', true],
+  ['anomalies', true],
+  ['media', true],
+  ['sources', true],
+  ['calendars', true]
 ] as const
 type ProjectTable = (typeof PROJECT_TABLES)[number][0]
 
@@ -1120,7 +1363,13 @@ function extractProject(db: DB, pid: string) {
     characters: own(db.characters),
     maps: own(db.maps),
     eras: own(db.eras),
-    events: own(db.events)
+    events: own(db.events),
+    folders: own(db.folders),
+    anomalies: own(db.anomalies),
+    // Attachment metadata only — the files stay on this device (media.ts).
+    media: own(db.media),
+    sources: own(db.sources),
+    calendars: own(db.calendars)
   }
   // Project settings travel without their `${pid}:` prefix (and never the
   // checkpoint, whose snapshot references this project's live rows).
@@ -1452,7 +1701,9 @@ export const channelHandlers: Record<string, Handler> = {
       },
       photosIncluded: false,
       rows,
-      settings
+      settings,
+      // Graph scene background pictures, inline (sceneBackdrop.ts)
+      backdrops: exportBackdrops(db, rows.scenes as Scene[], env)
     }
   },
 
@@ -1531,6 +1782,43 @@ export const channelHandlers: Record<string, Handler> = {
         (pid) => !!src.persons[pid]
       )
     }
+    // Folders: fill in missing fields, then make the set obey the rules
+    // (no cycles, nesting cap, one folder per person).
+    for (const [id, raw] of Object.entries(src.folders)) {
+      const r = raw as unknown as Record<string, unknown>
+      src.folders[id] = {
+        id,
+        project_id: srcId,
+        name: String(r.name ?? ''),
+        parent_id: typeof r.parent_id === 'string' ? r.parent_id : null,
+        color: String(r.color ?? ''),
+        sort: Number(r.sort) || 0,
+        person_ids: Array.isArray(r.person_ids) ? (r.person_ids as string[]) : [],
+        created_at: typeof r.created_at === 'string' ? r.created_at : now,
+        updated_at: typeof r.updated_at === 'string' ? r.updated_at : now
+      }
+    }
+    repairFolders(Object.values(src.folders), (p) => !!src.persons[p])
+    // Anomalies go back through their channel's sanitizer; too small = dropped.
+    for (const [id, raw] of Object.entries(src.anomalies)) {
+      const a = applyAnomalyPatch(
+        blankAnomaly(id, srcId, now),
+        raw as unknown as Record<string, unknown>,
+        (pid) => !!src.persons[pid]
+      )
+      if (anomalyProblem(a)) delete src.anomalies[id]
+      else src.anomalies[id] = a
+    }
+    sanitizeImportedMedia(src, srcId, now) // media metadata (files not carried)
+    // Sources go back through their channel's sanitizer (citations are
+    // remapped — unknown ones dropped — by copyProjectInto).
+    for (const [id, raw] of Object.entries(src.sources || {})) {
+      const r = raw as unknown as Record<string, unknown>
+      const s = applySourcePatch(blankSource(id, srcId, now), r)
+      if (typeof r.created_at === 'string') s.created_at = r.created_at
+      ;(src.sources as Record<string, unknown>)[id] = s
+    }
+    sanitizeImportedCalendars(src, srcId, now, env.uuid) // calendars.ts
     if (file.settings && typeof file.settings === 'object') {
       for (const [key, value] of Object.entries(file.settings)) {
         if (key !== 'checkpoint') src.settings[`${srcId}:${key}`] = value
@@ -1546,6 +1834,8 @@ export const channelHandlers: Record<string, Handler> = {
         throw new Error(`Free plan limit reached: ${usage.maxPersons} people`)
       }
     }
+    // The file's scene background pictures, picked up by copyProjectInto.
+    importBackdrops(src, srcId, file.backdrops, now)
     const hue = Number(meta.hue)
     const project = copyProjectInto(src, srcId, db, env, {
       name,
@@ -1618,6 +1908,19 @@ export const channelHandlers: Record<string, Handler> = {
     for (const [eid, e] of Object.entries(db.events || {})) {
       if (e.project_id === pid) delete db.events[eid]
     }
+    for (const [fid, f] of Object.entries(db.folders || {})) {
+      if (f.project_id === pid) delete db.folders[fid]
+    }
+    for (const [aid, a] of Object.entries(db.anomalies || {})) {
+      if (a.project_id === pid) delete db.anomalies[aid]
+    }
+    dropProjectMedia(db, env, pid) // attachments + their files (media.ts)
+    for (const [sid, s] of Object.entries(db.sources || {})) {
+      if (s.project_id === pid) delete (db.sources as Record<string, unknown>)[sid]
+    }
+    for (const [cid, c] of Object.entries(db.calendars || {})) {
+      if (c.project_id === pid) delete (db.calendars as Record<string, unknown>)[cid]
+    }
     // Remove project-scoped settings
     for (const key of Object.keys(db.settings)) {
       if (key.startsWith(`${pid}:`)) delete db.settings[key]
@@ -1650,10 +1953,34 @@ export const channelHandlers: Record<string, Handler> = {
     return list.map((p) => ({ ...p, primary_image: primaryImageOf(db, p.id) }))
   },
 
+  // `folder_id` (optional) files the new person into that Directory folder
+  // in the same step ("Add a person here" on a folder).
+  // `tag_ids` (optional) tags the newcomer in the same step too (the Groups
+  // wheel's "Add person" inside a group): unknown tags and tags from another
+  // project are skipped. When given, the reply carries the new `entity_tags`.
   'persons:create'(db, data, env, ctx) {
     assertPersonQuota(db, ctx, 1)
     const person = createPersonRow(db, env, data)
-    return { ...person, primary_image: null }
+    const folder = data?.folder_id ? db.folders?.[String(data.folder_id)] : null
+    if (folder && folder.project_id === person.project_id) {
+      folder.person_ids = folder.person_ids.concat(person.id)
+      folder.updated_at = person.created_at
+    }
+    if (!Array.isArray(data?.tag_ids)) return { ...person, primary_image: null }
+    const rows: EntityTag[] = []
+    for (const raw of new Set(data.tag_ids.map(String))) {
+      const tag = db.tags[raw as string]
+      if (!tag || tag.project_id !== person.project_id || tag.source === 'derived') continue
+      const row: EntityTag = {
+        id: env.uuid(),
+        entity_id: person.id,
+        tag_id: tag.id,
+        created_at: person.created_at
+      }
+      db.entity_tags[row.id] = row
+      rows.push(row)
+    }
+    return { ...person, primary_image: null, entity_tags: rows }
   },
 
   // Create several people as ONE write (and one undo step) — the Sheet's
@@ -1782,6 +2109,7 @@ export const channelHandlers: Record<string, Handler> = {
     if (data.label !== undefined) def.label = String(data.label)
     if (data.config !== undefined) def.config = sanitizeConfig(def.type, data.config)
     if (data.locked !== undefined) def.locked = !!data.locked
+    if (data.has_timeframe === false && def.has_timeframe) collapseHistory(db, env, def.id)
     if (data.has_timeframe !== undefined) def.has_timeframe = !!data.has_timeframe
     if (data.icon !== undefined) def.icon = String(data.icon)
     if (data.unit !== undefined) def.unit = String(data.unit)
@@ -1799,6 +2127,12 @@ export const channelHandlers: Record<string, Handler> = {
       if (auras.length) def.auras = auras
       else delete def.auras
     }
+    // Default value (traitConvert.ts): set / clear, re-checked on a config change.
+    if (data.default_value !== undefined) {
+      const v = cleanDefault(def, data.default_value)
+      if (v == null) delete def.default_value
+      else def.default_value = v
+    } else if (data.config !== undefined) recheckDefault(def)
     def.updated_at = env.nowStr()
     // Label/config/unit feed the composed labels — refresh the project.
     recomputeSnapshots(db, projectPersonIds(db))
@@ -1877,7 +2211,10 @@ export const channelHandlers: Record<string, Handler> = {
 
   'fields:setValue'(db, data, env) {
     if (!db.persons[data?.personId]) throw new Error('Person not found')
-    const row = upsertValue(db, env, data.personId, data.fieldId, data)
+    if (isTemporalPatch(data)) applyTemporalPatch(db, env, data.personId, data.fieldId, data)
+    const row = isTemporalPatch(data)
+      ? valuesForPerson(db, data.personId).find((v) => v.field_id === data.fieldId) || null
+      : upsertValue(db, env, data.personId, data.fieldId, data)
     recomputeSnapshots(db, [data.personId])
     const person = db.persons[data.personId]
     return { value: row, person: { ...person, primary_image: primaryImageOf(db, person.id) } }
@@ -1920,6 +2257,22 @@ export const channelHandlers: Record<string, Handler> = {
     }
   },
 
+  // Trait timeframes: replace one person's history of one trait (timeframeOps
+  // setHistory) — entries: [{ id?, value, timeframe }]. One undo step.
+  'fields:setHistory'(db, data, env) {
+    const person = db.persons[data?.personId]
+    if (!person || person.project_id !== db.activeProjectId) throw new Error('Person not found')
+    const def = db.field_defs[data?.fieldId]
+    if (!def || def.project_id !== person.project_id) throw new Error('Trait not found')
+    const display = data.display_in_graph === undefined ? undefined : !!data.display_in_graph
+    setHistory(db, env, person.id, def.id, data.entries, { display })
+    recomputeSnapshots(db, [person.id])
+    return {
+      person: { ...person, primary_image: primaryImageOf(db, person.id) },
+      values: valuesForPerson(db, person.id)
+    }
+  },
+
   'fields:removeValue'(db, data) {
     const person = db.persons[data?.personId]
     if (!person) throw new Error('Person not found')
@@ -1956,6 +2309,40 @@ export const channelHandlers: Record<string, Handler> = {
     }
   },
 
+  // ── trait menu: Change type / name-slot order (traitConvert.ts) ───────────
+  // Read-only preview of a type change: { from, to, converted, lossy, options }.
+  'fields:getTypeChangePlan'(db, data) {
+    const def = db.field_defs[data?.fieldId]
+    if (!def || def.project_id !== db.activeProjectId) throw new Error('Trait not found')
+    const nameOf = (id: string) => db.persons[id]?.name || ''
+    const plan = planTypeChange(def, data?.to, rowsOfDef(db, def), nameOf, loreResolver(db))
+    return planSummary(plan)
+  },
+
+  // Commit a type change: def + every value + default + effects, ONE undo step.
+  'fields:changeType'(db, data, env) {
+    const def = db.field_defs[data?.fieldId]
+    if (!def || def.project_id !== db.activeProjectId) throw new Error('Trait not found')
+    const plan = applyTypeChange(db, env, def, data?.to)
+    return { def, summary: planSummary(plan) }
+  },
+
+  // Reorder the name slot's traits in one write (a chip drag = one undo step).
+  'fields:reorderSlot'(db, data, env) {
+    const ids: string[] = Array.isArray(data?.orderedIds) ? data.orderedIds.map(String) : []
+    const now = env.nowStr()
+    ids.forEach((id, i) => {
+      const def = db.field_defs[id]
+      if (!def || def.project_id !== db.activeProjectId || def.slot !== 'name') return
+      if (def.slot_order !== i) {
+        def.slot_order = i
+        def.updated_at = now
+      }
+    })
+    recomputeSnapshots(db, projectPersonIds(db))
+    return defsForProject(db, db.activeProjectId as string)
+  },
+
   // ── relationships ──────────────────────────────────────────────────────────
   'relationships:getAll'(db) {
     return sortByDate(forProject(db, db.relationships))
@@ -1982,6 +2369,7 @@ export const channelHandlers: Record<string, Handler> = {
       intensity: coerceEdgeIntensity(data.intensity),
       created_at: env.nowStr()
     }
+    applyCitationPatch(rel, data, (s) => db.sources?.[s]?.project_id === pid) // sources.ts
     db.relationships[id] = rel
     return rel
   },
@@ -2001,6 +2389,7 @@ export const channelHandlers: Record<string, Handler> = {
     if (data.label !== undefined) existing.label = data.label
     if (data.sentiment !== undefined) existing.sentiment = coerceEdgeSentiment(data.sentiment)
     if (data.intensity !== undefined) existing.intensity = coerceEdgeIntensity(data.intensity)
+    applyCitationPatch(existing, data, (s) => db.sources?.[s]?.project_id === existing.project_id)
     if (data.person_a_id !== undefined) existing.person_a_id = data.person_a_id
     if (data.person_b_id !== undefined) existing.person_b_id = data.person_b_id
     return existing
@@ -2106,7 +2495,7 @@ export const channelHandlers: Record<string, Handler> = {
       project_id: db.activeProjectId as string,
       label: data?.label || 'New Tag',
       type: cleanTypeLabel(data?.type),
-      source: data?.source === 'derived' ? 'derived' : 'manual',
+      source: data?.source === 'derived' || data?.rule ? 'derived' : 'manual',
       color: data?.color || '#6c8ef5',
       icon: data?.icon || '',
       created_at: now,
@@ -2114,6 +2503,8 @@ export const channelHandlers: Record<string, Handler> = {
     }
     const aura = sanitizeAura(data?.aura)
     if (aura) tag.aura = aura
+    // Smart tags (smartTags.ts): members come from the rule, computed on read.
+    if (tag.source === 'derived') tag.rule = smartRuleOf(db, data?.rule, env)
     db.tags[id] = tag
     return tag
   },
@@ -2129,6 +2520,19 @@ export const channelHandlers: Record<string, Handler> = {
       const aura = sanitizeAura(data.aura)
       if (aura) existing.aura = aura
       else delete existing.aura
+    }
+    // A rule makes it a smart tag (its hand-picked members are dropped in the
+    // same step — membership now follows the rule); rule: null turns it back
+    // into an ordinary, empty tag.
+    if (data.rule !== undefined) {
+      if (data.rule) {
+        if (existing.source !== 'derived') cascadeEntityTags(db, { tagId: existing.id })
+        existing.source = 'derived'
+        existing.rule = smartRuleOf(db, data.rule, env)
+      } else {
+        existing.source = 'manual'
+        delete existing.rule
+      }
     }
     existing.updated_at = env.nowStr()
     return existing
@@ -2156,6 +2560,7 @@ export const channelHandlers: Record<string, Handler> = {
     const { entity_id, tag_id } = data
     if (!db.tags[tag_id]) throw new Error('Tag not found')
     if (!db.persons[entity_id]) throw new Error('Entity not found')
+    if (db.tags[tag_id].source === 'derived') throw new Error(SMART_TAG_ERROR)
     const existing = Object.values(db.entity_tags).find(
       (row) => row.entity_id === entity_id && row.tag_id === tag_id
     )
@@ -2256,9 +2661,11 @@ export const channelHandlers: Record<string, Handler> = {
     return scene
   },
 
-  'scenes:delete'(db, data) {
+  'scenes:delete'(db, data, env) {
     cascadeSceneTags(db, { sceneId: data.id })
+    const pid = db.scenes[data.id]?.project_id
     delete db.scenes[data.id]
+    if (pid) dropOrphanBackdrops(db, pid, env) // its background picture, if no other scene shows it
     return { id: data.id }
   },
 
@@ -2398,6 +2805,38 @@ export const channelHandlers: Record<string, Handler> = {
     }
     db.images[id] = img
     return img
+  },
+
+  // ── Graph scene backgrounds (sceneBackdrop.ts): a person-less ImageRecord
+  // (source 'backdrop'); the scene's layouts bag holds the placement and
+  // points at it by id. Replacing swaps the picture IN PLACE (same id), so
+  // undoing the replace brings the old picture back under the same placement.
+  'images:getBackdrops'(db) {
+    const pid = db.activeProjectId as string
+    return backdropRecords(db, pid).map((img) => ({ id: img.id, file_path: img.file_path }))
+  },
+
+  'images:addBackdrop'(db, data, env, ctx) {
+    if (!isImageDataUrl(data?.dataUrl)) throw new Error('Unsupported image')
+    const pid = db.activeProjectId as string
+    if (!pid || !db.projects[pid]) throw new Error('Project not found')
+    const old = typeof data?.replaceId === 'string' ? db.images[data.replaceId] : null
+    if (old && old.project_id === pid && old.source === BACKDROP_SOURCE) {
+      const prev = old.file_path
+      old.file_path = env.storeImageFile(data.dataUrl)
+      old.created_at = env.nowStr()
+      env.removeImageFile(prev) // deferred under history (undo keeps it)
+      return { id: old.id, file_path: old.file_path }
+    }
+    if (ctx?.user) {
+      const usage = usageOf(db, ctx.user)
+      if (usage.images >= usage.maxImages) {
+        throw new Error(`Free plan limit reached: ${usage.maxImages} photos`)
+      }
+    }
+    const rec = newBackdropRecord(env, pid, env.storeImageFile(data.dataUrl))
+    db.images[rec.id] = rec
+    return { id: rec.id, file_path: rec.file_path }
   },
 
   // Assign an existing image to a named slot ('' clears it back to an extra).
@@ -2612,7 +3051,264 @@ export const channelHandlers: Record<string, Handler> = {
     const e = db.events?.[data?.id]
     if (!e || e.project_id !== db.activeProjectId) throw new Error('Event not found')
     delete db.events[data.id]
+    unlinkEventMedia(db, data.id)
     return { id: data.id }
+  },
+
+  // ── Directory folders (src/shared/folders.ts) ──────────────────────────────
+  // The roster's folder tree. Project-scoped data and undoable (history.ts
+  // snapshots it). Every write answers with the project's whole folder list —
+  // it is small — so the store adopts one consistent picture.
+  'folders:getAll'(db) {
+    return projectFolders(db)
+  },
+
+  // { name, parent_id?, color?, person_ids? } — the people are filed into the
+  // new folder in the same step ("New folder from these people").
+  'folders:create'(db, data, env) {
+    db.folders = db.folders || {}
+    const pid = db.activeProjectId as string
+    const parentId = data?.parent_id ? ownFolder(db, data.parent_id).id : null
+    const list = forProject(db, db.folders)
+    if (depthOf(list, parentId) >= FOLDER_DEPTH_MAX) {
+      throw new Error(`Folders nest at most ${FOLDER_DEPTH_MAX} levels deep`)
+    }
+    const now = env.nowStr()
+    const siblings = childrenIndex(list).get(parentId) || []
+    const folder: Folder = {
+      id: env.uuid(),
+      project_id: pid,
+      name: cleanFolderName(data?.name) || 'New folder',
+      parent_id: parentId,
+      color: cleanFolderColor(data?.color),
+      sort: siblings.length,
+      person_ids: [],
+      created_at: now,
+      updated_at: now
+    }
+    renumber([...siblings, folder])
+    const people = filablePeople(db, data?.person_ids)
+    for (const f of unfile(list, people)) f.updated_at = now
+    folder.person_ids = people
+    db.folders[folder.id] = folder
+    return { id: folder.id, folders: projectFolders(db) }
+  },
+
+  // { id, name?, color? }
+  'folders:update'(db, data, env) {
+    const f = ownFolder(db, data?.id)
+    if ('name' in data) {
+      const name = cleanFolderName(data.name)
+      if (!name) throw new Error('A folder needs a name')
+      f.name = name
+    }
+    if ('color' in data) f.color = cleanFolderColor(data.color)
+    f.updated_at = env.nowStr()
+    return { folders: projectFolders(db) }
+  },
+
+  // { id, parent_id (null = top level), before_id? } — nest and/or reorder.
+  'folders:move'(db, data, env) {
+    const f = ownFolder(db, data?.id)
+    const parentId = data?.parent_id ? ownFolder(db, data.parent_id).id : null
+    const beforeId = data?.before_id ? String(data.before_id) : null
+    placeFolder(forProject(db, db.folders), f.id, parentId, beforeId)
+    f.updated_at = env.nowStr()
+    return { folders: projectFolders(db) }
+  },
+
+  // Deleting a folder never deletes people: its subfolders take its place in
+  // its parent and its people join the parent (top level → unfiled).
+  'folders:delete'(db, data, env) {
+    const f = ownFolder(db, data?.id)
+    const list = forProject(db, db.folders)
+    const kids = childrenIndex(list)
+    const run = kids.get(f.parent_id) || []
+    const children = kids.get(f.id) || []
+    for (const c of children) c.parent_id = f.parent_id
+    run.splice(Math.max(0, run.indexOf(f)), 1, ...children)
+    renumber(run)
+    const parent = f.parent_id ? db.folders[f.parent_id] : null
+    if (parent && f.person_ids.length) {
+      parent.person_ids = parent.person_ids.concat(f.person_ids)
+      parent.updated_at = env.nowStr()
+    }
+    delete db.folders[f.id]
+    return { id: f.id, folders: projectFolders(db) }
+  },
+
+  // { person_ids, folder_id (null = take them out of their folders) } — one
+  // step however many people move.
+  'folders:assign'(db, data, env) {
+    const people = filablePeople(db, data?.person_ids)
+    const target = data?.folder_id ? ownFolder(db, data.folder_id) : null
+    const now = env.nowStr()
+    for (const f of unfile(forProject(db, db.folders || {}), people)) f.updated_at = now
+    if (target && people.length) {
+      target.person_ids = target.person_ids.concat(people)
+      target.updated_at = now
+    }
+    return { folders: projectFolders(db) }
+  },
+
+  // ── Anomalies (src/shared/anomalies.ts) ────────────────────────────────────
+  // Special statuses binding people (twin souls, time travellers, possession,
+  // rebirth chains…). Project-scoped, undoable; every write answers with the
+  // project's whole list (small) so the store adopts one consistent picture.
+  'anomalies:getAll'(db) {
+    return projectAnomalies(db)
+  },
+
+  // { id?, kind, name, person_ids, color, jumps, when, until, note } — create
+  // (no id) or update. Refuses an anomaly with fewer members than its kind needs.
+  'anomalies:save'(db, data, env) {
+    db.anomalies = db.anomalies || {}
+    const now = env.nowStr()
+    const pid = db.activeProjectId as string
+    const personExists = (id: string) => db.persons[id]?.project_id === pid
+    const existing = data?.id ? db.anomalies[String(data.id)] : null
+    if (data?.id && (!existing || existing.project_id !== pid)) {
+      throw new Error('Anomaly not found')
+    }
+    const draft = applyAnomalyPatch(
+      existing ? JSON.parse(JSON.stringify(existing)) : blankAnomaly(env.uuid(), pid, now),
+      data || {},
+      personExists
+    )
+    if (anomalyProblem(draft)) throw new Error('Not enough people for this anomaly')
+    draft.updated_at = now
+    db.anomalies[draft.id] = draft
+    return { id: draft.id, anomalies: projectAnomalies(db) }
+  },
+
+  'anomalies:delete'(db, data) {
+    const a = data?.id ? db.anomalies?.[String(data.id)] : null
+    if (!a || a.project_id !== db.activeProjectId) throw new Error('Anomaly not found')
+    delete db.anomalies[a.id]
+    return { id: a.id, anomalies: projectAnomalies(db) }
+  },
+
+  // ── Custom calendars (src/shared/calendars.ts) ─────────────────────────────
+  // Project-scoped, undoable. DateValue.calendar names a calendar by its KEY
+  // (kept across copy/export/import). Every write answers with the project's
+  // whole list. The display calendar is the project setting `calendar`.
+  'calendars:getAll'(db) {
+    return projectCalendars(db)
+  },
+
+  // { id?, preset?, names?, ...patch } — create (no id; optionally from a
+  // preset with localized names) or update.
+  'calendars:save'(db, data, env) {
+    db.calendars = db.calendars || {}
+    const pid = db.activeProjectId as string
+    const now = env.nowStr()
+    const existing = data?.id ? db.calendars[String(data.id)] : null
+    if (data?.id && (!existing || existing.project_id !== pid))
+      throw new Error('Calendar not found')
+    const { id: _id, key: _key, project_id: _pid, preset, names, ...patch } = data || {}
+    const draft: CalendarDef = existing
+      ? JSON.parse(JSON.stringify(existing))
+      : blankCalendar(env.uuid(), pid, `cal-${env.uuid()}`, now)
+    if (!existing && preset)
+      applyCalendarPatch(draft, presetPatch(String(preset), names || {}), env.uuid)
+    applyCalendarPatch(draft, patch, env.uuid)
+    draft.updated_at = now
+    db.calendars[draft.id] = draft
+    return { id: draft.id, key: draft.key, calendars: projectCalendars(db) }
+  },
+
+  // How many stored dates (and pinned traits) use a calendar.
+  'calendars:usage'(db, data) {
+    const c = data?.id ? db.calendars?.[String(data.id)] : null
+    if (!c || c.project_id !== db.activeProjectId) throw new Error('Calendar not found')
+    const traits = Object.values(db.field_defs).filter(
+      (d) => d.project_id === c.project_id && d.config?.calendar === c.key
+    ).length
+    return { dates: countCalendarDates(db, c.project_id, c.key), traits }
+  },
+
+  // { id, convertTo? } — a calendar still in use is refused unless convertTo
+  // ('gregorian' or another calendar's key) is given: then every date in it is
+  // rewritten there (same day, same precision) and pinned traits follow.
+  'calendars:delete'(db, data) {
+    const c = data?.id ? db.calendars?.[String(data.id)] : null
+    const pid = db.activeProjectId as string
+    if (!c || c.project_id !== pid) throw new Error('Calendar not found')
+    const cals = db.calendars as Record<string, CalendarDef>
+    const pinned = Object.values(db.field_defs).filter(
+      (d) => d.project_id === pid && d.config?.calendar === c.key
+    )
+    const inUse = countCalendarDates(db, pid, c.key) + pinned.length
+    let converted = 0
+    if (inUse > 0) {
+      if (!data?.convertTo) throw new Error(`Calendar in use by ${inUse} dates`)
+      const toKey = String(data.convertTo)
+      const to =
+        toKey === 'gregorian'
+          ? null
+          : Object.values(cals).find(
+              (x) => x.project_id === pid && x.key === toKey && x.id !== c.id
+            )
+      if (to === undefined) throw new Error('Calendar not found')
+      converted = convertProjectDates(db, pid, c, to)
+      for (const d of pinned) d.config.calendar = to ? to.key : 'gregorian'
+      recomputeSnapshots(
+        db,
+        Object.keys(db.persons).filter((id) => db.persons[id].project_id === pid)
+      )
+    }
+    // The project stops showing dates in it — in this same undo step (history.ts
+    // SETTINGS_OF), so an undo brings back the calendar AND the setting.
+    const displayKey = `${pid}:calendar`
+    if (db.settings[displayKey] === c.key) db.settings[displayKey] = 'gregorian'
+    delete cals[c.id]
+    return {
+      id: c.id,
+      converted,
+      calendars: projectCalendars(db),
+      display: (db.settings[displayKey] as string | undefined) ?? 'gregorian'
+    }
+  },
+
+  // ── Sources & citations (src/shared/sources.ts) ────────────────────────────
+  // Project-scoped, undoable. Values cite them through fields:setValue(s)
+  // (`source_ids`, `confidence`), relationships through relationships:create/
+  // update. Every write answers with the project's whole source list.
+  'sources:getAll'(db) {
+    return forProject(db, db.sources || {}).sort(compareSources)
+  },
+
+  // { id?, title, kind, author, date, url, repository, note, reliability }
+  'sources:save'(db, data, env) {
+    db.sources = db.sources || {}
+    const now = env.nowStr()
+    const pid = db.activeProjectId as string
+    const existing = data?.id ? db.sources[String(data.id)] : null
+    if (data?.id && (!existing || existing.project_id !== pid)) throw new Error('Source not found')
+    const row = applySourcePatch(existing || blankSource(env.uuid(), pid, now), data || {})
+    row.updated_at = now
+    db.sources[row.id] = row
+    return { id: row.id, sources: forProject(db, db.sources).sort(compareSources) }
+  },
+
+  // Deleting a source takes it out of every citation in the same step; the
+  // rows that changed come back so the store can patch them in place.
+  'sources:delete'(db, data) {
+    const s = data?.id ? db.sources?.[String(data.id)] : null
+    if (!s || s.project_id !== db.activeProjectId) throw new Error('Source not found')
+    const people = new Set(forProject(db, db.persons).map((p) => p.id))
+    const values = uncite(
+      Object.values(db.field_values).filter((v) => people.has(v.person_id)),
+      [s.id]
+    )
+    const relationships = uncite(forProject(db, db.relationships), [s.id])
+    delete (db.sources as Record<string, unknown>)[s.id]
+    return {
+      id: s.id,
+      sources: forProject(db, db.sources || {}).sort(compareSources),
+      values,
+      relationships
+    }
   },
 
   // ── checkpoint (manual save point over the autosaved working copy) ─────────
@@ -2703,6 +3399,9 @@ Object.assign(channelHandlers, historyHandlers)
 
 // Monetization (src/shared/billing.ts) — plans, quotes, sandbox checkout.
 Object.assign(channelHandlers, billingHandlers)
+
+// Media attachments (src/shared/media.ts) — audio / video / PDF on people.
+Object.assign(channelHandlers, mediaHandlers)
 for (const channel of UNDOABLE_CHANNELS) {
   const raw = channelHandlers[channel]
   if (raw) channelHandlers[channel] = withHistory(channel, raw)
@@ -2739,6 +3438,9 @@ export const WRITE_CHANNELS = new Set([
   'fields:setValuesBatch',
   'fields:removeValue',
   'fields:applyDisplayAll',
+  'fields:changeType',
+  'fields:reorderSlot',
+  'fields:setHistory',
   'relationships:create',
   'relationships:update',
   'relationships:delete',
@@ -2768,6 +3470,7 @@ export const WRITE_CHANNELS = new Set([
   'images:setRole',
   'images:setPrimary',
   'images:delete',
+  'images:addBackdrop',
   'characters:save',
   'characters:delete',
   'characters:setPortrait',
@@ -2778,7 +3481,19 @@ export const WRITE_CHANNELS = new Set([
   'eras:delete',
   'events:save',
   'events:delete',
+  'folders:create',
+  'folders:update',
+  'folders:move',
+  'folders:delete',
+  'folders:assign',
+  'anomalies:save',
+  'anomalies:delete',
+  'sources:save',
+  'sources:delete',
+  'calendars:save',
+  'calendars:delete',
   'settings:set',
   'globalSettings:set',
+  ...MEDIA_WRITE_CHANNELS,
   ...BILLING_WRITE_CHANNELS
 ])

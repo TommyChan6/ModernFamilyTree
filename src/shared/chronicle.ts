@@ -69,14 +69,20 @@ export function sanitizeDate(v: unknown): DateValue | null {
   if (o.year == null || o.year === '' || !Number.isFinite(y)) return null
   const m = Number(o.month)
   const d = Number(o.day)
-  const month = Number.isInteger(m) && m >= 1 && m <= 12 ? m : null
-  const day = month && Number.isInteger(d) && d >= 1 && d <= 31 ? d : null
+  // A custom calendar (calendars.ts) keeps its key and may run longer months.
+  const cal =
+    typeof o.calendar === 'string' && o.calendar.trim()
+      ? o.calendar.trim().slice(0, 64)
+      : 'gregorian'
+  const custom = cal !== 'gregorian'
+  const month = Number.isInteger(m) && m >= 1 && m <= (custom ? 40 : 12) ? m : null
+  const day = month && Number.isInteger(d) && d >= 1 && d <= (custom ? 400 : 31) ? d : null
   return {
     year: Math.round(y),
     month,
     day,
     precision: day ? 'day' : month ? 'month' : 'year',
-    calendar: 'gregorian'
+    calendar: cal
   }
 }
 

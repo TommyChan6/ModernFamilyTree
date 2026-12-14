@@ -119,6 +119,81 @@
         </div>
 
         <div class="fl-row cp-stagger" :style="{ '--i': 6 }">
+          <div class="fl-label">{{ t('graph.loops.shape') }}</div>
+          <div class="fl-seg" role="group" :aria-label="t('graph.loops.shape')">
+            <button
+              v-for="sh in LOOP_SHAPES"
+              :key="sh"
+              class="fl-opt"
+              :class="{ active: prefs.shape === sh }"
+              :aria-pressed="prefs.shape === sh"
+              @click="set('shape', sh)"
+            >
+              <UiIcon :name="SHAPE_ICON[sh]" :size="13" />
+              {{ t('graph.loops.shapes.' + sh) }}
+            </button>
+          </div>
+        </div>
+
+        <div class="fl-tune cp-stagger" :style="{ '--i': 7 }">
+          <div class="fl-tune-head">
+            <span class="fl-tune-title">{{ t('graph.loops.tune.title') }}</span>
+            <button
+              v-if="tuned"
+              class="fl-reset"
+              :title="t('graph.loops.tune.reset')"
+              @click="resetTuning"
+            >
+              <UiIcon name="rotate-ccw" :size="12" />
+              {{ t('graph.loops.tune.reset') }}
+            </button>
+          </div>
+          <!-- live preview: the real outline maths on a tiny family of three -->
+          <div class="fl-preview" role="img" :aria-label="t('graph.loops.tune.preview')">
+            <svg :viewBox="preview.box" preserveAspectRatio="xMidYMid meet" aria-hidden="true">
+              <path class="fl-pv-loop" :d="preview.d" :stroke-width="preview.sw" />
+              <circle
+                v-for="(m, i) in PREVIEW_PEOPLE"
+                :key="i"
+                class="fl-pv-node"
+                :cx="m.x"
+                :cy="m.y"
+                :r="m.r"
+              />
+            </svg>
+          </div>
+          <div v-for="k in TUNE_KEYS" :key="k" class="fl-tune-row">
+            <label
+              class="fl-tune-label"
+              :for="uid + k"
+              :title="t('graph.loops.tune.' + k + 'Hint')"
+            >
+              {{ t('graph.loops.tune.' + k) }}
+            </label>
+            <input
+              :id="uid + k"
+              class="fl-range"
+              type="range"
+              :min="LOOP_TUNING[k].min"
+              :max="LOOP_TUNING[k].max"
+              :step="LOOP_TUNING[k].step"
+              :value="prefs[k]"
+              :style="{ '--p': pct(k) }"
+              :aria-describedby="uid + k + '-hint'"
+              @input="setNum(k, $event.target.value)"
+            />
+            <span class="fl-tune-val">{{ fmt(k) }}</span>
+            <span :id="uid + k + '-hint'" class="fl-sr">{{
+              t('graph.loops.tune.' + k + 'Hint')
+            }}</span>
+          </div>
+          <div class="fl-waist-ends" aria-hidden="true">
+            <span>{{ t('graph.loops.tune.thin') }}</span>
+            <span>{{ t('graph.loops.tune.thick') }}</span>
+          </div>
+        </div>
+
+        <div class="fl-row cp-stagger" :style="{ '--i': 8 }">
           <div class="fl-label">{{ t('graph.loops.colour') }}</div>
           <div class="fl-seg" role="group" :aria-label="t('graph.loops.colour')">
             <button
@@ -135,7 +210,7 @@
           </div>
         </div>
 
-        <div class="fl-hint cp-stagger" :style="{ '--i': 7 }">
+        <div class="fl-hint cp-stagger" :style="{ '--i': 9 }">
           {{
             prefs.scope === 'selection' && !hasSelection
               ? t('graph.loops.needSel')
@@ -147,13 +222,28 @@
   </div>
 </template>
 
+<script>
+// ids for the slider labels, unique per mounted section
+let uidSeq = 0
+</script>
+
 <script setup>
 // Focus pane → Family loops: the controls. The loops themselves are built in
 // GraphCanvas (familyLoops.ts) and drawn on the overlay (familyLoopsDraw.js).
 import { computed } from 'vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
-import { LOOP_ANCHORS, LOOP_KIDS, LOOP_STYLES, LOOP_COLORS, MAX_GENERATIONS } from './familyLoops'
+import {
+  LOOP_ANCHORS,
+  LOOP_KIDS,
+  LOOP_STYLES,
+  LOOP_COLORS,
+  LOOP_SHAPES,
+  LOOP_TUNING,
+  MAX_GENERATIONS,
+  loopOutline
+} from './familyLoops'
+import { scallop } from './webgl/familyLoopsDraw.js'
 
 const props = defineProps({
   prefs: { type: Object, required: true },
@@ -169,11 +259,74 @@ const { t } = useI18n()
 const GENS = Array.from({ length: MAX_GENERATIONS }, (_, i) => i + 1)
 const SCOPES = ['all', 'selection']
 const ANCHOR_ICON = { mother: 'venus', father: 'mars', parents: 'users' }
+const SHAPE_ICON = { round: 'circle', square: 'square', cloud: 'cloud' }
+const TUNE_KEYS = ['line', 'room', 'waist']
+const uid = 'fl-' + ++uidSeq + '-'
+// A parent and two children, as on the graph (world-ish units).
+const PREVIEW_PEOPLE = [
+  { x: 80, y: 16, r: 7 },
+  { x: 40, y: 60, r: 7 },
+  { x: 120, y: 60, r: 7 }
+]
 
 function set(key, value) {
   if (props.prefs[key] === value) return
   emit('update:prefs', { ...props.prefs, [key]: value })
 }
+
+function setNum(key, raw) {
+  const spec = LOOP_TUNING[key]
+  const v = Math.min(spec.max, Math.max(spec.min, Number(raw)))
+  if (Number.isFinite(v)) set(key, Math.round(v * 100) / 100)
+}
+function pct(key) {
+  const spec = LOOP_TUNING[key]
+  return ((props.prefs[key] - spec.min) / (spec.max - spec.min)) * 100 + '%'
+}
+function fmt(key) {
+  const v = props.prefs[key]
+  return key === 'waist' ? Math.round(v * 100) + '%' : '×' + v.toFixed(1)
+}
+const tuned = computed(() => TUNE_KEYS.some((k) => props.prefs[k] !== LOOP_TUNING[k].def))
+function resetTuning() {
+  const next = { ...props.prefs }
+  for (const k of TUNE_KEYS) next[k] = LOOP_TUNING[k].def
+  emit('update:prefs', next)
+}
+
+/** The preview outline: the same tracer the graph uses, on three dots. */
+const preview = computed(() => {
+  const p = props.prefs
+  const pad = 7 * 0.62 * p.room
+  let rings = loopOutline(PREVIEW_PEOPLE, {
+    pad,
+    waist: p.waist,
+    shape: p.shape === 'square' ? 'square' : 'round',
+    smooth: p.shape === 'square' ? pad * 0.22 : pad * (0.6 + 1.1 * p.waist),
+    maxCells: 90
+  })
+  if (p.shape === 'cloud') rings = rings.map((r) => scallop(r, 7))
+  let x0 = Infinity,
+    y0 = Infinity,
+    x1 = -Infinity,
+    y1 = -Infinity
+  let d = ''
+  for (const r of rings) {
+    for (let i = 0; i < r.length; i += 2) {
+      d += (i ? 'L' : 'M') + r[i].toFixed(1) + ' ' + r[i + 1].toFixed(1)
+      x0 = Math.min(x0, r[i])
+      x1 = Math.max(x1, r[i])
+      y0 = Math.min(y0, r[i + 1])
+      y1 = Math.max(y1, r[i + 1])
+    }
+    d += 'Z'
+  }
+  const m = 4 + 1.6 * p.line
+  const box = Number.isFinite(x0)
+    ? `${(x0 - m).toFixed(1)} ${(y0 - m).toFixed(1)} ${(x1 - x0 + 2 * m).toFixed(1)} ${(y1 - y0 + 2 * m).toFixed(1)}`
+    : '0 0 160 76'
+  return { d, box, sw: 1.6 * p.line }
+})
 
 const countLabel = computed(() =>
   t(props.count === 1 ? 'graph.loops.countOne' : 'graph.loops.countOther', { n: props.count })
@@ -483,6 +636,40 @@ const lineHint = computed(() => {
   border-radius: inherit;
   pointer-events: none;
 }
+.fl-sw-dot {
+  z-index: 1;
+}
+.sw-haze {
+  border-color: transparent;
+}
+.sw-haze .fl-sw-fx {
+  inset: -3px;
+  background: color-mix(in srgb, var(--c) 34%, transparent);
+  filter: blur(4px);
+}
+.sw-watercolor {
+  border: 1px solid color-mix(in srgb, var(--c) 60%, transparent);
+  background:
+    radial-gradient(
+      circle at 34% 40%,
+      color-mix(in srgb, var(--c) 26%, transparent),
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at 68% 62%,
+      color-mix(in srgb, var(--c) 20%, transparent),
+      transparent 70%
+    );
+}
+.sw-watercolor .fl-sw-fx {
+  border: 1px solid color-mix(in srgb, var(--c) 35%, transparent);
+  border-radius: 54% 46% 60% 40% / 46% 58% 42% 54%;
+  transform: translate(1.5px, 1px) rotate(5deg);
+}
+.sw-dotted {
+  border-style: dotted;
+  border-width: 2.5px;
+}
 .sw-halo {
   background: color-mix(in srgb, var(--c) 14%, transparent);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 16%, transparent);
@@ -567,7 +754,9 @@ const lineHint = computed(() => {
   animation: fl-spin 3.2s linear infinite;
 }
 .fl-style.active .sw-bubble,
-.fl-style.active .sw-halo {
+.fl-style.active .sw-halo,
+.fl-style.active .sw-haze .fl-sw-fx,
+.fl-style.active .sw-dotted {
   animation: fl-wobble 2.8s ease-in-out infinite;
 }
 .fl-style.active .sw-ants .fl-sw-dot,
@@ -603,6 +792,156 @@ const lineHint = computed(() => {
 }
 .chip-accent {
   background: var(--accent);
+}
+
+/* Fine-tune: live preview + Line / Room / Waist sliders */
+.fl-tune {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--elevated);
+}
+.fl-tune-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 20px;
+}
+.fl-tune-title {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t3);
+}
+.fl-reset {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 20px;
+  padding: 0 7px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent-text);
+  font: 600 11px var(--font);
+  cursor: pointer;
+}
+.fl-reset:hover {
+  background: var(--adim);
+}
+.fl-preview {
+  height: 64px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--bg) 55%, transparent);
+  border: 1px solid var(--border);
+}
+.fl-preview svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.fl-pv-loop {
+  fill: color-mix(in srgb, var(--accent) 14%, transparent);
+  stroke: var(--accent);
+  stroke-linejoin: round;
+  transition: stroke-width 0.15s ease;
+}
+.fl-pv-node {
+  fill: var(--t2);
+}
+.fl-tune-row {
+  display: grid;
+  grid-template-columns: 50px 1fr 40px;
+  align-items: center;
+  gap: 8px;
+}
+.fl-tune-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t2);
+  cursor: help;
+}
+.fl-tune-val {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t2);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.fl-range {
+  width: 100%;
+  height: 16px;
+  margin: 0;
+  padding: 0;
+  border: none;
+  box-shadow: none;
+  background: transparent;
+  accent-color: var(--accent);
+  cursor: pointer;
+  -webkit-appearance: none;
+  appearance: none;
+}
+.fl-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(
+    90deg,
+    var(--accent) var(--p, 50%),
+    color-mix(in srgb, var(--t3) 35%, transparent) var(--p, 50%)
+  );
+}
+.fl-range::-moz-range-track {
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--t3) 35%, transparent);
+}
+.fl-range::-moz-range-progress {
+  height: 4px;
+  border-radius: 2px;
+  background: var(--accent);
+}
+.fl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 13px;
+  height: 13px;
+  margin-top: -4.5px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  border: 2px solid var(--on-accent);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+  transition: transform 0.15s ease;
+}
+.fl-range::-moz-range-thumb {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  background: var(--accent-strong);
+  border: 2px solid var(--on-accent);
+}
+.fl-range:hover::-webkit-slider-thumb,
+.fl-range:active::-webkit-slider-thumb {
+  transform: scale(1.18);
+}
+.fl-range:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+.fl-waist-ends {
+  display: flex;
+  justify-content: space-between;
+  margin: -4px 48px 0 58px;
+  font-size: 11px;
+  color: var(--t3);
+}
+.fl-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 .fl-hint {

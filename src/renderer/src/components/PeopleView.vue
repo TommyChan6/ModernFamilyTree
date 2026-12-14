@@ -211,6 +211,7 @@
                   <span class="pv-chip-dot" :style="{ background: tg.color }"></span>
                   <UiIcon v-if="tg.icon" class="pv-chip-icon" :name="tg.icon" :size="14" />
                   {{ defaultNameLabel(tg.label) }}
+                  <SmartTagMark v-if="tg.smart" :tag="tg.tag" :size="11" />
                   <span class="pv-chip-n">{{ tg.count }}</span>
                 </button>
               </div>
@@ -389,6 +390,7 @@ import { useDragScroll } from './people/useDragScroll.js'
 import { useSlashSearch } from './people/useSlashSearch.js'
 import { ageOf, pickHydration, CARD_W, CARD_H, GAP, PAD, ROW_H } from './people/peopleLayout.js'
 import { nameCollator } from './people/personSearch'
+import SmartTagMark from './smartTags/SmartTagMark.vue'
 import { openContextMenu } from '../lib/contextMenu'
 import { personMenu, docsEntry } from '../lib/menus'
 
@@ -486,6 +488,8 @@ const tagOptions = computed(() => {
         type: (t.type || '').trim(),
         color: t.color || 'var(--accent)',
         icon: t.icon,
+        smart: t.source === 'derived',
+        tag: t,
         count
       }
     })

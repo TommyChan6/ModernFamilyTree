@@ -94,6 +94,9 @@ export function packAuraId(ornament, crest = 0, sides = 0) {
 export const AURA_GROW = 1.6
 /** Seconds an aura takes to ignite (shockwave + fade-in) when it's assigned. */
 export const AURA_IGNITE_DUR = 1.1
+/** Seconds per breath of a breathing highlight ring (graphSettings.highlightBreath):
+ *  slow enough to read as calm, not as an alert. */
+export const BREATH_PERIOD = 3.6
 
 // One instanced ShaderMaterial draws every node in a single draw call. Per-instance
 // attributes carry position/size/colour/state; the fragment shader draws the node as a
@@ -157,6 +160,7 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       uniform float uLift;
       uniform float uTime;
       uniform float uPopDur;
+      uniform float uDecorTime;
       in vec2 iPos;
       in float iRadius;
       in vec3 iFill;
@@ -164,7 +168,8 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       // Scalars ride packed in vec4s: every attribute is one slot, and ANGLE's
       // D3D11 backend (desktop Electron) also spends a slot on gl_InstanceID —
       // one too many and the program fails to link ("Too many attributes").
-      in vec4 iLook;        // (border px in world px, border alpha, opacity, atlas layer or -1)
+      in vec4 iLook;        // (border px in world px — < 0 = a breathing highlight ring —,
+                            //  border alpha, opacity, atlas layer or -1)
       in vec4 iState;       // (selected 0/1, glow 0..1, ink bloom birth, appear-pop start)
                             //  — times on the uTime clock; very negative = settled
       in vec4 iAura;        // (packed ornament/crest/sides id, packed strengths + piece
@@ -187,6 +192,7 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       out vec4 vAuraParts;  // (ornament id, crest id, sides id, ornament strength)
       out vec4 vPiece;      // crest / sides colour (rgb) + their size 0..1
       out vec2 vStar;       // star nodes: (magnitude 0..1, twinkles 0/1) — packed in iState.x
+      out float vBreath;    // breathing highlight ring: 0 = none / exhaled … 1 = full breath
 
       void main() {
         float iPop = iState.w;
@@ -207,7 +213,7 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
         vCorner = position.xy * grow;
         vFill = iFill;
         vBorder = iBorder;
-        vBorderNorm = (iLook.x / max(iRadius, 0.001)) / ${QUAD_SCALE.toFixed(4)};
+        vBorderNorm = (abs(iLook.x) / max(iRadius, 0.001)) / ${QUAD_SCALE.toFixed(4)};
         vBorderA = iLook.y;
         vOpacity = iLook.z;
         // iState.x = selected + 2·(twinkle + 2·magnitude level) — constellation.ts
@@ -215,6 +221,20 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
         vGlow = iState.y;
         vAvatar = iLook.w;
         vSeed = fract(float(gl_InstanceID) * 0.61803398875);
+        // Breathing highlight ring (iLook.x < 0): a slow eased swell of the
+        // ring's width and alpha on the decor clock, ~${BREATH_PERIOD}s a breath, each
+        // person a touch out of step. The clock stops (performance mode, reduced
+        // motion, captures) at mid-breath, which is exactly the still ring.
+        vBreath = 0.0;
+        if (iLook.x < 0.0) {
+          float b = uDecorTime > 0.0
+            ? 0.5 - 0.5 * cos(uDecorTime * ${((2 * Math.PI) / BREATH_PERIOD).toFixed(5)} + vSeed * 0.9)
+            : 0.5;
+          b = b * b * (3.0 - 2.0 * b); // eased: lingers full and empty, glides between
+          vBorderNorm *= 0.82 + 0.36 * b;
+          vBorderA *= min(1.0, 0.85 + 0.3 * b);
+          vBreath = b;
+        }
         // Project the node POINT, then grow the quad around it in screen space.
         // Adding the offset in clip space lets the GPU's divide by w apply the
         // perspective shrink for free; with no tilt (w = 1) this is exactly the old
@@ -281,6 +301,7 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
       in vec4 vAuraParts;
       in vec4 vPiece;
       in vec2 vStar;
+      in float vBreath;
 
       out vec4 fragColor;
 
@@ -1169,6 +1190,12 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
           float haze = (1.0 - tt) * (1.0 - tt) * (1.0 - inside) * focus * 0.42 * (0.6 + 0.8 * fib);
           col = over(col, vec4(uInkMoon > 0.5 ? uInkColor : uInkColor * 1.4, haze));
         }
+        // ---- breathing highlight: a pale wash of its colour soaks out and dries ----
+        if (vBreath > 0.0) {
+          float tb = clamp(sdw / (0.55 * R), 0.0, 1.0);
+          float wash = (1.0 - tb) * (1.0 - tb) * (1.0 - inside) * (0.05 + 0.2 * vBreath);
+          col = over(col, vec4(vBorder, wash * (0.6 + 0.8 * fib)));
+        }
 
         // ---- seal 印章: pressed at the lower right on selection ----
         if (vSelected > 0.5) {
@@ -1562,6 +1589,14 @@ export function createNodeMaterial({ atlasTexture, pixelRatio = 1 }) {
           float bw = max(vBorderNorm, aa);
           float ring = (1.0 - smoothstep(bw, bw + aa, abs(sd)));
           col = over(vec4(vBorder, ring * vBorderA), col);
+        }
+        // ---- breathing highlight: the ring's colour blooms softly outward and
+        //      ebbs with each breath (behind the body; NOT on standing shapes,
+        //      whose ring follows a carved outline) ----
+        if (vBreath > 0.0 && !standingShape()) {
+          float ds = max(sd - vBorderNorm, 0.0);
+          float bloom = exp(-ds / (0.15 * R)) * (1.0 - inside) * (0.06 + 0.24 * vBreath);
+          col = over(col, vec4(vBorder, bloom * vBorderA));
         }
 
         // ---- decor ornament (outside the rim, never over the face); an aura's

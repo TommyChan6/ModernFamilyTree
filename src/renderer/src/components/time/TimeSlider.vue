@@ -15,6 +15,14 @@
     @click.stop
     @dblclick.stop
   >
+    <!-- Graph labels read as of the scrubbed year (trait timeframes) -->
+    <Transition name="ts-asof">
+      <div v-if="asOfNote" class="ts-asof">
+        <UiIcon name="history" :size="12" />
+        <span>{{ asOfNote }}</span>
+      </div>
+    </Transition>
+
     <!-- Year readout -->
     <div
       class="ts-readout"
@@ -23,9 +31,9 @@
       <div class="ts-readout-cap">
         {{ active ? t('timeSlider.capYear') : t('timeSlider.capNow') }}
       </div>
-      <div class="ts-readout-year">{{ readoutYear }}</div>
+      <div class="ts-readout-year">{{ calYear(readoutYear) }}</div>
       <div v-if="active && startYear != null" class="ts-readout-span">
-        {{ t('timeSlider.from', { year: Math.floor(startYear) }) }}
+        {{ t('timeSlider.from', { year: calYear(Math.floor(startYear)) }) }}
       </div>
       <!-- The era this moment belongs to (the chronicle) -->
       <Transition name="ts-era" mode="out-in">
@@ -45,7 +53,7 @@
     <!-- Vertical track: past at the top, present at the bottom. Two nubs frame a
          window of time — drag either; playback advances the end (lower) nub. -->
     <div class="ts-track-zone">
-      <div class="ts-endcap">{{ range.minYear }}</div>
+      <div class="ts-endcap">{{ calYear(range.minYear) }}</div>
       <div
         ref="trackEl"
         class="ts-track"
@@ -100,12 +108,13 @@
           :aria-valuemin="Math.floor(range.minYear)"
           :aria-valuemax="Math.floor(range.maxYear)"
           :aria-valuenow="readoutYear"
+          :aria-valuetext="String(calYear(readoutYear))"
           @keydown="onThumbKey($event, 'end')"
         >
           <div class="ts-thumb-core"></div>
         </div>
       </div>
-      <div class="ts-endcap">{{ range.maxYear }}</div>
+      <div class="ts-endcap">{{ calYear(range.maxYear) }}</div>
     </div>
 
     <!-- Transport -->
@@ -254,6 +263,7 @@ import { hasIcon } from '../ui/icons.js'
 import { useI18n } from '../../i18n'
 import { defaultNameLabel } from '../../lib/dataLabels'
 import CensusPanel from './CensusPanel.vue'
+import { useAsOf } from '../timeframes/useAsOf'
 
 const store = useMainStore()
 const { t } = useI18n()
@@ -300,6 +310,16 @@ const currentEra = computed(() => {
     null
   )
 })
+// While time travel runs on the graph and some labels carry a trait with a
+// history, say so: "Labels as of 1965" (the graph's as-of labels; not in 3D).
+const asOf = useAsOf()
+const asOfNote = computed(() => {
+  if (!active.value || store.activeView !== 'graph') return ''
+  if (!asOf.labeler.value.people.size) return ''
+  const scene = store.scenes.find((s) => s.id === store.activeSceneIds.graph)
+  if (scene?.type === 'space' && store.caps.space3d) return ''
+  return t('timeframes.labelsAsOf', { year: calYear(readoutYear.value) })
+})
 const eraIcon = computed(() =>
   hasIcon(currentEra.value?.icon) ? currentEra.value.icon : 'diamond'
 )
@@ -323,6 +343,8 @@ const eraStripes = computed(() => {
     .filter((x) => x.h > 0)
 })
 const readoutYear = computed(() => (active.value ? Math.floor(year.value) : range.value.maxYear))
+/** A year on the shared axis, named in the display calendar (custom calendars). */
+const calYear = (y) => (store.displayCalendar && y != null ? store.axisLabel(y) : y)
 const speedLabel = computed(() => TIME_SPEEDS[speedIdx.value].label)
 const playLabel = computed(() =>
   playing.value
@@ -526,6 +548,44 @@ onBeforeUnmount(() => {
   transform: translateX(-130%);
   opacity: 0;
   pointer-events: none;
+}
+
+/* ── As-of note: one quiet line beside the transport ──────── */
+.ts-asof {
+  position: absolute;
+  left: calc(100% + 8px);
+  bottom: 6px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px 3px 7px;
+  border-radius: var(--r-pill);
+  /* (no backdrop blur: the panel's own backdrop-filter roots it) */
+  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-sm);
+  font-size: var(--fs-xs);
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  color: var(--t2);
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+}
+.ts-asof :deep(svg) {
+  color: var(--accent-text);
+  flex-shrink: 0;
+}
+.ts-asof-enter-active,
+.ts-asof-leave-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+.ts-asof-enter-from,
+.ts-asof-leave-to {
+  opacity: 0;
+  transform: translateX(-4px);
 }
 
 /* ── Readout ─────────────────────────────────────────────── */

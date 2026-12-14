@@ -175,13 +175,34 @@ export interface PlanLimits {
   maxProjects: number
   maxPersons: number
   maxImages: number
+  /** Audio / video / PDF attachments (media.ts): files and total bytes. */
+  maxMedia: number
+  maxMediaBytes: number
 }
 
 export const PLAN_LIMITS: Record<string, PlanLimits> = {
-  free: { maxProjects: 10, maxPersons: 2500, maxImages: 300 },
+  free: {
+    maxProjects: 10,
+    maxPersons: 2500,
+    maxImages: 300,
+    maxMedia: 25,
+    maxMediaBytes: 250 * 1024 * 1024
+  },
   // Paid tiers (catalog + prices: src/shared/billing.ts).
-  plus: { maxProjects: 50, maxPersons: 25000, maxImages: 5000 },
-  pro: { maxProjects: 500, maxPersons: 250000, maxImages: 50000 }
+  plus: {
+    maxProjects: 50,
+    maxPersons: 25000,
+    maxImages: 5000,
+    maxMedia: 1000,
+    maxMediaBytes: 10 * 1024 * 1024 * 1024
+  },
+  pro: {
+    maxProjects: 500,
+    maxPersons: 250000,
+    maxImages: 50000,
+    maxMedia: 10000,
+    maxMediaBytes: 100 * 1024 * 1024 * 1024
+  }
 }
 
 export function limitsFor(user: User): PlanLimits {

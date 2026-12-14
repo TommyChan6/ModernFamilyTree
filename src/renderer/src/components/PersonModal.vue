@@ -12,6 +12,10 @@
       role="dialog"
       :aria-label="person.name || t('personModal.them')"
       @pointermove="onOverlayMove"
+      @dragenter="mediaDrop.enter"
+      @dragover="mediaDrop.over"
+      @dragleave="mediaDrop.leave"
+      @drop="mediaDrop.drop"
     >
       <!-- ── The presentation: cinematic page or 卷 handscroll (store.profileStyle).
            Swapping cross-plays: the page dissolves into ink as the scroll unrolls. ── -->
@@ -44,6 +48,7 @@
                     ref="cardEl"
                     v-clickable="portraitIndex >= 0"
                     class="pv-card"
+                    :data-lore-avatar="person.id"
                     :class="{ 'pv-card-tilting': tilt.on, 'pv-card-dead': deceased }"
                     :style="cardStyle"
                     :aria-label="portraitIndex >= 0 ? t('a11y.profile.openPortrait') : undefined"
@@ -91,12 +96,18 @@
                   <div class="pv-lifespan">
                     <template v-if="person.birth?.year || person.death?.year">
                       <span class="pv-year">{{ fmtDate(person.birth) || '?' }}</span>
+                      <CitationChips v-bind="slotCite('birth')" :numbers="footnotes" />
                       <span class="pv-life-line" aria-hidden="true">
                         <span class="pv-life-dot" :class="{ 'pv-alive': !deceased }"></span>
                       </span>
                       <span class="pv-year">{{
                         deceased ? fmtDate(person.death) || '?' : t('personModal.present')
                       }}</span>
+                      <CitationChips
+                        v-if="deceased"
+                        v-bind="slotCite('death')"
+                        :numbers="footnotes"
+                      />
                       <span v-if="age !== null" class="pv-age">{{
                         t('personModal.ageYrs', { n: age })
                       }}</span>
@@ -109,13 +120,13 @@
                       <UiIcon :name="genderIcon" :size="14" />
                       {{ genderLabel(person.gender) }}
                     </span>
-                    <span v-if="person.occupation" class="pv-chip">
+                    <span v-if="asOfText('occupation', person.occupation)" class="pv-chip">
                       <UiIcon name="briefcase" :size="14" />
-                      {{ person.occupation }}
+                      {{ asOfText('occupation', person.occupation) }}
                     </span>
-                    <span v-if="person.location" class="pv-chip">
+                    <span v-if="asOfText('location', person.location)" class="pv-chip">
                       <UiIcon name="map-pin" :size="14" />
-                      {{ person.location }}
+                      {{ asOfText('location', person.location) }}
                     </span>
                   </div>
 
@@ -129,6 +140,7 @@
                       <span class="pv-tag-dot"></span>
                       <UiIcon v-if="tag.icon" :name="tag.icon" :size="13" />
                       {{ defaultNameLabel(tag.label) }}
+                      <SmartTagMark v-if="tag.source === 'derived'" :tag="tag" :size="11" />
                     </span>
                   </div>
 
@@ -241,23 +253,48 @@
                     <KinshipSection :person-id="person.id" @navigate="navigateTo" />
                   </section>
 
+                  <!-- Special status: the anomalies they belong to -->
+                  <section
+                    v-if="store.anomaliesOf.has(person.id)"
+                    class="pv-section"
+                    style="--i: 1"
+                  >
+                    <h2 class="pv-h">
+                      {{ t('anomalies.profile.title') }}
+                      <span class="pv-h-sub">{{ store.anomaliesOf.get(person.id).length }}</span>
+                    </h2>
+                    <ProfileAge :person-id="person.id" @navigate="navigateTo" />
+                    <ProfileAnomalies :person-id="person.id" @navigate="navigateTo" />
+                  </section>
+
                   <!-- Story -->
-                  <section v-if="person.bio" class="pv-section" style="--i: 1">
+                  <section v-if="person.bio && !bioIsLore" class="pv-section" style="--i: 1">
                     <h2 class="pv-h">{{ t('personModal.story') }}</h2>
                     <p class="pv-bio" :class="{ 'pv-bio-cap': person.bio.length > 140 }">
                       {{ person.bio }}
                     </p>
                   </section>
 
+                  <!-- Lore: their lore pages + who mentions them (components/lore/) -->
+                  <section v-if="lore.show" class="pv-section" style="--i: 2">
+                    <h2 class="pv-h">
+                      {{ t('lore.section') }}
+                      <span v-if="lore.mentions.length" class="pv-h-sub">{{
+                        t('lore.mentionCount', { n: lore.mentions.length })
+                      }}</span>
+                    </h2>
+                    <ProfileLore :person-id="person.id" @navigate="navigateTo" />
+                  </section>
+
                   <!-- Traits -->
-                  <section v-if="traitRows.length" class="pv-section" style="--i: 2">
+                  <section v-if="plainTraitRows.length" class="pv-section" style="--i: 2">
                     <h2 class="pv-h">
                       {{ t('personModal.traits') }}
-                      <span class="pv-h-sub">{{ traitRows.length }}</span>
+                      <span class="pv-h-sub">{{ plainTraitRows.length }}</span>
                     </h2>
                     <div class="pv-traits">
                       <div
-                        v-for="(trait, i) in traitRows"
+                        v-for="(trait, i) in plainTraitRows"
                         :key="trait.id"
                         class="pv-trait"
                         :class="{ 'pv-trait-wide': trait.kind === 'para' }"
@@ -271,6 +308,15 @@
                             :size="14"
                           />
                           {{ trait.label }}
+                          <!-- citations + confidence (sources/) -->
+                          <CitationChips v-bind="valueCite(trait.id)" :numbers="footnotes" />
+                          <span v-if="!store.readOnly" class="pv-trait-cite">
+                            <CiteControl
+                              v-bind="valueCiteCtl(trait.id)"
+                              :label="trait.label"
+                              @update="store.citeValue(person.id, trait.id, $event)"
+                            />
+                          </span>
                         </div>
                         <div v-if="trait.kind === 'slider'" class="pv-trait-slider">
                           <div class="pv-bar">
@@ -305,6 +351,9 @@
                       </div>
                     </div>
                   </section>
+
+                  <!-- Through the years: traits with a history, as of the scrubbed year -->
+                  <ProfileTimeframes :person="person" style="--i: 3" />
 
                   <!-- Chronicle: their life, their story events, the eras they lived through -->
                   <section
@@ -374,7 +423,7 @@
                           v-for="(c, i) in g.chips"
                           :key="c.id"
                           class="pv-bond"
-                          :class="{ 'pv-bond-ended': c.ended }"
+                          :class="{ 'pv-bond-ended': c.ended, 'pv-bond-unsure': bondUnsure(c.id) }"
                           :style="{ '--bc': c.color, '--i': i }"
                           @click="navigateTo(c.otherId)"
                         >
@@ -386,6 +435,7 @@
                             <span class="pv-bond-role">
                               <UiIcon v-if="c.icon" :name="c.icon" :size="12" />
                               {{ c.role }}
+                              <CitationChips v-bind="bondCite(c.id)" :numbers="footnotes" inert />
                             </span>
                             <span class="pv-bond-name">{{ c.name }}</span>
                           </span>
@@ -437,6 +487,24 @@
                         </span>
                       </button>
                     </div>
+                  </section>
+
+                  <!-- Sources: what their facts and bonds cite, numbered like footnotes -->
+                  <section v-if="footnotes.size" class="pv-section" style="--i: 6">
+                    <h2 class="pv-h">
+                      {{ t('sources.profile.title') }}
+                      <span class="pv-h-sub">{{ footnotes.size }}</span>
+                    </h2>
+                    <ProfileSources :footnotes="footnotes" headless />
+                  </section>
+
+                  <!-- Media: recordings, films, letters (components/media/) -->
+                  <section v-if="mediaCount || !store.readOnly" class="pv-section" style="--i: 5">
+                    <h2 class="pv-h">
+                      {{ t('media.section') }}
+                      <span v-if="mediaCount" class="pv-h-sub">{{ mediaCount }}</span>
+                    </h2>
+                    <MediaSection :person-id="person.id" />
                   </section>
 
                   <!-- Blank slate -->
@@ -538,6 +606,8 @@
         </button>
       </header>
 
+      <MediaDropVeil :active="mediaDrop.active.value" :name="person.name" />
+
       <!-- ── Lightbox ── -->
       <Transition name="pv-lb">
         <div
@@ -619,12 +689,29 @@ import {
   relTypeLabel
 } from '../lib/dataLabels'
 import KinshipSection from './kinship/KinshipSection.vue'
+import ProfileAnomalies from './anomalies/ProfileAnomalies.vue'
+import MediaSection from './media/MediaSection.vue'
+import MediaDropVeil from './media/MediaDropVeil.vue'
+import { useMediaDrop } from './media/mediaActions'
+import ProfileAge from './physicalAge/ProfileAge.vue'
+import CitationChips from './sources/CitationChips.vue'
+import CiteControl from './sources/CiteControl.vue'
+import ProfileSources from './sources/ProfileSources.vue'
+import { usePersonCitations } from './sources/usePersonCitations.js'
+import { isUncertain } from '../../../shared/sources'
 import { eventsOf, eventKind, erasLivedThrough } from '../../../shared/chronicle'
 import KinLangPicker from './kinship/KinLangPicker.vue'
 import ProfileScroll from './profile/ProfileScroll.vue'
+import ProfileLore from './lore/ProfileLore.vue'
+import { useProfileLore } from './lore/useLore.js'
+import { loreToPlain } from '../../../shared/lore'
 import { fmtDate, dateOrd, initialsOf } from './profile/profileFormat'
 import { INK, inkBlotMaskUrl } from '../lib/inkArt'
 import UiIcon from './ui/UiIcon.js'
+import SmartTagMark from './smartTags/SmartTagMark.vue'
+import ProfileTimeframes from './timeframes/ProfileTimeframes.vue'
+import { useAsOf } from './timeframes/useAsOf'
+import { displayValue as asOfDisplay } from './timeframes/historyFormat'
 
 // The full-canvas person profile: takes over the whole workspace like a view
 // of its own (Esc / ← steps back through visited people, then closes back to
@@ -635,6 +722,22 @@ const store = useMainStore()
 const { t } = useI18n()
 
 const person = computed(() => store.selectedPerson)
+
+// ── Sources & confidence (components/sources/) ──────────────────────────────
+const cites = usePersonCitations(computed(() => person.value?.id || null))
+const footnotes = cites.footnotes
+const citeProps = (row) => ({ ids: row?.source_ids || [], confidence: row?.confidence ?? null })
+const valueCite = (fieldId) => citeProps(cites.valueRow(fieldId))
+const valueCiteCtl = (fieldId) => {
+  const row = cites.valueRow(fieldId)
+  return { sourceIds: row?.source_ids || [], confidence: row?.confidence ?? null }
+}
+const slotCite = (slot) => {
+  const def = store.fieldDefs.find((d) => d.slot === slot)
+  return citeProps(def ? cites.valueRow(def.id) : null)
+}
+const bondCite = (relId) => citeProps(cites.bondRow(relId))
+const bondUnsure = (relId) => isUncertain(cites.bondRow(relId)?.confidence)
 const images = ref([])
 const lightbox = ref(null)
 const overlayEl = ref(null)
@@ -724,7 +827,10 @@ function hexMix(a, b, k) {
 // ── Identity ────────────────────────────────────────────────────────────────
 const refYear = computed(() => store.currentDate?.year ?? new Date().getFullYear())
 const deceased = computed(() => person.value?.death?.year != null)
-const age = computed(() => (person.value ? ageOf(person.value, refYear.value) : null))
+// (in the display calendar's years when the project counts time its own way)
+const age = computed(() =>
+  person.value ? store.displayAge(ageOf(person.value, refYear.value)) : null
+)
 // Spaces become NBSP so the per-letter inline-block spans keep word gaps.
 const nameChars = computed(() =>
   (person.value?.name || t('personForm.unnamed')).split('').map((ch) => (ch === ' ' ? ' ' : ch))
@@ -975,6 +1081,14 @@ function satStyle(i, n, radius, offsetDeg = 0) {
 }
 
 // ── Traits ──────────────────────────────────────────────────────────────────
+// Trait timeframes: a system trait with a history (occupation, location)
+// reads as of the Time slider's year in the fact chips.
+const asOf = useAsOf()
+function asOfText(sys, fallback) {
+  const def = store.fieldDefs.find((d) => d.sys === sys)
+  if (!person.value || !asOf.isAsOf(def)) return fallback
+  return asOfDisplay(def, asOf.valueOf(person.value.id, def))
+}
 const traitRows = computed(() => {
   const p = person.value
   if (!p) return []
@@ -985,9 +1099,12 @@ const traitRows = computed(() => {
     if (['name', 'birth', 'death', 'gender'].includes(def.slot)) continue
     // The identity column already owns these (Story section, fact chips).
     if (['bio', 'occupation', 'location'].includes(def.sys)) continue
+    // traits with a history: ProfileTimeframes shows them (the scroll style
+    // lists them here, as of the scrubbed year)
+    if (def.has_timeframe && store.profileStyle !== 'scroll') continue
     const row = vals.get(def.id)
-    if (!row || row.value == null || row.value === '') continue
-    const v = row.value
+    const v = def.has_timeframe ? asOf.valueOf(p.id, def) : row?.value
+    if (!row || v == null || v === '') continue
     const item = { id: def.id, label: fieldLabel(def), icon: def.icon, kind: 'text', text: '' }
     switch (def.type) {
       case 'slider': {
@@ -1028,6 +1145,12 @@ const traitRows = computed(() => {
       case 'date_range':
         item.text = `${fmtDate(v?.from) || '?'} – ${fmtDate(v?.to) || '?'}`
         break
+      case 'markdown':
+        // Lore pages read in the Lore section; the scroll profile gets plain text.
+        item.kind = 'para'
+        item.lore = true
+        item.text = loreToPlain(v)
+        break
       default:
         item.kind = def.config?.multiline ? 'para' : 'text'
         item.text = String(v)
@@ -1037,6 +1160,13 @@ const traitRows = computed(() => {
   }
   return rows
 })
+// The cinematic page shows lore in its own section, not as a trait card.
+const plainTraitRows = computed(() => traitRows.value.filter((r) => !r.lore))
+const lore = reactive(useProfileLore(() => person.value?.id))
+// A Bio switched to a lore page is read there, not in the Story section.
+const bioIsLore = computed(() =>
+  store.fieldDefs.some((d) => d.sys === 'bio' && d.type === 'markdown')
+)
 
 // ── Chronicle (life events) ─────────────────────────────────────────────────
 const lifeEvents = computed(() => {
@@ -1328,11 +1458,18 @@ const backLabel = computed(() => {
   return t('personModal.backTo', { view })
 })
 
+// ── Media attachments: drop files onto the profile (components/media/) ─────
+const mediaDrop = useMediaDrop(() => person.value?.id)
+const mediaCount = computed(() =>
+  person.value ? store.mediaOf.get(person.value.id)?.length || 0 : 0
+)
+
 // ── Keyboard ────────────────────────────────────────────────────────────────
 function onKeydown(e) {
   if (!store.modalOpen || !person.value) return
   // Yield to overlays stacked above the profile.
   if (store.formOpen || store.curtain.active || store.appSettingsOpen || store.fullPageOpen) return
+  if (store.mediaViewer) return // the media viewer handles its own keys
   if (e.key === 'Escape') {
     e.preventDefault()
     if (lightbox.value !== null) lightbox.value = null
@@ -2846,6 +2983,26 @@ const profile = reactive({
   color: var(--t2);
   text-decoration: line-through;
   text-decoration-color: var(--t3);
+}
+/* An uncertain bond (sources.ts confidence): a dotted rim — distinct from the
+   struck-through name of an ended one. */
+.pv-bond-unsure {
+  border-style: dotted !important;
+}
+.pv-bond-unsure .pv-bond-avatar {
+  outline: 1.5px dotted color-mix(in srgb, var(--bc) 70%, transparent);
+  outline-offset: 2px;
+}
+.pv-trait-cite {
+  margin-left: auto;
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pv-trait:hover .pv-trait-cite,
+.pv-trait:focus-within .pv-trait-cite {
+  opacity: 1;
 }
 .pv-bond-endtag {
   font-size: 11.5px;

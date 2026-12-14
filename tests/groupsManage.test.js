@@ -25,8 +25,8 @@ describe('tagRows', () => {
   ])
   const placed = new Set(['a', 'c'])
 
-  it('sorts by name ignoring case and skips derived tags', () => {
-    expect(tagRows(tags, members, placed, label).map((r) => r.tag.id)).toEqual(['a', 'b', 'c'])
+  it('sorts by name ignoring case, smart (derived) tags included', () => {
+    expect(tagRows(tags, members, placed, label).map((r) => r.tag.id)).toEqual(['a', 'b', 'c', 'd'])
   })
 
   it('reports member counts and placement', () => {
@@ -34,8 +34,13 @@ describe('tagRows', () => {
     expect(rows.map((r) => [r.members, r.placed])).toEqual([
       [2, true],
       [1, false],
-      [0, true]
+      [0, true],
+      [0, false]
     ])
+  })
+
+  it('filters smart tags', () => {
+    expect(tagRows(tags, members, placed, label, '', 'smart').map((r) => r.tag.id)).toEqual(['d'])
   })
 
   it('filters by search text and by chip', () => {
@@ -45,9 +50,13 @@ describe('tagRows', () => {
       'c'
     ])
     expect(tagRows(tags, members, placed, label, '', 'unplaced').map((r) => r.tag.id)).toEqual([
-      'b'
+      'b',
+      'd'
     ])
-    expect(tagRows(tags, members, placed, label, '', 'empty').map((r) => r.tag.id)).toEqual(['c'])
+    expect(tagRows(tags, members, placed, label, '', 'empty').map((r) => r.tag.id)).toEqual([
+      'c',
+      'd'
+    ])
   })
 
   it('handles no tags at all', () => {
@@ -56,16 +65,18 @@ describe('tagRows', () => {
       all: 0,
       placed: 0,
       unplaced: 0,
-      empty: 0
+      empty: 0,
+      smart: 0
     })
   })
 
   it('counts every chip without applying the search', () => {
     expect(tagFilterCounts(tags, members, placed)).toEqual({
-      all: 3,
+      all: 4,
       placed: 2,
-      unplaced: 1,
-      empty: 1
+      unplaced: 2,
+      empty: 2,
+      smart: 1
     })
   })
 })

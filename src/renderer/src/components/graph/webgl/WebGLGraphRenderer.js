@@ -13,6 +13,9 @@ import { GroundGrid } from './GroundGrid.js'
 import { inkLook, inkSealColor, staggerBirth } from '../inkStyle.js'
 import { InkBackdrop } from '../InkBackdrop.js'
 import { MedievalBackdrop } from '../MedievalBackdrop.js'
+import { SurfaceBackdrop } from '../../webgl/SurfaceBackdrop.js'
+import { BackgroundImageLayer } from '../background/BackgroundImageLayer.js'
+import { surfaceDepth } from '../../../lib/surfaces/backdropMath'
 import { POP_DUR, RING_DUR, popDelay, popLabelReveal } from './popAnim.js'
 
 const NOT_BORN = -1e4 // birth time meaning 'already written / settled'
@@ -43,6 +46,19 @@ function rgb(hex) {
   _col.set(hex || '#888')
   return [_col.r, _col.g, _col.b]
 }
+// A link's child-end colour target: its own end colour (the parent-side
+// gradient, linkVisual colorEndHex) or the line colour itself.
+function setEndTarget(a, v) {
+  const e = v.colorEndHex ? rgb(v.colorEndHex) : v.colorRGB
+  a.ter = e[0]
+  a.teg = e[1]
+  a.teb = e[2]
+  if (a.er == null) {
+    a.er = e[0]
+    a.eg = e[1]
+    a.eb = e[2]
+  }
+}
 
 // Owns the Three.js scene and the render loop. GraphCanvas keeps all state/logic and feeds
 // this renderer through `hooks`; the renderer only draws. Frames are on-demand: one is drawn
@@ -55,7 +71,15 @@ function rgb(hex) {
 // ease toward their targets with frame-rate-independent smoothing, reproducing the old d3
 // transitions. Positions come straight from the (already animated) node objects each frame.
 export class WebGLGraphRenderer {
-  constructor({ glCanvas, overlayCanvas, hooks, backdropEl = null, medBackdropEl = null }) {
+  constructor({
+    glCanvas,
+    overlayCanvas,
+    hooks,
+    backdropEl = null,
+    medBackdropEl = null,
+    surfaceEl = null,
+    bgImageEl = null
+  }) {
     this.hooks = hooks
     this.disposed = false
     this._scheduled = false
@@ -179,6 +203,13 @@ export class WebGLGraphRenderer {
     this._styledOnce = false
     this.backdrop = backdropEl ? new InkBackdrop(backdropEl) : null
     this.medBackdrop = medBackdropEl ? new MedievalBackdrop(medBackdropEl) : null
+    // A chosen Surface (paper, stone, clay, wood…) replaces the theme backdrops;
+    // the drawing canvas takes its carved-in filter (lib/surfaces).
+    this.surface = surfaceEl ? new SurfaceBackdrop(surfaceEl, { carve: [glCanvas] }) : null
+    this._surfaceKey = null
+    // The scene's background picture (graph/background): above the surface, under the drawing.
+    this.bgImage = bgImageEl ? new BackgroundImageLayer(bgImageEl) : null
+    this._isLight = false
     this.picker = new Picker()
 
     this._frame = this._frame.bind(this)
@@ -220,6 +251,7 @@ export class WebGLGraphRenderer {
     this.camera.updateProjectionMatrix()
     this.overlay.resize(w, h, this.dpr)
     this.ambient.resize(w, h)
+    this.bgImage?.setViewport(w, h)
     this.requestRedraw()
   }
 
@@ -338,6 +370,8 @@ export class WebGLGraphRenderer {
     this.overlay.setCamera(t)
     this.backdrop?.setCamera(t)
     this.medBackdrop?.setCamera(t)
+    this.surface?.setCamera(t, surfaceDepth(Math.abs(t.tl || 0) / TILT_FULL))
+    this.bgImage?.setCamera(t, this.width, this.height)
     this.requestRedraw()
   }
 
@@ -345,6 +379,8 @@ export class WebGLGraphRenderer {
   // optional for callers that only know light/dark.
   setTheme(isLight, theme) {
     this._appTheme = theme || (isLight ? 'light' : 'dark')
+    this._isLight = !!isLight
+    this._surfaceKey = null // the surface's light/dark variant follows the theme
     this.medBackdrop?.setTheme(this._appTheme)
     this._lookKey = null // re-resolve the ink look (uniforms, halo, overlay) next frame
     this.nodeLayer.setThemeUniforms(isLight)
@@ -429,6 +465,32 @@ export class WebGLGraphRenderer {
     return look
   }
 
+  // The Surface backdrop (graphSettings.backdrop …): applied when a setting,
+  // the theme or the quality mode changed. While a surface shows, the ink /
+  // medieval backdrops step aside and the night sky leaves its own sky out.
+  _syncSurface(gs, quality) {
+    if (!this.surface) return
+    const key = `${gs.backdrop}|${gs.backdropGrain}|${gs.backdropRelief}|${gs.backdropFrame}|${quality}|${this._isLight}|${!!this.bgImage?.active}`
+    if (key === this._surfaceKey) return
+    this._surfaceKey = key
+    this.surface.set({
+      backdrop: gs.backdrop,
+      isLight: this._isLight,
+      grain: gs.backdropGrain,
+      relief: gs.backdropRelief,
+      frame: gs.backdropFrame,
+      // Carving costs a filter pass per frame: never in performance mode.
+      carve: quality !== 'performance'
+    })
+    const on = this.surface.active
+    if (this.backdrop) this.backdrop.host.style.display = on ? 'none' : ''
+    if (this.medBackdrop) this.medBackdrop.host.style.display = on ? 'none' : ''
+    // A background picture also keeps the night sky from painting over it,
+    // and gives the names a legible halo (TextGuideOverlay).
+    this.ambient.setSky(!on && !this.bgImage?.active)
+    this.overlay.labelHalo = !!this.bgImage?.active
+  }
+
   /** Re-paint every stroke and wash from scratch (brush write-on + wash bloom). */
   repaintInk() {
     this._rebirth = true
@@ -460,6 +522,8 @@ export class WebGLGraphRenderer {
     h = !!h
     if (h === this._hidden) return
     this._hidden = h
+    this.surface?.setHidden(h)
+    this.bgImage?.setHidden(h)
     if (!h) {
       this.markAllDirty()
       this.picker.invalidate()
@@ -478,6 +542,7 @@ export class WebGLGraphRenderer {
     this._hasNodeGlow = false // any selected/glowing node keeps the pulse loop alive
     this._hasAura = false // any aura ornament keeps the decor clock turning
     this._hasTwinkle = false // a departed star twinkling (constellation skin) does too
+    this._hasBreath = false // a breathing highlight ring does too
     // Ink washes bloom in: new nodes (or all of them on a re-paint), staggered.
     const bloom = this._look.nodes && !reducedMotion()
     const rebirth = this._rebirth
@@ -500,6 +565,7 @@ export class WebGLGraphRenderer {
       // (a name underline animates too, so it keeps the clock turning)
       if (v.aura || v.underline) this._hasAura = true
       if (v.star?.twinkle) this._hasTwinkle = true
+      if (v.breathe) this._hasBreath = true
       this._nodeCache[i] = v
       this._nodeIds[i] = n.id
       seen.add(n.id)
@@ -571,6 +637,7 @@ export class WebGLGraphRenderer {
       a.top = v.opacity
       a.trad = v.radius
       a.tglow = v.glow
+      if (v.breathe) this._hasBreath = true
       this._nodeCache[i] = v
       if (v.glow > 0.001) this._glowIds.add(id)
       else this._glowIds.delete(id)
@@ -606,6 +673,7 @@ export class WebGLGraphRenderer {
       a.tcr = v.colorRGB[0]
       a.tcg = v.colorRGB[1]
       a.tcb = v.colorRGB[2]
+      setEndTarget(a, v)
       a.th = v.halo || 0
       idx.push(j) // dash / flow / ends may have changed too: rewrite this one now
       this._shapeIdx.push(j)
@@ -658,6 +726,7 @@ export class WebGLGraphRenderer {
       st.auraBorn = a.auraBorn
       st.starK = v.star ? v.star.k : null
       st.starTwinkle = !!v.star?.twinkle
+      st.breathe = !!v.breathe
       this.nodeLayer.setStyle(i, st)
     }
     this.nodeLayer.commitStyles()
@@ -721,6 +790,7 @@ export class WebGLGraphRenderer {
       a.tcr = v.colorRGB[0]
       a.tcg = v.colorRGB[1]
       a.tcb = v.colorRGB[2]
+      setEndTarget(a, v)
       a.th = v.halo || 0
       this._linkAnim.set(d.id, a)
       this._linkRefs[j] = [
@@ -748,7 +818,14 @@ export class WebGLGraphRenderer {
       // Which buffers this link needs rewritten this frame: its ribbon when the
       // width / end size moves, its colour record when colour / opacity moves.
       const sh = a.w !== a.tw || a.ar !== a.tar
-      const sc = a.op !== a.top || a.cr !== a.tcr || a.cg !== a.tcg || a.cb !== a.tcb
+      const sc =
+        a.op !== a.top ||
+        a.cr !== a.tcr ||
+        a.cg !== a.tcg ||
+        a.cb !== a.tcb ||
+        a.er !== a.ter ||
+        a.eg !== a.teg ||
+        a.eb !== a.teb
       if (sh || sc) {
         const j = this._linkIndex.get(id)
         if (j != null) {
@@ -762,6 +839,9 @@ export class WebGLGraphRenderer {
       a.cr = approach(a.cr, a.tcr, dt)
       a.cg = approach(a.cg, a.tcg, dt)
       a.cb = approach(a.cb, a.tcb, dt)
+      a.er = approach(a.er, a.ter, dt)
+      a.eg = approach(a.eg, a.teg, dt)
+      a.eb = approach(a.eb, a.teb, dt)
       a.h = approach(a.h, a.th ?? 0, dt)
       if (
         Math.abs(a.op - a.top) > TWEEN_EPS ||
@@ -770,6 +850,9 @@ export class WebGLGraphRenderer {
         Math.abs(a.cr - a.tcr) > TWEEN_EPS ||
         Math.abs(a.cg - a.tcg) > TWEEN_EPS ||
         Math.abs(a.cb - a.tcb) > TWEEN_EPS ||
+        Math.abs(a.er - a.ter) > TWEEN_EPS ||
+        Math.abs(a.eg - a.teg) > TWEEN_EPS ||
+        Math.abs(a.eb - a.teb) > TWEEN_EPS ||
         Math.abs(a.h - (a.th ?? 0)) > TWEEN_EPS
       )
         moving = true
@@ -785,9 +868,10 @@ export class WebGLGraphRenderer {
     const hit = r && r[0] === d
     const a = hit ? r[1] : this._linkAnim.get(d.id),
       v = hit ? r[2] : this._linkCacheById.get(d.id)
-    const o = this._lvScratch || (this._lvScratch = { color: [0, 0, 0] })
+    const o = this._lvScratch || (this._lvScratch = { color: [0, 0, 0], colorEnd: [0, 0, 0] })
     if (!a || !v) {
       o.color[0] = o.color[1] = o.color[2] = 0.5
+      o.colorEnd[0] = o.colorEnd[1] = o.colorEnd[2] = 0.5
       o.opacity = 0
       o.dashLen = o.dashGap = 0
       o.width = 1
@@ -807,6 +891,10 @@ export class WebGLGraphRenderer {
     o.color[0] = a.cr
     o.color[1] = a.cg
     o.color[2] = a.cb
+    // The child end's colour (parent-side gradient; = the colour otherwise).
+    o.colorEnd[0] = a.er
+    o.colorEnd[1] = a.eg
+    o.colorEnd[2] = a.eb
     o.opacity = a.op
     o.dashLen = v.dashLen
     o.dashGap = v.dashGap
@@ -853,6 +941,7 @@ export class WebGLGraphRenderer {
     // ── Aesthetics: quality mode, node shape/decor uniforms, atmosphere ──────
     const quality = gs.renderQuality === 'performance' ? 'performance' : 'quality'
     this._applyQuality(quality)
+    this._syncSurface(gs, quality)
     const nu = this.nodeLayer.material.uniforms
     nu.uShape.value = nodeShapeId(gs.nodeShape)
     nu.uDecor.value = nodeDecorId(gs.nodeDecor)
@@ -897,7 +986,8 @@ export class WebGLGraphRenderer {
       !reducedMotion() &&
       ((nodeDecorId(gs.nodeDecor) > 0 && gs.nodeDecor !== 'enso') ||
         this._hasAura ||
-        this._hasTwinkle)
+        this._hasTwinkle ||
+        this._hasBreath)
 
     // A rank reveal re-targets opacities every frame while it runs.
     if (this._reveal) {
@@ -931,18 +1021,26 @@ export class WebGLGraphRenderer {
     // Whole re-tessellation when nodes moved, a rim swelled (styled line ends sit
     // on it) or anything route-wide changed; otherwise just the links whose own
     // width / end size is tweening (a hovered bond), or nothing at all.
-    const geomDirty = moved || this._radMoved || this._linkGeomDirty || geomKey !== this._geomKey
+    const geomDirty =
+      moved ||
+      this._radMoved ||
+      this._linkGeomDirty ||
+      this.linkLayer.needsGeometry ||
+      geomKey !== this._geomKey
     this._linkGeomDirty = false
     this._geomKey = geomKey
     if (geomDirty) this.linkLayer.updateGeometry(links, gs, this._curLinkVisual, sx, sy)
     else if (this._shapeIdx.length)
       this.linkLayer.updateGeometry(links, gs, this._curLinkVisual, sx, sy, this._shapeIdx)
+    // A link gained / lost break points: the ribbon layout moved, rewrite every style.
+    if (this.linkLayer.takeRelaid()) this._linkStyleWrite = true
     if (this._linkStyleWrite) {
       this.linkLayer.updateStyles(links, this._curLinkVisual)
       this._linkStyleWrite = false
     } else if (this._styleIdx.length) {
       this.linkLayer.updateStyles(links, this._curLinkVisual, this._styleIdx)
     }
+    if (this.linkLayer.needsGeometry) this.requestRedraw() // re-laid by the style pass
 
     // Selection halo underlay: keep it tracking the (few) emphasised links. The
     // set only changes while link styles tween; otherwise reuse the last one.
@@ -1036,7 +1134,7 @@ export class WebGLGraphRenderer {
   // background). Entirely synchronous: the live canvas is resized, drawn, read
   // back and restored before the browser ever paints, so nothing flashes.
   // `light` temporarily flips the document theme for the capture (null = keep).
-  exportFrame({ width, height, transform, light = null, overlayOpts }) {
+  exportFrame({ width, height, transform, light = null, overlayOpts, carve = 'none' }) {
     const doc = document.documentElement
     const prevTheme = doc.dataset.theme
     const wantLight = light == null ? this.overlay.light : light
@@ -1089,6 +1187,9 @@ export class WebGLGraphRenderer {
         a.cr = a.tcr
         a.cg = a.tcg
         a.cb = a.tcb
+        a.er = a.ter
+        a.eg = a.teg
+        a.eb = a.teb
         a.h = a.th ?? 0
         a.born = NOT_BORN // strokes fully written in the capture
       }
@@ -1124,7 +1225,10 @@ export class WebGLGraphRenderer {
       out.width = width
       out.height = height
       const g = out.getContext('2d')
+      // A Surface's carved-in look (the live view gets it from a CSS filter).
+      if (carve && carve !== 'none') g.filter = carve
       g.drawImage(this._glCanvas, 0, 0, width, height)
+      g.filter = 'none'
       g.drawImage(this.overlay.canvas, 0, 0, width, height)
       return out
     } finally {
@@ -1157,6 +1261,8 @@ export class WebGLGraphRenderer {
     this.grid.dispose()
     this.backdrop?.dispose()
     this.medBackdrop?.dispose()
+    this.surface?.dispose()
+    this.bgImage?.dispose()
     this.renderer.dispose()
   }
 }

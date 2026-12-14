@@ -1,5 +1,6 @@
 import type { BillingStore } from './billing'
 import type { Human3DState } from './character3d'
+import type { SmartRule } from './smartTags'
 
 // Data shapes shared by every backend (Electron main, browser-local, and the
 // future HTTP/Supabase implementation). These are the client↔server contract.
@@ -120,18 +121,62 @@ export interface UsageInfo {
   maxPersons: number
   images: number
   maxImages: number
+  /** Media attachments (media.ts) — count and bytes vs the plan. */
+  media?: number
+  maxMedia?: number
+  mediaBytes?: number
+  maxMediaBytes?: number
 }
 
-/** A structured, mutable date. Only the Gregorian calendar (usually just a
- *  year) is used for now, but the shape lets custom calendars slot in later as
- *  a data-compatible change. `null` parts mean "unknown / not entered"; the
- *  precision says how much of the date is meaningful. */
+/** A structured, mutable date. `calendar` is 'gregorian' or a project
+ *  calendar's `key` (CalendarDef — src/shared/calendars.ts); the numbers are
+ *  in THAT calendar (a custom year is continuous: 0 and negatives are real
+ *  years, eras only change how it reads). `null` parts mean "unknown / not
+ *  entered"; the precision says how much of the date is meaningful. */
 export interface DateValue {
   year: number | null
   month: number | null
   day: number | null
   precision: 'year' | 'month' | 'day'
-  calendar: 'gregorian'
+  calendar: 'gregorian' | (string & {})
+}
+
+// ── Custom calendars (src/shared/calendars.ts) ────────────────────────────────
+export interface CalendarMonth {
+  name: string
+  days: number
+  /** Festival days outside the months (drawn as beads in the almanac). */
+  intercalary?: boolean
+}
+export interface CalendarEra {
+  id: string
+  /** Short mark shown after the number ("TA", "BL"). */
+  label: string
+  name: string
+  /** Continuous year numbered 1 in this era (a backward era counts DOWN from it). */
+  start: number
+  backward: boolean
+}
+export interface CalendarDef {
+  id: string
+  project_id: string
+  /** Stable key stored in DateValue.calendar (survives copy/export/import). */
+  key: string
+  name: string
+  units: { year: string; month: string; day: string }
+  months: CalendarMonth[]
+  /** Every `every`-th year (year % every === 0) gains `days` in month `month` (0-based). */
+  leap: { every: number; month: number; days: number } | null
+  eras: CalendarEra[]
+  /** Continuous year `year` began on this proleptic Gregorian day. */
+  anchor: { year: number; gYear: number; gMonth: number; gDay: number }
+  format: { order: 'dmy' | 'mdy' | 'ymd'; monthStyle: 'name' | 'number' }
+  /** "Today in your world" — the story's present (null = not set). */
+  today: { year: number; month: number | null; day: number | null } | null
+  color: string
+  preset: string
+  created_at: string
+  updated_at: string
 }
 
 // ── Trait system (user-defined typed fields) ─────────────────────────────────
@@ -151,6 +196,7 @@ export type FieldType =
   | 'slider' //         config: { min, max, step, leftLabel?, rightLabel? }
   | 'date' //           value: DateValue
   | 'date_range' //     value { from, to } — uncertainty range
+  | 'markdown' //       value: lore-page source (a safe Markdown subset, lore.ts)
   // Reserved for the custom-calendars feature (docs/design.md) — accepted by
   // the birth/death slots but not creatable yet:
   | 'custom_date'
@@ -174,6 +220,8 @@ export interface FieldConfig {
   options?: SelectOption[]
   /** Highlight-slot ring color ('' = theme accent). */
   slotColor?: string
+  /** custom_date / custom_date_range: the CalendarDef key values are entered in. */
+  calendar?: string
 }
 
 export type SlotName = 'name' | 'gender' | 'birth' | 'death' | 'highlight'
@@ -215,6 +263,10 @@ export interface FieldDef {
   /** Special effects for everyone whose value matches a rule (auras.ts).
    *  Optional: absent on older data = none. */
   auras?: TraitAura[]
+  /** Value a new person starts with (coerced like any value; traitConvert.ts).
+   *  Absent / null = none. Applied by persons:create / createMany when the
+   *  payload doesn't set this trait. */
+  default_value?: unknown
   created_at: string
   updated_at: string
 }
@@ -303,6 +355,10 @@ export interface FieldValue {
   /** Append this value to the node label after the name (per person). */
   display_in_graph: boolean
   timeframe: Timeframe | null
+  /** Sources cited for this value (ids of the project's Sources; sources.ts). */
+  source_ids?: string[]
+  /** How sure the value is, 0..1; null/absent = unstated (read as certain). */
+  confidence?: number | null
   created_at: string
   updated_at: string
 }
@@ -350,6 +406,10 @@ export interface Relationship {
   sentiment?: number | null
   /** How strongly it's felt, 0..1; null = the default (DEFAULT_INTENSITY). */
   intensity?: number | null
+  /** Sources cited for this relationship (sources.ts). */
+  source_ids?: string[]
+  /** How sure the bond is, 0..1; null/absent = unstated (read as certain). */
+  confidence?: number | null
   created_at: string
 }
 
@@ -405,12 +465,15 @@ export interface Tag {
   label: string
   /** Free-form category (e.g. 'family', 'allegiance'). Empty for plain tags. */
   type: string
-  /** 'manual' = user-assigned members; 'derived' = computed (planned, not stored). */
+  /** 'manual' = user-assigned members; 'derived' = a smart tag whose members
+   *  are computed from `rule` on read (smartTags.ts) — never stored. */
   source: 'manual' | 'derived'
   color: string
   icon: string
   /** A special effect every member wears (auras.ts). null/absent = none. */
   aura?: Aura | null
+  /** Smart tags only: who belongs (smartTags.ts). Absent on manual tags. */
+  rule?: SmartRule | null
   created_at: string
   updated_at: string
 }
@@ -488,6 +551,41 @@ export interface ImageRecord {
    *  portrait rendered from a CharacterDoc (re-saving replaces it). */
   source?: string
   created_at: string
+}
+
+// ── Media attachments (src/shared/media.ts) ──────────────────────────────────
+export type MediaKind = 'audio' | 'video' | 'pdf'
+/** An audio / video / PDF attachment on a person. The bytes live OUTSIDE the
+ *  DB under `file` (a `<uuid>.<ext>` ref: desktop userData/media, web the
+ *  `familytree-media` IndexedDB store); '' = the file isn't on this device
+ *  (an imported project's metadata). Several records may share one ref. */
+export interface MediaRecord {
+  id: string
+  project_id: string
+  person_id: string
+  /** Optional Chronicle story event this belongs to. */
+  event_id: string | null
+  kind: MediaKind
+  title: string
+  note: string
+  /** Original file name. */
+  name: string
+  mime: string
+  size: number
+  file: string
+  /** Measured by the renderer once (media:probe). */
+  duration: number | null
+  pages: number | null
+  width: number | null
+  height: number | null
+  /** Audio waveform, ≤ 96 bars 0..100. */
+  peaks: number[] | null
+  /** Video poster frame, a small inline JPEG data URL. */
+  poster: string | null
+  /** When it was recorded / written. */
+  date: DateValue | null
+  created_at: string
+  updated_at: string
 }
 
 // ── Characters (experimental — the Character view, Advanced + Labs) ──────────
@@ -675,6 +773,99 @@ export interface StoryEvent {
   updated_at: string
 }
 
+// ── Directory folders (src/shared/folders.ts) ─────────────────────────────────
+/** A folder in the Directory roster's tree. A person sits in at most ONE
+ *  folder (like a file); people in none are "unfiled". Organising only — no
+ *  view reads it for layout, so moving people never reshapes the canvases. */
+export interface Folder {
+  id: string
+  project_id: string
+  name: string
+  /** Containing folder; null = top level. */
+  parent_id: string | null
+  /** Hex colour of its icon; '' = the theme's. */
+  color: string
+  /** Order among its siblings (ascending; renumbered 0..n-1 on every move). */
+  sort: number
+  /** Members (people of the same project), in the order they were filed. */
+  person_ids: string[]
+  created_at: string
+  updated_at: string
+}
+
+// ── Sources & citations (src/shared/sources.ts) ─────────────────────────────
+/** Where facts came from: a project-scoped record values and relationships
+ *  cite by id (`source_ids`). */
+export interface Source {
+  id: string
+  project_id: string
+  title: string
+  /** Catalog id (sources.ts SOURCE_KINDS): document, census, church, … */
+  kind: string
+  author: string
+  /** Free text ("1851", "c. 1820", "12 May 1902"). */
+  date: string
+  /** http(s) only; '' = none. */
+  url: string
+  /** Archive / library / collection holding it. */
+  repository: string
+  note: string
+  /** 'primary' | 'secondary' | 'derivative' | '' (not assessed). */
+  reliability: string
+  created_at: string
+  updated_at: string
+}
+
+// ── Anomalies (src/shared/anomalies.ts) ─────────────────────────────────────
+/** One leap of a time traveller: where (when) they left and where they landed.
+ *  `to` before `from` = a jump into the past. Either end may be unknown. */
+export interface AnomalyJump {
+  from: DateValue | null
+  to: DateValue | null
+}
+
+/** A special status binding one or more people: one soul in two bodies, a
+ *  time traveller, a soul in another's body, a chain of rebirths, alternate
+ *  selves, the returned dead, the undying. Roles follow `person_ids` order
+ *  (anomalies.ts ANOMALY_KINDS: e.g. possession = [soul, vessel]). */
+export interface Anomaly {
+  id: string
+  project_id: string
+  /** Catalog id (anomalies.ts ANOMALY_KINDS). */
+  kind: string
+  /** Optional title ('' = the kind's name). */
+  name: string
+  /** Members in role order (people of the same project). */
+  person_ids: string[]
+  /** Hex; '' = the kind's colour. */
+  color: string
+  /** Time traveller only: the leaps, in the order they happened to them. */
+  jumps: AnomalyJump[]
+  /** 'span' kinds (possession, revenant): when it began / ended. */
+  when: DateValue | null
+  until: DateValue | null
+  /** Physical-age overrides (shared/physicalAge.ts), single-person kinds only
+   *  (AGING_KINDS). Absent/null = the kind's default (the undying stop at 25). */
+  aging?: AnomalyAging | null
+  note: string
+  created_at: string
+  updated_at: string
+}
+
+/** A calendar-dated stretch where the body ages at `rate` (0 = frozen,
+ *  0.5 = half speed, 2 = twice as fast). Open ends = since birth / for good. */
+export interface AgingSpan {
+  from: DateValue | null
+  to: DateValue | null
+  rate: number
+}
+/** How an anomaly bends its member's physical age (physicalAge.ts). */
+export interface AnomalyAging {
+  spans: AgingSpan[]
+  /** Physical age at which aging stops; null = never. */
+  stopAt: number | null
+}
+
 export interface DB {
   users: Record<string, User>
   /** token → Session */
@@ -695,6 +886,14 @@ export interface DB {
   maps: Record<string, MapDoc>
   eras: Record<string, Era>
   events: Record<string, StoryEvent>
+  folders: Record<string, Folder>
+  anomalies: Record<string, Anomaly>
+  /** Audio / video / PDF attachments (media.ts); absent in old files. */
+  media?: Record<string, MediaRecord>
+  /** Custom calendars (calendars.ts). Created lazily. */
+  calendars?: Record<string, CalendarDef>
+  /** Sources cited by values / relationships (sources.ts). Created lazily. */
+  sources?: Record<string, Source>
   /** `${projectId}:key` → value for per-project settings */
   settings: Record<string, unknown>
   /** theme, etc. */
@@ -728,6 +927,19 @@ export interface Env {
   storeImageFile(srcPath: string): string
   /** Best-effort removal of a stored image file (no-op where nothing external exists). */
   removeImageFile(filePath: string): void
+  /** A stored image's bytes as a data: URL (desktop reads the file; web's
+   *  file_path already IS one). Used to copy / export scene backgrounds;
+   *  absent or null = unavailable (sceneBackdrop.ts). */
+  readImageFile?(filePath: string): string | null
+  /** Persist a picked media file (media.ts): desktop copies the picked path
+   *  into userData/media; web moves a pending File into the media blob store.
+   *  Refuses files over `maxBytes`. Absent = media can't be stored here. */
+  storeMediaFile?(
+    src: string,
+    opts: { name: string; kind: MediaKind; maxBytes: number }
+  ): Promise<{ ref: string; size: number }>
+  /** Best-effort removal of a stored media file by ref. */
+  removeMediaFile?(ref: string): void
   /** Let billing:* complete simulated checkouts (dev builds only). Off = the
    *  checkout refuses with "payments aren't live yet". See billing.ts. */
   billingSandbox?: boolean

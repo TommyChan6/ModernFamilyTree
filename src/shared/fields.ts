@@ -18,8 +18,11 @@ import type {
   Timeframe
 } from './types'
 import { format as formatDate, yearDate } from './calendarMath'
+import { currentEntry, moreCurrent } from './timeframes'
+import { applyCitationPatch } from './sources'
+import { loreExcerpt, loreToPlain, renameLinksInDb, sanitizeLore } from './lore'
 
-/** Types the user can create today (custom_date* are reserved, not creatable). */
+/** Types the user can create (custom_date* = a date pinned to one project calendar). */
 export const CREATABLE_FIELD_TYPES: FieldType[] = [
   'text',
   'boolean',
@@ -28,7 +31,10 @@ export const CREATABLE_FIELD_TYPES: FieldType[] = [
   'select',
   'slider',
   'date',
-  'date_range'
+  'date_range',
+  'markdown',
+  'custom_date',
+  'custom_date_range'
 ]
 
 /** Which trait types each slot accepts ('any' = everything non-null rings). */
@@ -61,24 +67,33 @@ export function cleanTypeLabel(raw: unknown): string {
   return String(raw).replace(/\s+/g, ' ').trim().slice(0, MAX_TYPE_LABEL)
 }
 
+/** A DateValue calendar id: 'gregorian' or a (short, trimmed) custom key. */
+export function cleanCalendarKey(v: unknown): string {
+  const s = v == null ? '' : String(v).trim().slice(0, 64)
+  return s || 'gregorian'
+}
+
 function numOrNull(v: unknown): number | null {
   if (v == null || v === '') return null
   const n = Number(v)
   return Number.isFinite(n) ? n : null
 }
 
-/** Validate a raw object into a DateValue, or null. */
-function asDateValue(v: unknown): DateValue | null {
+/** Validate a raw object into a DateValue, or null. The calendar is kept
+ *  ('gregorian' or a custom calendar key — calendars.ts); `force` pins it.
+ *  Custom calendars count years continuously, so year 0 is real there. */
+function asDateValue(v: unknown, force?: string): DateValue | null {
   if (!v || typeof v !== 'object') return null
   const d = v as Partial<DateValue>
+  const calendar = cleanCalendarKey(force || d.calendar)
   const year = numOrNull(d.year)
-  if (year == null || year === 0) return null
+  if (year == null || (year === 0 && calendar === 'gregorian')) return null
   return {
     year,
     month: numOrNull(d.month),
     day: numOrNull(d.day),
     precision: d.precision === 'day' || d.precision === 'month' ? d.precision : 'year',
-    calendar: 'gregorian'
+    calendar
   }
 }
 
@@ -119,8 +134,18 @@ export function coerceValue(def: FieldDef, raw: unknown): unknown {
       const to = asDateValue(o.to)
       return from == null && to == null ? null : { from, to }
     }
+    case 'markdown':
+      return sanitizeLore(raw) // lore.ts: HTML stripped, capped at LORE_MAX
+    case 'custom_date':
+      return asDateValue(raw, def.config.calendar)
+    case 'custom_date_range': {
+      const o = (raw ?? {}) as { from?: unknown; to?: unknown }
+      const from = asDateValue(o.from, def.config.calendar)
+      const to = asDateValue(o.to, def.config.calendar)
+      return from == null && to == null ? null : { from, to }
+    }
     default:
-      return null // custom_date* — not implemented yet
+      return null
   }
 }
 
@@ -161,10 +186,19 @@ export function sanitizeConfig(type: FieldType, raw: unknown): FieldConfig {
     )
   }
   if (c.slotColor) out.slotColor = String(c.slotColor)
+  if (type === 'custom_date' || type === 'custom_date_range') {
+    out.calendar = cleanCalendarKey(c.calendar)
+  }
   return out
 }
 
 // ── Display formatting ────────────────────────────────────────────────────────
+
+/** Same calendar day (a date range whose ends coincide reads as one date). */
+const sameDay = (a: DateValue, b: DateValue): boolean =>
+  a.year === b.year &&
+  (a.month ?? null) === (b.month ?? null) &&
+  (a.day ?? null) === (b.day ?? null)
 
 /** Human-readable form of a (coerced) value, used for the graph-label suffix.
  *  Empty value → ''. */
@@ -189,11 +223,16 @@ export function formatValue(def: FieldDef, value: unknown): string {
       return opt ? opt.label : ''
     }
     case 'date':
+    case 'custom_date':
       return formatDate(value as DateValue)
-    case 'date_range': {
+    case 'date_range':
+    case 'custom_date_range': {
       const { from, to } = value as { from: DateValue | null; to: DateValue | null }
+      if (from && to && sameDay(from, to)) return formatDate(from)
       return `${formatDate(from) || '?'}–${formatDate(to) || '?'}`
     }
+    case 'markdown':
+      return loreExcerpt(value, 80) // a lore page shows as a short plain excerpt
     default:
       return ''
   }
@@ -245,6 +284,7 @@ export function dateFromValue(def: FieldDef, value: unknown): DateValue | null {
   if (value == null) return null
   switch (def.type) {
     case 'date':
+    case 'custom_date':
       return value as DateValue
     case 'number':
       return yearDate(value as number)
@@ -253,15 +293,24 @@ export function dateFromValue(def: FieldDef, value: unknown): DateValue | null {
       if (a != null && b != null) return yearDate(Math.round((a + b) / 2))
       return yearDate(a ?? b)
     }
-    case 'date_range': {
+    case 'date_range':
+    case 'custom_date_range': {
       const { from, to } = value as { from: DateValue | null; to: DateValue | null }
+      if (from && to && sameDay(from, to)) return from // an exact "range" (Change type)
       if (from?.year != null && to?.year != null) {
-        return yearDate(Math.round((from.year + to.year) / 2))
+        const fc = from.calendar || 'gregorian'
+        if (fc === 'gregorian' && (to.calendar || 'gregorian') === 'gregorian') {
+          return yearDate(Math.round((from.year + to.year) / 2))
+        }
+        // One custom calendar: the midpoint year in it (mixed: the start).
+        if (fc !== to.calendar) return from
+        const year = Math.round((from.year + to.year) / 2)
+        return { year, month: null, day: null, precision: 'year', calendar: fc }
       }
       return from ?? to
     }
     default:
-      return null // custom_date* — awaiting custom calendars
+      return null
   }
 }
 
@@ -355,7 +404,7 @@ export function valuesForPerson(db: DB, personId: string): FieldValue[] {
  */
 export type ValueIndex = Map<string, FieldValue[]>
 
-const valueKey = (personId: string, fieldId: string): string => personId + '\u0000' + fieldId
+export const valueKey = (personId: string, fieldId: string): string => personId + '\u0000' + fieldId
 
 export function buildValueIndex(db: DB): ValueIndex {
   const index: ValueIndex = new Map()
@@ -380,9 +429,15 @@ export function upsertValue(
 ): FieldValue {
   const def = db.field_defs[fieldId]
   if (!def) throw new Error('Trait not found')
-  let row = index
-    ? index.get(valueKey(personId, fieldId))?.[0]
-    : Object.values(db.field_values).find((v) => v.person_id === personId && v.field_id === fieldId)
+  // A trait with a history (timeframes.ts) has several rows: a plain write
+  // edits the CURRENT one. Single-row traits read exactly as before.
+  let row = currentEntry(
+    index
+      ? index.get(valueKey(personId, fieldId))
+      : Object.values(db.field_values).filter(
+          (v) => v.person_id === personId && v.field_id === fieldId
+        )
+  )
   const now = env.nowStr()
   if (!row) {
     row = {
@@ -406,6 +461,13 @@ export function upsertValue(
   if ('value' in patch) row.value = coerceValue(def, patch.value)
   if ('display_in_graph' in patch) row.display_in_graph = !!patch.display_in_graph
   if ('timeframe' in patch) row.timeframe = coerceTimeframe(patch.timeframe)
+  // Citations + confidence (sources.ts): only sources of the person's project.
+  const pid = db.persons[personId]?.project_id
+  applyCitationPatch(
+    row,
+    patch as Record<string, unknown>,
+    (id) => db.sources?.[id]?.project_id === pid
+  )
   row.updated_at = now
   return row
 }
@@ -450,12 +512,13 @@ export function recomputeSnapshots(db: DB, personIds?: string[] | null, index?: 
     if (list) list.push(d)
     else defsByProject.set(d.project_id, [d])
   }
+  const renamed: { person: Person; from: string; to: string }[] = []
   // Per target: fieldId → its value row (the last one wins, as in the scan).
   let rowOf: (personId: string, fieldId: string) => FieldValue | undefined
   if (index) {
     rowOf = (personId, fieldId) => {
       const list = index.get(valueKey(personId, fieldId))
-      return list ? list[list.length - 1] : undefined
+      return list ? (currentEntry(list) ?? undefined) : undefined
     }
   } else {
     const targetIds = new Set(targets.map((p) => p.id))
@@ -463,8 +526,10 @@ export function recomputeSnapshots(db: DB, personIds?: string[] | null, index?: 
     for (const v of Object.values(db.field_values || {})) {
       if (!targetIds.has(v.person_id)) continue
       const m = valuesByPerson.get(v.person_id)
-      if (m) m.set(v.field_id, v)
-      else valuesByPerson.set(v.person_id, new Map([[v.field_id, v]]))
+      if (m) {
+        const prev = m.get(v.field_id)
+        m.set(v.field_id, prev ? moreCurrent(prev, v) : v) // history → its current row
+      } else valuesByPerson.set(v.person_id, new Map([[v.field_id, v]]))
     }
     rowOf = (personId, fieldId) => valuesByPerson.get(personId)?.get(fieldId)
   }
@@ -476,6 +541,7 @@ export function recomputeSnapshots(db: DB, personIds?: string[] | null, index?: 
     const isDisplayed = (fieldId: string): boolean => !!rowOf(p.id, fieldId)?.display_in_graph
 
     const name = composeName(defs, valueOf)
+    if (p.name && name && p.name !== name) renamed.push({ person: p, from: p.name, to: name })
     p.name = name
     p.graph_label = composeGraphLabel(name, defs, valueOf, isDisplayed)
 
@@ -496,8 +562,24 @@ export function recomputeSnapshots(db: DB, personIds?: string[] | null, index?: 
     // Legacy convenience columns some views still show.
     const sys = defsBySys(db, p.project_id)
     for (const key of ['bio', 'occupation', 'location'] as const) {
-      if (sys[key]) p[key] = (coerceValue(sys[key], valueOf(sys[key].id)) as string) ?? ''
+      const v = sys[key] ? coerceValue(sys[key], valueOf(sys[key].id)) : undefined
+      // A Bio switched to a lore page snapshots as plain text, not markup.
+      // A non-text type (Change type → select…) snapshots its shown text.
+      if (sys[key])
+        p[key] =
+          (sys[key].type === 'markdown'
+            ? loreToPlain(v)
+            : sys[key].type === 'text'
+              ? (v as string | null)
+              : formatValue(sys[key], v)) ?? ''
     }
+  }
+  // Renamed people: lore links that carry their old name follow (lore.ts);
+  // pages that changed re-snapshot (their names can't change — lore never
+  // sits in the name slot, so this doesn't recurse further).
+  if (renamed.length) {
+    const touched = renameLinksInDb(db, renamed)
+    if (touched.length) recomputeSnapshots(db, touched, index)
   }
 }
 

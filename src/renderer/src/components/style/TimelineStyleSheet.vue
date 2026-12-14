@@ -23,6 +23,11 @@
       </div>
     </template>
 
+    <!-- ── Surface: the material the timeline is drawn on ── -->
+    <template v-else-if="chapter === 'surface'">
+      <SurfacePicker :settings="st" @set="set" />
+    </template>
+
     <!-- ── Lifelines ── -->
     <template v-else-if="chapter === 'lines'">
       <p v-if="store.isInk" class="st-callout">
@@ -271,6 +276,7 @@ import StSlider from './StSlider.vue'
 import StSwitch from './StSwitch.vue'
 import StColor from './StColor.vue'
 import StSeg from './StSeg.vue'
+import SurfacePicker from './SurfacePicker.vue'
 
 defineProps({ chapter: { type: String, required: true } })
 
@@ -352,7 +358,13 @@ const LOOKS = [
     label: 'Clean',
     color: '#8a93a6',
     hint: 'Flat lines, no atmosphere',
-    set: { lifelineStyle: 'classic', ambientFx: 'none', connectors: 'curve', grid: 'bands' }
+    set: {
+      backdrop: 'theme',
+      lifelineStyle: 'classic',
+      ambientFx: 'none',
+      connectors: 'curve',
+      grid: 'bands'
+    }
   },
   {
     id: 'bloodline',
@@ -361,6 +373,7 @@ const LOOKS = [
     color: '#d0303f',
     hint: 'Blood pulsing down every life, embers drifting',
     set: {
+      backdrop: 'theme',
       lifelineStyle: 'blood',
       ambientFx: 'embers',
       ambientColorA: '#ff7a4a',
@@ -375,7 +388,7 @@ const LOOKS = [
     label: 'Tides',
     color: '#1d7fc0',
     hint: 'Rivers of time under a drifting mist',
-    set: { lifelineStyle: 'river', ambientFx: 'mist', connectors: 'curve' }
+    set: { backdrop: 'theme', lifelineStyle: 'river', ambientFx: 'mist', connectors: 'curve' }
   },
   {
     id: 'cosmos',
@@ -384,6 +397,7 @@ const LOOKS = [
     color: '#7a6cf5',
     hint: 'Starlit lives in a twinkling night',
     set: {
+      backdrop: 'theme',
       lifelineStyle: 'stars',
       ambientFx: 'stars',
       ambientColorA: '#ffffff',
@@ -398,6 +412,7 @@ const LOOKS = [
     color: '#26c6da',
     hint: 'Data streams, rain and hard lines',
     set: {
+      backdrop: 'theme',
       lifelineStyle: 'neon',
       ambientFx: 'rain',
       ambientColorA: '#7ad7ff',
@@ -413,6 +428,7 @@ const LOOKS = [
     color: '#d4a640',
     hint: 'Gold-leaf dynasties, motes of light',
     set: {
+      backdrop: 'theme',
       lifelineStyle: 'gilded',
       ambientFx: 'motes',
       ambientColorA: '#ffd27a',
@@ -426,7 +442,7 @@ const LOOKS = [
     label: 'Glasshouse',
     color: '#8fb2ff',
     hint: 'Glass rods catching the light, soft snow',
-    set: { lifelineStyle: 'glass', ambientFx: 'snow', shadows: true }
+    set: { backdrop: 'theme', lifelineStyle: 'glass', ambientFx: 'snow', shadows: true }
   },
   {
     id: 'sakura',
@@ -435,14 +451,80 @@ const LOOKS = [
     color: '#f06292',
     hint: 'Lit tubes under falling petals',
     set: {
+      backdrop: 'theme',
       lifelineStyle: 'tube',
       ambientFx: 'petals',
       ambientColorA: '#ffb7d0',
       ambientColorB: '#ffe0ec',
       shadows: true
     }
+  },
+  // Surfaces (lib/surfaces): the lives drawn on — and cut into — a material
+  {
+    id: 'stele',
+    icon: 'landmark',
+    label: 'Stele',
+    color: '#8f8a80',
+    hint: 'Lives chiselled into a stone stele',
+    set: {
+      backdrop: 'stone',
+      backdropRelief: 0.75,
+      lifelineStyle: 'classic',
+      ambientFx: 'none',
+      connectors: 'straight',
+      grid: 'lines',
+      shadows: false
+    }
+  },
+  {
+    id: 'tablet',
+    icon: 'tablet',
+    label: 'Clay tablet',
+    color: '#b07a52',
+    hint: 'Pressed into a clay tablet in ruled rows',
+    set: {
+      backdrop: 'clay',
+      backdropRelief: 0.85,
+      lifelineStyle: 'classic',
+      ambientFx: 'none',
+      connectors: 'straight',
+      grid: 'bands',
+      shadows: false
+    }
+  },
+  {
+    id: 'woodcut',
+    icon: 'axe',
+    label: 'Woodcut',
+    color: '#7a5232',
+    hint: 'Gouged into a carved wooden panel',
+    set: {
+      backdrop: 'wood',
+      backdropRelief: 0.65,
+      lifelineStyle: 'tube',
+      ambientFx: 'none',
+      connectors: 'curve',
+      grid: 'none',
+      shadows: false
+    }
+  },
+  {
+    id: 'scroll',
+    icon: 'scroll',
+    label: 'Scroll',
+    color: '#b03a2e',
+    hint: 'Ink lives on handmade paper',
+    set: {
+      backdrop: 'paper',
+      backdropRelief: 0,
+      lifelineStyle: 'classic',
+      ambientFx: 'none',
+      connectors: 'curve',
+      grid: 'bands'
+    }
   }
 ]
+
 function lookActive(l) {
   return Object.entries(l.set).every(([k, v]) => st.value[k] === v)
 }

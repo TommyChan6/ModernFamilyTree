@@ -355,6 +355,11 @@
     />
     <!-- In-app confirm dialogs + toasts (lib/dialogs.js) -->
     <ChronicleEditor />
+    <AnomalyEditor />
+    <CalendarEditor />
+    <MediaViewer />
+    <SmartTagEditor />
+    <SourcesLibrary />
     <DialogHost />
     <!-- Right-click menus (lib/contextMenu.ts) -->
     <ContextMenuHost />
@@ -444,6 +449,12 @@ import { openContextMenu } from './lib/contextMenu'
 import { docsEntry, promptRenameProject } from './lib/menus'
 import { VIEW_TOPIC } from './components/docs/docsCatalog'
 import ChronicleEditor from './components/chronicle/ChronicleEditor.vue'
+import AnomalyEditor from './components/anomalies/AnomalyEditor.vue'
+import CalendarEditor from './components/calendars/CalendarEditor.vue'
+import MediaViewer from './components/media/MediaViewer.vue'
+import SmartTagEditor from './components/smartTags/SmartTagEditor.vue'
+import { useSmartTagTime } from './components/smartTags/useSmartTagTime.js'
+import SourcesLibrary from './components/sources/SourcesLibrary.vue'
 import UiIcon from './components/ui/UiIcon.js'
 import KithMark from './components/ui/KithMark.vue'
 import { confirmDialog, toast } from './lib/dialogs.js'
@@ -451,6 +462,7 @@ import { recentPointer } from './lib/themeReveal.js'
 import { singleKeyAllowed } from './lib/shortcuts'
 
 const store = useMainStore()
+useSmartTagTime() // smart tags that follow the Time slider
 const { t, locale } = useI18n()
 const graphRef = ref(null)
 const timelineRef = ref(null)

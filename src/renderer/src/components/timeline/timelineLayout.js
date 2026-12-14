@@ -129,6 +129,9 @@ export function computeTimelineLayout(
       unnamed: !p.name,
       bYear: p.birth.year,
       dYear: dead ? p.death.year : null,
+      // The dates themselves, for labels in a custom display calendar.
+      bDate: p.birth,
+      dDate: dead ? p.death : null,
       age,
       image: p.primary_image || null,
       yearsLabel: dead

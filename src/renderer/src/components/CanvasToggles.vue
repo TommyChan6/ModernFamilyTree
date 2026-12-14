@@ -96,6 +96,8 @@ const props = defineProps({
   showLegend: { type: Boolean, default: true },
   showRelTypes: { type: Boolean, default: false },
   showKinship: { type: Boolean, default: false },
+  /** The graph's tag strip (cluster people by tag). */
+  showClusters: { type: Boolean, default: false },
   showChronicle: { type: Boolean, default: false },
   showStyle: { type: Boolean, default: false },
   showClean: { type: Boolean, default: true },
@@ -105,6 +107,7 @@ const props = defineProps({
   legend: { type: Boolean, default: false },
   relTypes: { type: Boolean, default: false },
   kinship: { type: Boolean, default: false },
+  clusters: { type: Boolean, default: false },
   chronicle: { type: Boolean, default: false },
   stylePane: { type: Boolean, default: false },
   timeDrag: { type: Boolean, default: false },
@@ -119,6 +122,7 @@ const emit = defineEmits([
   'update:legend',
   'update:relTypes',
   'update:kinship',
+  'update:clusters',
   'update:chronicle',
   'update:stylePane',
   'update:timeDrag',
@@ -188,6 +192,16 @@ const buttons = computed(() => {
       tint: 'var(--kin-blood)',
       active: props.kinship,
       toggle: () => emit('update:kinship', !props.kinship)
+    })
+  }
+  if (props.showClusters) {
+    list.push({
+      key: 'clusters',
+      icon: 'magnet',
+      title: t('tagCluster.toggle'),
+      tint: 'var(--accent-2)',
+      active: props.clusters,
+      toggle: () => emit('update:clusters', !props.clusters)
     })
   }
   if (props.showTimeDrag) {

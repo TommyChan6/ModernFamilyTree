@@ -2,9 +2,9 @@
 // what order, with what counts. No Vue, no store, no i18n — callers pass the
 // label resolver (seeded names are translated at render time).
 
-export type TagFilter = 'all' | 'placed' | 'unplaced' | 'empty'
+export type TagFilter = 'all' | 'placed' | 'unplaced' | 'empty' | 'smart'
 
-export const TAG_FILTERS: TagFilter[] = ['all', 'placed', 'unplaced', 'empty']
+export const TAG_FILTERS: TagFilter[] = ['all', 'placed', 'unplaced', 'empty', 'smart']
 
 /** The palette new tags cycle through (same hues as a new group's colour). */
 export const TAG_COLORS = [
@@ -71,8 +71,7 @@ export function typeChips(types: string[]): TypeChip[] {
   return none ? [...typed, { type: '', count: none }] : typed
 }
 
-export const tagTypeChips = (tags: TagLike[]) =>
-  typeChips(tags.filter((t) => t.source !== 'derived').map(typeOfTag))
+export const tagTypeChips = (tags: TagLike[]) => typeChips(tags.map(typeOfTag))
 export const traitTypeChips = (defs: DefLike[]) => typeChips(defs.map(typeOfDef))
 
 /** Distinct existing types, alphabetical — the type input's suggestions. */
@@ -119,9 +118,10 @@ function matches(query: string, ...texts: string[]): boolean {
 }
 
 /**
- * The Tags tab's rows: manual tags only (derived ones are computed, not
- * edited), filtered by search + chip + type, sorted by name. `placed` = already
- * on the active groups scene.
+ * The Tags tab's rows: every tag (smart ones included — their members are
+ * computed, but name / colour / type / placement are edited like any other),
+ * filtered by search + chip + type, sorted by name. `placed` = already on the
+ * active groups scene.
  */
 export function tagRows<T extends TagLike>(
   tags: T[],
@@ -135,7 +135,6 @@ export function tagRows<T extends TagLike>(
   const q = query.trim().toLowerCase()
   const rows: TagRow<T>[] = []
   for (const tag of tags) {
-    if (tag.source === 'derived') continue
     const name = labelOf(tag)
     const type = typeOfTag(tag)
     if (!matches(q, name, type) || !typeOk(typeFilter, type)) continue
@@ -144,22 +143,23 @@ export function tagRows<T extends TagLike>(
     if (filter === 'placed' && !placed) continue
     if (filter === 'unplaced' && placed) continue
     if (filter === 'empty' && members > 0) continue
+    if (filter === 'smart' && tag.source !== 'derived') continue
     rows.push({ tag, name, type, members, placed })
   }
   rows.sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: 'base' }))
   return rows
 }
 
-/** How many manual tags fall under each filter chip (ignores the search box). */
+/** How many tags fall under each filter chip (ignores the search box). */
 export function tagFilterCounts<T extends TagLike>(
   tags: T[],
   membersOf: Map<string, string[]>,
   placedIds: Set<string>
 ): Record<TagFilter, number> {
-  const out: Record<TagFilter, number> = { all: 0, placed: 0, unplaced: 0, empty: 0 }
+  const out: Record<TagFilter, number> = { all: 0, placed: 0, unplaced: 0, empty: 0, smart: 0 }
   for (const tag of tags) {
-    if (tag.source === 'derived') continue
     out.all++
+    if (tag.source === 'derived') out.smart++
     if (placedIds.has(tag.id)) out.placed++
     else out.unplaced++
     if (!(membersOf.get(tag.id)?.length || 0)) out.empty++

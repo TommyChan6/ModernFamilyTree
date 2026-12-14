@@ -1,10 +1,17 @@
-import { app } from 'electron'
+import { app, shell } from 'electron'
 import path from 'path'
 import fs from 'fs'
 import { randomUUID } from 'crypto'
 import { getDB } from './db.js'
 import { channelHandlers, WRITE_CHANNELS, nowStr } from '../shared/dbCore'
 import { PUBLIC_CHANNELS, resolveSession, unwrapRequest } from '../shared/auth'
+import {
+  storeMediaFile,
+  removeMediaFile,
+  mediaDialogFilters,
+  describePick,
+  mediaPath
+} from './mediaFiles.js'
 
 // The Electron shell around the shared data core (src/shared/dbCore.ts).
 // Every shared channel gets the same treatment: run the handler against the
@@ -39,6 +46,23 @@ const env = {
     fs.copyFileSync(srcPath, destPath)
     return destPath
   },
+  // A stored image as a data: URL (copying / exporting a scene background —
+  // src/shared/sceneBackdrop.ts). Only files inside userData/images; null if gone.
+  readImageFile(filePath) {
+    try {
+      const root = path.resolve(app.getPath('userData'), 'images')
+      const abs = path.resolve(filePath)
+      if (!abs.startsWith(root + path.sep)) return null
+      const ext = path.extname(abs).slice(1).toLowerCase()
+      const mime = ext === 'jpg' ? 'jpeg' : ext === 'svg' ? 'svg+xml' : ext
+      return `data:image/${mime};base64,${fs.readFileSync(abs).toString('base64')}`
+    } catch (_) {
+      return null
+    }
+  },
+  // Media attachments (src/shared/media.ts): userData/media/<ref>.
+  storeMediaFile,
+  removeMediaFile,
   // Best-effort delete of a stored image file (already-gone files are fine).
   removeImageFile(filePath) {
     try {
@@ -84,6 +108,35 @@ export function registerHandlers(ipcMain, _app, dialog) {
       const { filePath } = unwrapRequest(raw).data || {}
       if (!filePath || !fs.existsSync(filePath)) return { success: false, error: 'missing' }
       return { success: true, data: fs.readFileSync(filePath) } // Buffer → Uint8Array in renderer
+    } catch (err) {
+      return { success: false, error: err.message }
+    }
+  })
+
+  // ── media:openDialog — pick audio / video / PDF files (several at once) ────
+  ipcMain.handle('media:openDialog', async () => {
+    try {
+      const result = await dialog.showOpenDialog({
+        properties: ['openFile', 'multiSelections'],
+        filters: mediaDialogFilters()
+      })
+      if (result.canceled || !result.filePaths.length) return { success: true, data: [] }
+      const picks = await Promise.all(result.filePaths.map(describePick))
+      return { success: true, data: picks.filter(Boolean) }
+    } catch (err) {
+      return { success: false, error: err.message }
+    }
+  })
+
+  // ── media:openExternal — hand a stored attachment to the OS's default app
+  //    (codecs Chromium can't play). Only refs inside userData/media.
+  ipcMain.handle('media:openExternal', async (_event, raw) => {
+    try {
+      const { ref } = unwrapRequest(raw).data || {}
+      const p = mediaPath(ref)
+      if (!p || !fs.existsSync(p)) return { success: false, error: 'missing' }
+      const err = await shell.openPath(p)
+      return err ? { success: false, error: err } : { success: true, data: true }
     } catch (err) {
       return { success: false, error: err.message }
     }

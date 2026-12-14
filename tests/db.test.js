@@ -54,6 +54,8 @@ describe('Database initialization', () => {
     expect(data).toHaveProperty('scene_tags')
     expect(data).toHaveProperty('settings')
     expect(data).toHaveProperty('globalSettings')
+    expect(data).toHaveProperty('sources') // sources.ts (citations)
+    expect(data).toHaveProperty('media') // media.ts (audio / video / PDF attachments)
     expect(data).not.toHaveProperty('factions')
   })
 
@@ -1057,6 +1059,34 @@ describe('Tags & the entity_tags join', () => {
     const rows = channelHandlers['entity_tags:getAll'](db)
     expect(rows).toHaveLength(1)
     expect(rows[0]).toMatchObject({ entity_id: personId, tag_id: tag.id })
+  })
+
+  it('persons:create with tag_ids tags the newcomer in the same undo step', () => {
+    initDB()
+    const { db } = getDB()
+    const tag = channelHandlers['tags:create'](db, { label: 'Chicago' }, handlerEnv)
+    db.tags.foreign = { ...tag, id: 'foreign', project_id: 'another-project' }
+    const before = Object.keys(db.entity_tags).length
+
+    const person = channelHandlers['persons:create'](
+      db,
+      { name: 'Nora', tag_ids: [tag.id, tag.id, 'missing', 'foreign'] },
+      handlerEnv
+    )
+    expect(person.entity_tags).toHaveLength(1)
+    expect(person.entity_tags[0]).toMatchObject({ entity_id: person.id, tag_id: tag.id })
+    const rows = Object.values(db.entity_tags).filter((r) => r.entity_id === person.id)
+    expect(rows.map((r) => r.tag_id)).toEqual([tag.id])
+    expect(Object.keys(db.entity_tags)).toHaveLength(before + 1)
+
+    channelHandlers['history:undo'](db, {}, handlerEnv)
+    expect(db.persons[person.id]).toBeUndefined()
+    expect(Object.values(db.entity_tags).some((r) => r.entity_id === person.id)).toBe(false)
+    expect(Object.keys(db.entity_tags)).toHaveLength(before)
+
+    // Without tag_ids the reply keeps its old shape.
+    const plain = channelHandlers['persons:create'](db, { name: 'Plain' }, handlerEnv)
+    expect(plain.entity_tags).toBeUndefined()
   })
 
   it('entity_tags:remove deletes the pair and leaves other joins alone', () => {
@@ -2159,5 +2189,61 @@ describe('projects:fingerprints (the family fingerprint)', () => {
     const { WRITE_CHANNELS, UNDOABLE_CHANNELS } = await import('../src/shared/dbCore')
     expect(WRITE_CHANNELS.has('projects:fingerprints')).toBe(false)
     expect([...UNDOABLE_CHANNELS].includes('projects:fingerprints')).toBe(false)
+  })
+})
+
+describe('Media attachments table (shared/media.ts)', () => {
+  it('adds an empty media table to an old file without touching other data', () => {
+    fs.mkdirSync(path.join(tmpDir, 'db'), { recursive: true })
+    initDB()
+    const before = getDB().db
+    delete before.media
+    fs.writeFileSync(path.join(tmpDir, 'db', 'familytree.json'), JSON.stringify(before))
+    vi.resetModules()
+    return import('../src/main/db.js').then((mod2) => {
+      mod2.initDB()
+      const db2 = mod2.getDB().db
+      expect(db2.media).toEqual({})
+      expect(channelHandlers['media:getAll'](db2, {}, handlerEnv)).toEqual([])
+    })
+  })
+})
+
+// ─────────────────────────────────────────────────────────────────────────────
+describe('Trait timeframes (shared/timeframes.ts + timeframeOps.ts)', () => {
+  it('a history persists, survives a reload and keeps old files working', async () => {
+    initDB()
+    const { db, save } = getDB()
+    const pid = db.activeProjectId
+    const person = Object.values(db.persons).find((p) => p.project_id === pid)
+    const occ = Object.values(db.field_defs).find(
+      (d) => d.project_id === pid && d.sys === 'occupation'
+    )
+    // an old file: every row timeless, one per (person, trait) — unchanged
+    expect(Object.values(db.field_values).every((v) => v.timeframe == null)).toBe(true)
+    channelHandlers['fields:updateDef'](db, { id: occ.id, has_timeframe: true }, handlerEnv)
+    channelHandlers['fields:setHistory'](
+      db,
+      {
+        personId: person.id,
+        fieldId: occ.id,
+        entries: [
+          { value: 'Apprentice', timeframe: { from: yearDate(1880), to: yearDate(1886) } },
+          { value: 'Smith', timeframe: { from: yearDate(1886), to: null } }
+        ]
+      },
+      handlerEnv
+    )
+    save()
+    vi.resetModules()
+    const mod = await import('../src/main/db.js')
+    mod.initDB()
+    const again = mod.getDB().db
+    const rows = Object.values(again.field_values).filter(
+      (v) => v.person_id === person.id && v.field_id === occ.id
+    )
+    expect(rows.map((r) => r.value).sort()).toEqual(['Apprentice', 'Smith'])
+    expect(again.persons[person.id].occupation).toBe('Smith')
+    expect(again.field_defs[occ.id].has_timeframe).toBe(true)
   })
 })

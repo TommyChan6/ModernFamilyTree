@@ -82,6 +82,9 @@ export function useGraphAnimation(ctx) {
   //               so the layout resolves as a wave instead of all at once
   //   staggerBy — (node) => scalar ranking a node's place in that wave (e.g.
   //               target Y for a top-down cascade, distance for a radial bloom)
+  //   path      — (node, start, end, t) => {x, y}: a custom route (the Fan's
+  //               sweep round its hub); default = a straight line
+  //   fit       — the positions the camera fits (default: every target)
   function animateToPositionsWithReset(targets, onDone, opts = {}) {
     cancelAnimation()
     // An undo/redo restore (ctx.historyRestore, set by the caller for one
@@ -90,10 +93,15 @@ export function useGraphAnimation(ctx) {
     const restore = !!ctx.historyRestore
     ctx.historyRestore = false
     if (restore) opts = { duration: 420, ease: d3.easeCubicInOut }
+    // Graph lanes (useGraphLanes): with lanes on, every glide lands on them —
+    // refresh, arrange, entering the layout, Birth re-seats. A history restore
+    // is exact already (its memento was taken on lanes, or with them off).
+    else if (ctx.laneSnap) targets = ctx.laneSnap(targets)
     const keepCamera = restore || !!opts.keepCamera
     const duration = opts.duration ?? 500
     const ease = opts.ease ?? d3.easeCubicOut
     const stagger = opts.stagger ?? 0
+    const path = restore ? null : opts.path || null
     const startPos = {}
     ctx.nodesData.forEach((n) => {
       startPos[n.id] = { x: n.x, y: n.y }
@@ -127,7 +135,7 @@ export function useGraphAnimation(ctx) {
       ctx.transform.sy = 1
     }
     const pad = 60
-    const tVals = Object.values(targets)
+    const tVals = Object.values(opts.fit || targets)
     const endXs = tVals.map((t) => t.x),
       endYs = tVals.map((t) => t.y)
     const x0 = (endXs.length ? Math.min(...endXs) : 0) - pad,
@@ -156,8 +164,14 @@ export function useGraphAnimation(ctx) {
         if (!s || !e) return
         const local = Math.min(1, Math.max(0, (elapsed - (delay[n.id] || 0)) / duration))
         const t = ease(local)
-        n.x = s.x + (e.x - s.x) * t
-        n.y = s.y + (e.y - s.y) * t
+        if (path) {
+          const p = path(n, s, e, t)
+          n.x = p.x
+          n.y = p.y
+        } else {
+          n.x = s.x + (e.x - s.x) * t
+          n.y = s.y + (e.y - s.y) * t
+        }
         n.fx = n.x
         n.fy = n.y
       })

@@ -148,9 +148,9 @@ describe('sceneSeed', () => {
     tag('5', 'Computed', 'House', { source: 'derived' })
   ]
 
-  it('lists types by size then name, untyped last, ignoring derived tags', () => {
+  it('lists types by size then name, untyped last, smart tags included', () => {
     expect(typeChoices(tags)).toEqual([
-      { type: 'House', count: 2 },
+      { type: 'House', count: 3 },
       { type: 'Order', count: 1 },
       { type: '', count: 1 }
     ])
@@ -164,6 +164,7 @@ describe('sceneSeed', () => {
   it('pulls in the selected types, grouped by type then name, untyped last', () => {
     const picked = tagsForTypes(tags, new Set(['', 'House', 'Order']))
     expect(picked.map((t) => t.label)).toEqual([
+      'Computed',
       'Lannisters',
       'Starks',
       'Night’s Watch',
@@ -171,9 +172,9 @@ describe('sceneSeed', () => {
     ])
   })
 
-  it('selects nothing when nothing is selected, and never a derived tag', () => {
+  it('selects nothing when nothing is selected; smart tags are placeable too', () => {
     expect(tagsForTypes(tags, new Set())).toEqual([])
-    expect(tagsForTypes(tags, new Set(['House'])).map((t) => t.id)).toEqual(['2', '1'])
+    expect(tagsForTypes(tags, new Set(['House'])).map((t) => t.id)).toEqual(['5', '2', '1'])
   })
 })
 

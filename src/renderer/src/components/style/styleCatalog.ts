@@ -22,8 +22,8 @@ export interface StyleChapter {
   /** Setting keys this chapter owns (for tuned dots + chapter reset). */
   keys?: string[]
   source?: StyleSource
-  /** Program-mode gate: only shown when store.caps.style equals this. */
-  cap?: 'full'
+  /** Program-mode gate: 'full' = Advanced only; 'basic' = Standard and up. */
+  cap?: 'full' | 'basic'
 }
 
 export interface StyleEntry {
@@ -35,10 +35,124 @@ export interface StyleEntry {
   labelKey: string
   /** Extra search words (English; the translated label is searched too). */
   words?: string
+  /** Program-mode gate for a single control ('full' = Advanced only). */
+  cap?: 'full'
 }
 
 /** The view ids the icon rail can show, in rail order (for the reach strip). */
 export const RAIL_VIEWS = ['graph', 'directory', 'relationships', 'timeline', 'groups', 'map']
+
+/**
+ * The graph's Physics chapter: the Organic layout's forces, in display order.
+ * `advanced` rows need Advanced mode (Standard gets the lighter set); `demo`
+ * names the explainer picture (style/PhysicsDemo.vue); `format` how the value
+ * reads (pct | times | px | abs | raw).
+ */
+export interface PhysicsControl {
+  key: string
+  labelKey: string
+  helpKey: string
+  min: number
+  max: number
+  step: number
+  def: number
+  format: 'pct' | 'times' | 'px' | 'abs' | 'raw'
+  demo: string
+  advanced?: boolean
+  words: string
+}
+const PH = 'physics.'
+export const PHYSICS_CONTROLS: PhysicsControl[] = [
+  {
+    key: 'centerGravity',
+    labelKey: PH + 'gravity',
+    helpKey: PH + 'help.gravity',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    def: 0,
+    format: 'pct',
+    demo: 'gravity',
+    words: 'centre center gravity pull middle compact force'
+  },
+  {
+    key: 'linkDistance',
+    labelKey: 'graphStyle.labels.linkDistance',
+    helpKey: PH + 'help.linkDistance',
+    min: 60,
+    max: 300,
+    step: 5,
+    def: 160,
+    format: 'raw',
+    demo: 'linkDistance',
+    words: 'spacing length layout force'
+  },
+  {
+    key: 'genPull',
+    labelKey: PH + 'genPull',
+    helpKey: PH + 'help.genPull',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    def: 0,
+    format: 'pct',
+    demo: 'genPull',
+    words: 'generation rows top bottom alignment hierarchy force'
+  },
+  {
+    key: 'linkStrength',
+    labelKey: PH + 'linkStrength',
+    helpKey: PH + 'help.linkStrength',
+    min: 0.2,
+    max: 2,
+    step: 0.05,
+    def: 1,
+    format: 'times',
+    demo: 'linkStrength',
+    advanced: true,
+    words: 'stretch stretchiness spring stiffness elastic force'
+  },
+  {
+    key: 'chargeStrength',
+    labelKey: 'graphStyle.labels.repulsion',
+    helpKey: PH + 'help.repulsion',
+    min: -800,
+    max: -50,
+    step: 10,
+    def: -380,
+    format: 'abs',
+    demo: 'repulsion',
+    advanced: true,
+    words: 'charge push apart layout force'
+  },
+  {
+    key: 'collidePad',
+    labelKey: PH + 'collidePad',
+    helpKey: PH + 'help.collidePad',
+    min: 0,
+    max: 80,
+    step: 2,
+    def: 30,
+    format: 'px',
+    demo: 'collide',
+    advanced: true,
+    words: 'collision padding overlap gap room force'
+  },
+  {
+    key: 'clusterStrength',
+    labelKey: PH + 'clusterStrength',
+    helpKey: PH + 'help.clusterStrength',
+    min: 0,
+    max: 1,
+    step: 0.05,
+    def: 0.5,
+    format: 'pct',
+    demo: 'cluster',
+    advanced: true,
+    words: 'tag cluster group neighbourhood neighborhood pull force'
+  }
+]
+const PHYSICS_KEYS = PHYSICS_CONTROLS.map((c) => c.key)
 
 export const APP_CHAPTERS: StyleChapter[] = [
   { id: 'theme', icon: 'sun-moon', labelKey: 'styleStudio.chapters.theme' },
@@ -54,6 +168,10 @@ export const APP_CHAPTERS: StyleChapter[] = [
       'parentChildColor',
       'spouseColor',
       'adoptedColor',
+      'parentSides',
+      'fatherColor',
+      'motherColor',
+      'parentSideFade',
       'dynamicsWarm',
       'dynamicsCold'
     ]
@@ -64,9 +182,19 @@ export const APP_CHAPTERS: StyleChapter[] = [
   { id: 'auras', icon: 'sparkles', labelKey: 'styleStudio.chapters.auras' }
 ]
 
+/** The Surface chapter's settings (graph and timeline alike; lib/surfaces). */
+export const SURFACE_KEYS = ['backdrop', 'backdropGrain', 'backdropRelief', 'backdropFrame']
+
 export const VIEW_CHAPTERS: Record<string, StyleChapter[]> = {
   graph: [
     { id: 'looks', icon: 'wand-sparkles', labelKey: 'styleStudio.chapters.looks' },
+    {
+      id: 'surface',
+      icon: 'layers',
+      labelKey: 'styleStudio.chapters.surface',
+      source: 'graph',
+      keys: SURFACE_KEYS
+    },
     {
       id: 'nodes',
       icon: 'circle-dot',
@@ -82,7 +210,8 @@ export const VIEW_CHAPTERS: Record<string, StyleChapter[]> = {
         'showLabels',
         'showAge',
         'glowOnHover',
-        'starTwinkle'
+        'starTwinkle',
+        'highlightBreath'
       ]
     },
     {
@@ -126,12 +255,19 @@ export const VIEW_CHAPTERS: Record<string, StyleChapter[]> = {
       icon: 'atom',
       labelKey: 'styleStudio.chapters.physics',
       source: 'graph',
-      keys: ['linkDistance', 'chargeStrength'],
-      cap: 'full'
+      keys: PHYSICS_KEYS,
+      cap: 'basic'
     }
   ],
   timeline: [
     { id: 'looks', icon: 'wand-sparkles', labelKey: 'styleStudio.chapters.looks' },
+    {
+      id: 'surface',
+      icon: 'layers',
+      labelKey: 'styleStudio.chapters.surface',
+      source: 'timeline',
+      keys: SURFACE_KEYS
+    },
     {
       id: 'lines',
       icon: 'spline',
@@ -205,11 +341,48 @@ export function hasViewStyle(view: string): boolean {
 /** The chapters a layer shows, after the program-mode gate. */
 export function chaptersFor(scope: string, capsStyle = 'full'): StyleChapter[] {
   const list = scope === 'app' ? APP_CHAPTERS : VIEW_CHAPTERS[scope] || []
-  return list.filter((c) => !c.cap || c.cap === capsStyle)
+  return list.filter(
+    (c) => !c.cap || c.cap === capsStyle || (c.cap === 'basic' && capsStyle === 'full')
+  )
+}
+
+/** Is a single control visible at this program mode? */
+export function entryVisible(e: StyleEntry, capsStyle = 'full'): boolean {
+  return !e.cap || e.cap === capsStyle
 }
 
 const G = 'graphStyle.labels.'
 const TL = 'timeline.style.'
+const SF = 'styleStudio.surface.'
+
+/** The Surface chapter's controls, the same in the graph and the timeline. */
+function surfaceEntries(scope: string): StyleEntry[] {
+  return [
+    {
+      scope,
+      chapter: 'surface',
+      key: 'backdrop',
+      labelKey: 'styleStudio.chapters.surface',
+      words:
+        'background material texture paper papyrus silk bamboo stone marble slate bronze clay wood stele tablet board'
+    },
+    { scope, chapter: 'surface', key: 'backdropGrain', labelKey: SF + 'texture', words: 'grain' },
+    {
+      scope,
+      chapter: 'surface',
+      key: 'backdropRelief',
+      labelKey: SF + 'carving',
+      words: 'carve carved relief engrave engraved chisel emboss deboss incised'
+    },
+    {
+      scope,
+      chapter: 'surface',
+      key: 'backdropFrame',
+      labelKey: SF + 'frame',
+      words: 'border edge'
+    }
+  ]
+}
 
 /** Every control the studio renders, for search. Labels reuse the keys the
  *  controls already display, so search reads exactly like the panel. */
@@ -274,6 +447,34 @@ export const STYLE_ENTRIES: StyleEntry[] = [
   {
     scope: 'app',
     chapter: 'palette',
+    key: 'parentSides',
+    labelKey: 'graphLooks.sides.toggle',
+    words: 'mother father parent side maternal paternal lineage line colour color'
+  },
+  {
+    scope: 'app',
+    chapter: 'palette',
+    key: 'fatherColor',
+    labelKey: 'graphLooks.sides.father',
+    words: 'father paternal parent side line colour color'
+  },
+  {
+    scope: 'app',
+    chapter: 'palette',
+    key: 'motherColor',
+    labelKey: 'graphLooks.sides.mother',
+    words: 'mother maternal parent side line colour color'
+  },
+  {
+    scope: 'app',
+    chapter: 'palette',
+    key: 'parentSideFade',
+    labelKey: 'graphLooks.sides.fade',
+    words: 'gradient fade child parent side line'
+  },
+  {
+    scope: 'app',
+    chapter: 'palette',
     key: 'dynamicsWarm',
     labelKey: 'sentiment.style.warm',
     words: 'dynamics sentiment feeling warm love lens colour color'
@@ -328,6 +529,14 @@ export const STYLE_ENTRIES: StyleEntry[] = [
     labelKey: 'graphStyle.groups.themes',
     words: 'preset look'
   },
+  ...surfaceEntries('graph'),
+  {
+    scope: 'graph',
+    chapter: 'surface',
+    key: 'bgImage',
+    labelKey: 'graphLooks.bg.title',
+    words: 'image picture photo background map wallpaper upload place blend opacity'
+  },
   { scope: 'graph', chapter: 'nodes', key: 'nodeShape', labelKey: G + 'shape' },
   {
     scope: 'graph',
@@ -354,6 +563,13 @@ export const STYLE_ENTRIES: StyleEntry[] = [
   },
   { scope: 'graph', chapter: 'nodes', key: 'showAge', labelKey: G + 'showAge' },
   { scope: 'graph', chapter: 'nodes', key: 'glowOnHover', labelKey: G + 'glowOnHover' },
+  {
+    scope: 'graph',
+    chapter: 'nodes',
+    key: 'highlightBreath',
+    labelKey: 'graphLooks.breath.toggle',
+    words: 'highlight ring breathe breathing pulse border glow animate'
+  },
   {
     scope: 'graph',
     chapter: 'nodes',
@@ -415,20 +631,14 @@ export const STYLE_ENTRIES: StyleEntry[] = [
     words: 'perspective 3d board'
   },
   { scope: 'graph', chapter: 'camera', key: 'tiltYaw', labelKey: G + 'tiltYaw', words: 'rotate' },
-  {
+  ...PHYSICS_CONTROLS.map((c): StyleEntry => ({
     scope: 'graph',
     chapter: 'physics',
-    key: 'linkDistance',
-    labelKey: G + 'linkDistance',
-    words: 'layout force'
-  },
-  {
-    scope: 'graph',
-    chapter: 'physics',
-    key: 'chargeStrength',
-    labelKey: G + 'repulsion',
-    words: 'layout force'
-  },
+    key: c.key,
+    labelKey: c.labelKey,
+    words: c.words,
+    ...(c.advanced ? { cap: 'full' as const } : {})
+  })),
   // ── timeline ──
   {
     scope: 'timeline',
@@ -437,6 +647,7 @@ export const STYLE_ENTRIES: StyleEntry[] = [
     labelKey: 'styleStudio.chapters.looks',
     words: 'preset'
   },
+  ...surfaceEntries('timeline'),
   {
     scope: 'timeline',
     chapter: 'lines',

@@ -410,6 +410,7 @@ import { useMainStore } from '../../store/index.js'
 import { ageOf, isDeceased } from './peopleLayout.js'
 import UiIcon from '../ui/UiIcon.js'
 import { personLabel } from './personLabel'
+import { yearText } from '../../lib/yearText'
 import { useThumbnail } from './useThumbnail.js'
 import { useI18n } from '../../i18n'
 import { relTypeLabel, relRoleLabel, defaultNameLabel } from '../../lib/dataLabels'
@@ -504,6 +505,10 @@ const entryLabel = (i, total) =>
 // A DateValue honouring precision, like codexLayout's prettyDate().
 function localDate(d) {
   if (!d || d.year == null || !Number.isFinite(Number(d.year))) return ''
+  // custom calendars: the project's display calendar speaks for every date
+  if (store.calendars.length || (d.calendar && d.calendar !== 'gregorian')) {
+    return store.displayDate(d).text
+  }
   const y = Number(d.year)
   const year = y < 0 ? t('directory.codex.date.bce', { y: -y }) : String(y)
   const months = t('directory.codex.date.months')
@@ -811,8 +816,8 @@ function buildEntry(p, i) {
         : t('directory.codex.ageLiving', { n: age })
   let caption = t('directory.codex.captionUnrecorded')
   if (age != null) {
-    const from = p.birth?.year
-    const to = dead ? p.death?.year : ry
+    const from = p.birth?.year != null ? yearText(p.birth) : null
+    const to = dead ? (p.death?.year != null ? yearText(p.death) : null) : ry
     caption = t('directory.codex.caption', {
       from: from ?? '?',
       to: dead ? (to ?? '?') : t('directory.codex.now'),
@@ -823,7 +828,8 @@ function buildEntry(p, i) {
 
   // Seal
   const by = p.birth?.year
-  const year = by == null ? '?' : by < 0 ? `${-by}` : String(by)
+  const year =
+    by == null ? '?' : store.calendars.length ? yearText(p.birth) : by < 0 ? `${-by}` : String(by)
   return {
     p,
     i,

@@ -17,7 +17,7 @@
     <div v-else class="afb-panel" @keydown.esc.stop="onEsc">
       <div v-if="!picked" class="afb-grid">
         <button
-          v-for="(m, i) in FIELD_TYPE_META"
+          v-for="(m, i) in typeChoices"
           :key="m.type"
           type="button"
           class="afb-type"
@@ -76,13 +76,19 @@
 </template>
 
 <script setup>
-import { ref, watch, nextTick } from 'vue'
+import { ref, watch, nextTick, computed } from 'vue'
 import { FIELD_TYPE_META } from './fieldUi.js'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
+import { useMainStore } from '../../store/index.js'
 
 const emit = defineEmits(['create'])
 const { t } = useI18n()
+const store = useMainStore()
+// Calendar-pinned dates only once the project has a custom calendar.
+const typeChoices = computed(() =>
+  FIELD_TYPE_META.filter((m) => !m.needsCalendar || store.calendars.length > 0)
+)
 
 const open = ref(false)
 const picked = ref(null)

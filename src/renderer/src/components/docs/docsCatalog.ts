@@ -59,9 +59,23 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'people',
     chapter: 'start',
     icon: 'user-round',
-    sections: ['add', 'form', 'profile', 'delete'],
+    sections: ['add', 'form', 'profile', 'folders', 'delete'],
     related: ['relationships', 'traits', 'tags'],
     try: { action: 'newPerson' }
+  },
+  {
+    id: 'media',
+    chapter: 'start',
+    icon: 'paperclip',
+    sections: ['attach', 'play', 'manage', 'storage'],
+    related: ['people', 'chronicle', 'account']
+  },
+  {
+    id: 'lore',
+    chapter: 'start',
+    icon: 'book-open',
+    sections: ['write', 'links', 'read'],
+    related: ['people', 'traits', 'chronicle']
   },
   {
     id: 'relationships',
@@ -92,7 +106,7 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'graph',
     chapter: 'views',
     icon: 'graph',
-    sections: ['navigate', 'select', 'layouts', 'refresh', 'tilt'],
+    sections: ['navigate', 'select', 'layouts', 'fan', 'refresh', 'tilt', 'lanes'],
     related: ['graph-edit', 'scenes', 'style-studio'],
     try: { view: 'graph' }
   },
@@ -100,7 +114,7 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'graph-edit',
     chapter: 'views',
     icon: 'wand-sparkles',
-    sections: ['wheel', 'marquee', 'pin'],
+    sections: ['wheel', 'marquee', 'pin', 'shape'],
     related: ['graph', 'relationships', 'shortcuts'],
     try: { view: 'graph' }
   },
@@ -115,7 +129,7 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'timeline',
     chapter: 'views',
     icon: 'timeline',
-    sections: ['read', 'modes', 'edit', 'camera'],
+    sections: ['read', 'modes', 'edit', 'wheel', 'camera'],
     related: ['time-travel', 'chronicle', 'scenes'],
     try: { view: 'timeline' }
   },
@@ -123,7 +137,7 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'groups',
     chapter: 'views',
     icon: 'groups',
-    sections: ['what', 'zones', 'manage'],
+    sections: ['what', 'zones', 'manage', 'wheel'],
     related: ['tags', 'scenes', 'auras'],
     try: { view: 'groups' }
   },
@@ -174,7 +188,7 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'trace',
     chapter: 'insight',
     icon: 'route',
-    sections: ['how', 'read'],
+    sections: ['how', 'picker', 'read'],
     related: ['kinship', 'graph'],
     try: { view: 'graph' }
   },
@@ -193,6 +207,13 @@ export const DOC_TOPICS: DocTopic[] = [
     related: ['timeline', 'map', 'time-travel']
   },
   {
+    id: 'calendars',
+    chapter: 'insight',
+    icon: 'calendar-days',
+    sections: ['create', 'eras', 'dates', 'display', 'delete'],
+    related: ['chronicle', 'timeline', 'time-travel']
+  },
+  {
     id: 'dynamics',
     chapter: 'insight',
     icon: 'thermometer',
@@ -200,11 +221,35 @@ export const DOC_TOPICS: DocTopic[] = [
     related: ['rel-types', 'relationships']
   },
   {
+    id: 'sources',
+    chapter: 'insight',
+    icon: 'library',
+    sections: ['cite', 'confidence', 'library', 'lens', 'timeline'],
+    related: ['traits', 'relationships', 'timeline'],
+    try: { view: 'graph' }
+  },
+  {
     id: 'loops',
     chapter: 'insight',
     icon: 'orbit',
-    sections: ['what'],
+    sections: ['what', 'look'],
     related: ['graph', 'kinship']
+  },
+  {
+    id: 'anomalies',
+    chapter: 'insight',
+    icon: 'infinity',
+    sections: ['what', 'kinds', 'create', 'graph', 'timeline', 'age'],
+    related: ['graph', 'timeline', 'loops'],
+    try: { view: 'graph' }
+  },
+  {
+    id: 'tag-clusters',
+    chapter: 'insight',
+    icon: 'magnet',
+    sections: ['strip', 'layouts'],
+    related: ['tags', 'groups', 'physics'],
+    try: { view: 'graph' }
   },
   {
     id: 'fingerprint',
@@ -220,14 +265,14 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'traits',
     chapter: 'custom',
     icon: 'list-checks',
-    sections: ['what', 'kinds', 'slots', 'types'],
+    sections: ['what', 'kinds', 'slots', 'types', 'timeframes', 'reshape'],
     related: ['people', 'sheet', 'auras']
   },
   {
     id: 'tags',
     chapter: 'custom',
     icon: 'tags',
-    sections: ['what', 'types', 'filter'],
+    sections: ['what', 'types', 'filter', 'smart'],
     related: ['groups', 'auras', 'directory']
   },
   {
@@ -242,8 +287,16 @@ export const DOC_TOPICS: DocTopic[] = [
     id: 'style-studio',
     chapter: 'custom',
     icon: 'style',
-    sections: ['layers', 'chapters', 'search'],
+    sections: ['layers', 'chapters', 'surfaces', 'picture', 'sides', 'breath', 'search'],
     related: ['themes', 'auras', 'graph'],
+    try: { action: 'styleStudio' }
+  },
+  {
+    id: 'physics',
+    chapter: 'custom',
+    icon: 'atom',
+    sections: ['forces', 'help'],
+    related: ['style-studio', 'graph', 'tag-clusters'],
     try: { action: 'styleStudio' }
   },
   {

@@ -1,6 +1,7 @@
 // Pure functions for link/node styling — no D3 or store dependency
 
 import { lerpColorHex } from '../../../../shared/fields'
+import { parentOf, parentSideColors, sideLabel, sideOfParent, ADOPTED_SOFTEN } from './parentSides'
 
 /** Node fill. `t` is the trait system's gender_t (0..1 gradient position):
  *  when present it lerps maleColor→femaleColor, so a slider/selection in the
@@ -84,16 +85,29 @@ function bendHash(d) {
   return hash
 }
 
+// Which side a parent → child bond belongs to, from the parent's gender slot
+// (gender_t on the 0 = male … 1 = female gradient; parentSides.ts). Custom and
+// in-between genders count for the side they lean to; the exact middle and
+// unknown genders count for neither.
+function lineageSide(d, persons) {
+  if (d.type !== 'parent_child' && d.type !== 'adopted') return null
+  const parent = parentOf(d, (id) => persons?.find?.((p) => p.id === id))
+  return sideLabel(sideOfParent(parent))
+}
+
 export function isPaternal(d, persons) {
-  if (d.type !== 'parent_child' && d.type !== 'adopted') return false
-  const parent = persons.find((p) => p.id === d.person_a_id)
-  return parent && parent.gender === 'male'
+  return lineageSide(d, persons) === 'father'
 }
 
 export function isMaternal(d, persons) {
-  if (d.type !== 'parent_child' && d.type !== 'adopted') return false
-  const parent = persons.find((p) => p.id === d.person_a_id)
-  return parent && parent.gender === 'female'
+  return lineageSide(d, persons) === 'mother'
+}
+
+// The Lineage lens's colour: the palette's father / mother side colour
+// (Style Studio → Palette; '' = the gender colours), adoptive bonds softened.
+function lensColor(d, gs, side) {
+  const c = parentSideColors(gs)[side]
+  return d.type === 'adopted' ? lerpColorHex(c, gs.adoptedColor || c, ADOPTED_SOFTEN) : c
 }
 
 /** Statuses that mean "this relationship is over" — the edge renders faded
@@ -105,10 +119,8 @@ export const ENDED_STATUSES = new Set(['divorced', 'ended', 'estranged', 'resolv
 // sites, tests — the legacy trio behaves exactly as before.
 
 export function getLinkStroke(d, emph, gs, persons, def) {
-  if (emph === 'paternal' && isPaternal(d, persons))
-    return d.type === 'adopted' ? '#7bb8f0' : '#4a90d9'
-  if (emph === 'maternal' && isMaternal(d, persons))
-    return d.type === 'adopted' ? '#eda0c4' : '#d94a8a'
+  if (emph === 'paternal' && isPaternal(d, persons)) return lensColor(d, gs, 'father')
+  if (emph === 'maternal' && isMaternal(d, persons)) return lensColor(d, gs, 'mother')
   if (d.type === 'spouse') return gs.spouseColor
   if (d.type === 'adopted') return gs.adoptedColor
   // Registry types carry their own swatch ('' = legacy trio → Style panel).

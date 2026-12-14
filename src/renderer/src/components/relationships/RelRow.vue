@@ -41,20 +41,33 @@
 
       <!-- Connector -->
       <div class="rv-connector">
-        <button
-          type="button"
-          class="rv-conn-pill"
-          :class="{ toggleable: rel.type === 'spouse' }"
-          :title="rel.type === 'spouse' ? t('relsView.toggleMarried') : ''"
-          @click.stop="emit('pill', row())"
-        >
-          <span v-if="glyph" class="rv-glyph" aria-hidden="true">{{ glyph }}</span
-          >{{ connLabel(rel) }}
-        </button>
+        <div class="rv-conn-head">
+          <button
+            type="button"
+            class="rv-conn-pill"
+            :class="{ toggleable: rel.type === 'spouse' }"
+            :title="rel.type === 'spouse' ? t('relsView.toggleMarried') : ''"
+            @click.stop="emit('pill', row())"
+          >
+            <span v-if="glyph" class="rv-glyph" aria-hidden="true">{{ glyph }}</span
+            >{{ connLabel(rel) }}
+          </button>
+          <!-- where the bond is documented + how sure (sources/) -->
+          <span class="rv-cite" :class="{ has: cited }" @click.stop>
+            <CitationChips :ids="rel.source_ids || []" :confidence="rel.confidence ?? null" />
+            <CiteControl
+              v-if="!store.readOnly"
+              :source-ids="rel.source_ids || []"
+              :confidence="rel.confidence ?? null"
+              :label="connLabel(rel)"
+              @update="store.citeRelationship(rel.id, $event)"
+            />
+          </span>
+        </div>
         <div
           class="rv-track-wrap"
           aria-hidden="true"
-          :class="[rel.type, { divorced: rel.status === 'divorced' }]"
+          :class="[rel.type, { divorced: rel.status === 'divorced', unsure }]"
         >
           <!-- 红线: the red thread of fate, knotted (or cut, once ended) -->
           <svg
@@ -202,6 +215,9 @@ import { useI18n } from '../../i18n'
 import UiIcon from '../ui/UiIcon.js'
 import RelAvatar from './RelAvatar.vue'
 import { PERSON_ICON_PATH, useRelDisplay } from './relDisplay.js'
+import CitationChips from '../sources/CitationChips.vue'
+import CiteControl from '../sources/CiteControl.vue'
+import { isUncertain } from '../../../../shared/sources'
 
 const props = defineProps({
   rel: { type: Object, required: true },
@@ -231,6 +247,9 @@ function row() {
 }
 
 const directed = computed(() => isDirected(props.rel.type))
+// Citations + confidence (sources.ts): an uncertain bond's track runs dotted.
+const unsure = computed(() => isUncertain(props.rel.confidence))
+const cited = computed(() => !!props.rel.source_ids?.length || unsure.value)
 const glyph = computed(() => relGlyph(props.rel.type))
 const color = computed(() => meta(props.rel.type).color)
 // `--i` is only written while the entrance stagger plays: it is inherited by
@@ -418,6 +437,39 @@ const rowStyle = computed(() =>
 }
 .rv-track.dashed {
   background: repeating-linear-gradient(90deg, var(--rel-c) 0 6px, transparent 6px 11px);
+}
+/* Uncertain bond: round dots, never the ended / adopted dash. */
+.rv-track-wrap.unsure .rv-track {
+  height: 3px;
+  top: 4.5px;
+  background: radial-gradient(circle, var(--rel-c) 1.3px, transparent 1.6px) 0 50% / 6px 3px
+    repeat-x;
+  box-shadow: none;
+}
+.rv-conn-head {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+}
+.rv-cite {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.rv-cite :deep(.cc) {
+  margin-left: 2px;
+  vertical-align: middle;
+}
+/* An uncited, certain bond keeps a quiet row: the cite chip shows on hover. */
+.rv-cite:not(.has) :deep(.ctl.none) {
+  opacity: 0;
+  transition: opacity var(--dur-fast) ease;
+}
+.rv-row:hover .rv-cite :deep(.ctl.none),
+.rv-cite :deep(.ctl.none:focus-visible),
+.rv-cite :deep(.ctl.open) {
+  opacity: 1;
 }
 .rv-row:hover .rv-track {
   box-shadow: 0 0 8px color-mix(in srgb, var(--rel-c) 60%, transparent);

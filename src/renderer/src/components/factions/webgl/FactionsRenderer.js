@@ -24,6 +24,7 @@ const SPIN = (Math.PI * 2) / 14 // multi-faction arc orbit: one turn per 14s
 const TETHER_FLOW = 10 // dash drift, world units/s (the old fx-flow)
 const MORPH_IN = 0.75 // s — discs swell into membranes (with a damped wobble)
 const MORPH_OUT = 0.45 // s — membranes relax back into discs
+const SHIMMER_MS = 1100 // a smart tag's post-save sweep across its pill
 const PERSON_ICON_PATH =
   'M12 12.5c2.49 0 4.5-2.01 4.5-4.5S14.49 3.5 12 3.5 7.5 5.51 7.5 8s2.01 4.5 4.5 4.5zm0 2.25c-3 0-9 1.51-9 4.5V22h18v-2.75c0-2.99-6-4.5-9-4.5z'
 
@@ -485,24 +486,31 @@ export class FactionsRenderer {
       this.nodes.setStyle(i, {
         radius: NODE_R * scale,
         fill: this.ink ? inkNodePigment(this, meta.color) : rgb(meta.color),
-        border: this.ink
-          ? v.grabbed || v.selected
-            ? CINNABAR
-            : PAPER_RGB
-          : v.grabbed || v.selected
-            ? accentRGB
-            : surfaceRGB,
-        borderPx: v.selected ? 3.5 : 2.5,
+        // v.ring: an action-wheel mode's armed / anchored person (FactionsView)
+        border: v.ring
+          ? rgb(v.ring)
+          : this.ink
+            ? v.grabbed || v.selected
+              ? CINNABAR
+              : PAPER_RGB
+            : v.grabbed || v.selected
+              ? accentRGB
+              : surfaceRGB,
+        borderPx: v.ring || v.selected ? 3.5 : 2.5,
         borderA: 1,
         // ink: photo pins keep their roundel; everyone else is an ink blot
         opacity: this.ink && layer < 1 ? 0 : op,
         selected: false,
-        glow: v.grabbed && !this.ink ? 0.5 : 0,
+        glow: this.ink ? 0 : v.ring ? 0.6 : v.grabbed ? 0.5 : 0,
         avatar: layer >= 1 ? layer : 0
       })
       if (this.ink) {
         const seed = (hashStr(n.id) % 1000) / 41
-        const pig = v.grabbed || v.selected ? CINNABAR : inkNodePigment(this, meta.color)
+        const pig = v.ring
+          ? inkNodePigment(this, v.ring)
+          : v.grabbed || v.selected
+            ? CINNABAR
+            : inkNodePigment(this, meta.color)
         const bloom = a.start != null
         this.inkNodes.set(
           i,
@@ -761,13 +769,16 @@ export class FactionsRenderer {
       const pad = 12 * k * ps
       const isz = 13 * k * ps
       const iconW = iconPath(z.icon) ? isz + 6 * k * ps : 0
+      // A smart tag's group wears the wand before its count.
+      const wandW = z.smart ? 12 * k * ps + 5 * k * ps : 0
       let w = z.headerW * k * ps
+      let lw = 0
       if (showText) {
         ctx.font = `700 ${12 * k * ps}px ${font}`
-        const lw = ctx.measureText(z.label).width
+        lw = ctx.measureText(z.label).width
         ctx.font = `700 ${11 * k * ps}px ${font}`
         const cw = ctx.measureText(String(z.count)).width
-        w = pad + iconW + lw + 10 * k * ps + cw + pad
+        w = pad + iconW + lw + 10 * k * ps + wandW + cw + pad
       }
       const cs = worldToScreen(z.x, this.zoneTop(z) - 30 + 13, t) // pill centre
       const x = cs.x - w / 2,
@@ -786,12 +797,17 @@ export class FactionsRenderer {
       ctx.lineWidth = 1.4 * k
       roundRect(ctx, x, y, w, h, 13 * k * ps)
       ctx.stroke()
+      if (this._shimmer?.id === z.id) this._drawShimmer(ctx, x, y, w, h, 13 * k * ps, c)
       if (showText) {
         if (iconW) drawIcon(ctx, z.icon, x + pad + isz / 2, cs.y, isz, { color: z.color })
         ctx.font = `700 ${12 * k * ps}px ${font}`
         ctx.fillStyle = c.t1
         ctx.textAlign = 'left'
         ctx.fillText(z.label, x + pad + iconW, cs.y + 0.5)
+        if (wandW) {
+          const wx = x + pad + iconW + lw + 8 * k * ps + 6 * k * ps
+          drawIcon(ctx, 'wand-sparkles', wx, cs.y, 12 * k * ps, { color: c.accentText })
+        }
         ctx.font = `700 ${11 * k * ps}px ${font}`
         ctx.fillStyle = z.color
         ctx.textAlign = 'right'
@@ -901,7 +917,39 @@ export class FactionsRenderer {
     this.nodes.setView(this.width || 1, this.height || 1, t.k, 0, 0)
     this.renderer.render(this.scene, this.camera)
 
+    if (this._shimmer) {
+      // the post-save sweep: overlay-only frames until it has crossed
+      this._uiDirty = true
+      if (performance.now() - this._shimmer.start > SHIMMER_MS) this._shimmer = null
+      this.requestRedraw()
+    }
     if (this._tweening || entranceActive || this._ambient) this.requestRedraw()
+  }
+
+  /** One soft light sweep across a group's header pill (a smart tag's rule
+   *  was just saved). Overlay-only; skipped under reduced motion. */
+  shimmerZone(id) {
+    if (this._reduced || this.disposed) return
+    this._shimmer = { id, start: performance.now() }
+    this._uiDirty = true
+    this.requestRedraw()
+  }
+
+  _drawShimmer(ctx, x, y, w, h, r, c) {
+    const k = Math.min(1, (performance.now() - this._shimmer.start) / SHIMMER_MS)
+    const e = 1 - Math.pow(1 - k, 3)
+    const cx = x - w * 0.4 + w * 1.8 * e
+    const g = ctx.createLinearGradient(cx - w * 0.3, y, cx + w * 0.3, y + h)
+    g.addColorStop(0, 'rgba(255, 255, 255, 0)')
+    g.addColorStop(0.5, c.accent)
+    g.addColorStop(1, 'rgba(255, 255, 255, 0)')
+    ctx.save()
+    roundRect(ctx, x, y, w, h, r)
+    ctx.clip()
+    ctx.globalAlpha *= 0.3 * (1 - k * 0.6)
+    ctx.fillStyle = g
+    ctx.fillRect(x, y, w, h)
+    ctx.restore()
   }
 
   // ── Image export ────────────────────────────────────────────────────────────

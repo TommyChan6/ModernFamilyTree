@@ -5,6 +5,22 @@
       <span class="cs-eyebrow">{{ t('census.title') }}</span>
       <span class="cs-head-year">{{ snap.year }}</span>
       <button
+        v-if="physicalCount"
+        type="button"
+        class="cs-phys"
+        :class="{ on: physicalOn }"
+        :aria-pressed="physicalOn"
+        :title="
+          physicalOn
+            ? t('physicalAge.census.onTitle', { n: physicalCount })
+            : t('physicalAge.census.offTitle')
+        "
+        @click="togglePhysical"
+      >
+        <UiIcon name="hourglass" :size="12" />
+        <span>{{ t('physicalAge.census.label') }}</span>
+      </button>
+      <button
         type="button"
         class="cs-close"
         :title="t('census.close')"
@@ -238,6 +254,8 @@ import {
   agePyramid
 } from './censusMath'
 import UiIcon from '../ui/UiIcon.js'
+import { physicalSnapshot, physicalPyramid } from './physicalCensus'
+import { ageAt } from '../../../../shared/physicalAge'
 import { useI18n } from '../../i18n'
 
 const emit = defineEmits(['close'])
@@ -255,7 +273,28 @@ const range = computed(() => tt.range.value || { minYear: 0, maxYear: 1 })
 const censusYear = computed(() =>
   tt.active.value ? Math.floor(tt.year.value) : range.value.maxYear
 )
-const snap = computed(() => censusAt(index.value, censusYear.value))
+// Physical ages (shared/physicalAge.ts): bodies on their own clock count at
+// their body's age — per-viewer switch, only offered when someone ages so.
+const PHYS_KEY = 'familytree.census.physical'
+const physicalOn = ref(localStorage.getItem(PHYS_KEY) !== '0')
+const physicalCount = computed(() => store.worldlines.size)
+const usePhysical = computed(() => physicalOn.value && physicalCount.value > 0)
+function togglePhysical() {
+  physicalOn.value = !physicalOn.value
+  try {
+    localStorage.setItem(PHYS_KEY, physicalOn.value ? '1' : '0')
+  } catch {
+    /* private mode: the switch just doesn't stick */
+  }
+}
+function physAge(id, year) {
+  const w = store.worldlines.get(id)
+  return w ? ageAt(w, year) : null
+}
+const snap = computed(() => {
+  const s = censusAt(index.value, censusYear.value)
+  return usePhysical.value ? physicalSnapshot(index.value, s, store.worldlines.keys(), physAge) : s
+})
 
 // ── Number formatting (the UI locale) ────────────────────────────────────────
 const intFmt = computed(() => new Intl.NumberFormat(locale.value, { maximumFractionDigits: 0 }))
@@ -343,7 +382,10 @@ const genderTitle = computed(() => {
 })
 
 // ── Age pyramid (10-year bands, 90+ on top; O(living) per scrubbed year) ──────
-const pyramid = computed(() => agePyramid(index.value, censusYear.value))
+const pyramid = computed(() => {
+  const P = agePyramid(index.value, censusYear.value)
+  return usePhysical.value ? physicalPyramid(index.value, P, store.worldlines.keys(), physAge) : P
+})
 const pyrRows = computed(() => {
   const P = pyramid.value
   const gs = store.graphSettings
@@ -543,6 +585,37 @@ function clearBarHover() {
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--accent-text);
+}
+.cs-phys {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--ctl-xs, 24px);
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--t3);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background var(--dur, 0.18s) var(--ease-out, ease),
+    color var(--dur, 0.18s) var(--ease-out, ease),
+    border-color var(--dur, 0.18s) var(--ease-out, ease);
+}
+.cs-phys:hover {
+  color: var(--t1);
+  background: var(--hover);
+}
+.cs-phys.on {
+  color: var(--accent-text);
+  border-color: rgba(var(--accent-rgb), 0.45);
+  background: rgba(var(--accent-rgb), 0.1);
+}
+.cs-phys + .cs-close {
+  margin-left: 0;
 }
 .cs-close {
   margin-left: auto;

@@ -9,8 +9,10 @@ import {
   sanitizeLoopPrefs,
   spanningTree,
   loopHue,
-  MAX_GENERATIONS
+  MAX_GENERATIONS,
+  LOOP_TUNING
 } from '../src/renderer/src/components/graph/familyLoops'
+import { scallop } from '../src/renderer/src/components/graph/webgl/familyLoopsDraw.js'
 
 // Grandma Gm + Grandpa Gp → Mom (f), Uncle (m)
 // Mom + Dad → Dau (f, 1990), Son (m, 1985)
@@ -202,5 +204,95 @@ describe('family loops: prefs', () => {
       style: 'comet',
       scope: 'selection'
     })
+  })
+})
+
+describe('family loops: shapes, room and waist', () => {
+  const pair = [
+    { x: 0, y: 0, r: 10 },
+    { x: 200, y: 0, r: 10 }
+  ]
+  // half-height of the loop at the midpoint between the two people
+  const neckAt = (rings) => {
+    let h = 0
+    while (h < 60 && pointInRings(rings, 100, h + 0.5)) h += 0.5
+    return h
+  }
+
+  it('the waist slider thins and thickens the loop between two people', () => {
+    const thin = neckAt(loopOutline(pair, { pad: 10, waist: 0.1, smooth: 8 }))
+    const mid = neckAt(loopOutline(pair, { pad: 10, waist: 0.45, smooth: 8 }))
+    const thick = neckAt(loopOutline(pair, { pad: 10, waist: 1, smooth: 8 }))
+    expect(thin).toBeGreaterThan(0) // still one loop, never cut in two
+    expect(thin).toBeLessThan(mid)
+    expect(mid).toBeLessThan(thick)
+    expect(thick).toBeGreaterThan(18) // about as wide as around a person (r 10 + pad 10)
+    for (const w of [0, 0.1, 1]) {
+      const rings = loopOutline(pair, { pad: 10, waist: w, smooth: 8 })
+      expect(rings.filter((r) => Math.abs(ringArea(r)) > 100).length).toBe(1)
+    }
+  })
+
+  it('more room = a wider loop around each person', () => {
+    const near = loopOutline(pair, { pad: 6, waist: 0.45 })
+    const far = loopOutline(pair, { pad: 20, waist: 0.45 })
+    expect(pointInRings(near, -20, 0)).toBe(false)
+    expect(pointInRings(far, -20, 0)).toBe(true)
+  })
+
+  it('without a waist the outline is unchanged (tag clusters rely on it)', () => {
+    const a = loopOutline(pair, { pad: 12, bridge: 0.5 })
+    const b = loopOutline(pair, { pad: 12, bridge: 0.5, shape: 'round' })
+    expect(b).toEqual(a)
+  })
+
+  it('square shape wraps people in boxes joined by elbow connectors', () => {
+    const one = [{ x: 0, y: 0, r: 10 }]
+    // a rounded box (R 18) fills far more than the circle: ~1271 vs ~1018
+    const box = Math.abs(ringArea(loopOutline(one, { pad: 8, shape: 'square', smooth: 2 })[0]))
+    const disc = Math.abs(ringArea(loopOutline(one, { pad: 8 })[0]))
+    expect(box).toBeGreaterThan(disc * 1.15)
+    expect(box).toBeLessThan(36 * 36)
+    // parent above, child below and to the side: the connector turns a corner
+    const fam = [
+      { x: 0, y: 0, r: 10 },
+      { x: 160, y: 160, r: 10 }
+    ]
+    const sq = loopOutline(fam, { pad: 8, waist: 0.3, shape: 'square', smooth: 2 })
+    expect(pointInRings(sq, 0, 80)).toBe(true) // down from the parent
+    expect(pointInRings(sq, 80, 80)).toBe(true) // across at the midline
+    expect(pointInRings(sq, 160, 120)).toBe(true) // down to the child
+    expect(pointInRings(sq, 80, 40)).toBe(false) // no diagonal shortcut
+    const rd = loopOutline(fam, { pad: 8, waist: 0.3 })
+    expect(pointInRings(rd, 80, 80)).toBe(true) // round goes straight across
+    expect(pointInRings(rd, 0, 80)).toBe(false)
+  })
+
+  it('cloud scallops bulge outward and keep the loop closed', () => {
+    const [ring] = loopOutline([{ x: 0, y: 0, r: 10 }], { pad: 10 })
+    const cloud = scallop(ring, 8)
+    expect(cloud.length).toBeGreaterThan(ring.length)
+    let maxR = 0,
+      minR = Infinity
+    for (let i = 0; i < cloud.length; i += 2) {
+      const d = Math.hypot(cloud[i], cloud[i + 1])
+      maxR = Math.max(maxR, d)
+      minR = Math.min(minR, d)
+    }
+    expect(minR).toBeGreaterThan(19) // cusps stay on the original rim (r 20)
+    expect(maxR).toBeGreaterThan(21.5) // bumps stick out
+    expect(Math.sign(ringArea(cloud))).toBe(Math.sign(ringArea(ring)))
+  })
+
+  it('sanitizes shape and tuning prefs into range', () => {
+    const d = sanitizeLoopPrefs(null)
+    expect(d).toMatchObject({ shape: 'round', line: 1, room: 1, waist: LOOP_TUNING.waist.def })
+    const p = sanitizeLoopPrefs({ shape: 'cloud', style: 'haze', line: 99, room: -3, waist: 'x' })
+    expect(p.shape).toBe('cloud')
+    expect(p.style).toBe('haze')
+    expect(p.line).toBe(LOOP_TUNING.line.max)
+    expect(p.room).toBe(LOOP_TUNING.room.min)
+    expect(p.waist).toBe(LOOP_TUNING.waist.def)
+    expect(sanitizeLoopPrefs({ shape: 'hexagon' }).shape).toBe('round')
   })
 })

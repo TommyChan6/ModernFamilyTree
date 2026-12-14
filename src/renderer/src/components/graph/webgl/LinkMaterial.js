@@ -175,8 +175,10 @@ export function createLinkMaterial() {
       // Coverage of the main line for body id b (not brush). u = 0 … 1 along it.
       float bodyShape(int b, float y, float lw, float u, float xe, float aaW, float aaA) {
         if (b == 2) {
-          // dotted: round beads
-          float P = max(lw * 4.4, 4.0);
+          // dotted: round beads. A NEGATIVE dash length is a spacing multiplier
+          // (uncertain bonds stipple sparser per confidence step — sources.ts;
+          // packed into aDash so no attribute is added).
+          float P = max(lw * 4.4, 4.0) * (vDash.x < 0.0 ? -vDash.x : 1.0);
           float q = mod(mod(vArc - vFlow * uTime, P) + P, P) - P * 0.5;
           return edgeIn(lw * 1.15, length(vec2(q, y)), aaW);
         }
@@ -324,6 +326,22 @@ export function createLinkMaterial() {
         // Ragged, fibrous edge.
         float edgeN = (bNoise(vArc * 0.35 + vS * 3.1 + seed) - 0.5) * 0.16;
         float cover = w > 0.0 ? 1.0 - smoothstep(w - aaS, w + aaS, s + edgeN) : 0.0;
+        // Uncertain bonds (a NEGATIVE dash = spacing multiplier, sources.ts):
+        // spaced round ink dots 点, each a little different — never the ended
+        // bond's run of dabs. Packed into aDash, no attribute added.
+        if (vDash.x < 0.0) {
+          float P = max(lw * 3.4, 7.0) * -vDash.x;
+          float cell = floor(vArc / P);
+          float q = vArc - (cell + 0.5) * P;
+          float jit = bHash(cell * 1.37 + seed);
+          float r = lw * (0.72 + 0.26 * jit) * clamp(w, 0.55, 1.05);
+          float rough = (bNoise(atan(y, q) * 2.2 + cell * 5.1 + seed) - 0.5) * 0.22 * r;
+          float dd = length(vec2(q, y)) + rough;
+          float aaPx = aaS * lw;
+          cover = 1.0 - smoothstep(r - aaPx, r + aaPx, dd);
+          if (u < -0.02 || u > 1.02 || u > prog + 0.002) cover = 0.0;
+          dabA = 0.8 + 0.2 * jit;
+        }
         if (u < -0.02 || u > 1.02 || u > prog + 0.002) cover = 0.0;
 
         // ---- dry brush 飞白 ----

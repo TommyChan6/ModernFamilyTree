@@ -122,6 +122,24 @@ export function inkLinkColor(hex, role, mode, ended = false) {
 }
 
 /**
+ * A parent-side line colour (father / mother, parentSides.ts) in ink: on paper
+ * a mineral pigment — the side's hue ground into the ink, so blue fathers read
+ * as azurite and rose mothers as rouge while staying brushed ink; moonlit ink
+ * brightens it like any pigment. Other modes keep it.
+ */
+export function inkSideColor(hex, mode) {
+  if (mode === 'paper') {
+    const c = hexToRgb(hex)
+    const L = luminance(c)
+    // Deepen toward ink — a mineral pigment — but keep most of the hue: the
+    // father / mother sides must stay as far apart as the node washes.
+    return rgbToHex(mixRgb(hexToRgb(GRAPH_INK.ink), c, 0.74 + 0.16 * (1 - L)))
+  }
+  if (mode === 'moon') return inkLinkColor(hex, 'none', 'moon')
+  return hex
+}
+
+/**
  * A node's wash fill on rice paper: the gender / custom hue diluted into a pale
  * tinted wash (a little darker than the paper so the roundel reads). Moon and
  * light modes keep the preset fill.

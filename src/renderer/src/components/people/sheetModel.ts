@@ -6,6 +6,7 @@
 
 import type { DateValue, FieldDef } from '../../../../shared/types'
 import { coerceValue } from '../../../../shared/fields'
+import { loreExcerpt } from '../../../../shared/lore'
 import { format as formatDate, toOrdinal } from '../../../../shared/calendarMath'
 
 // ── Geometry ──────────────────────────────────────────────────────────────────
@@ -44,7 +45,8 @@ const TYPE_WIDTH: Record<string, number> = {
   select: 140,
   slider: 150,
   date: 120,
-  date_range: 170
+  date_range: 170,
+  markdown: 260 // lore pages: raw markdown in the cell editor, an excerpt on the grid
 }
 
 const TYPE_ALIGN: Record<string, SheetColumn['align']> = {
@@ -66,7 +68,8 @@ export const TYPE_GLYPH: Record<string, string> = {
   date: 'calendar',
   date_range: 'calendar-range',
   custom_date: 'calendar-days',
-  custom_date_range: 'calendar-range'
+  custom_date_range: 'calendar-range',
+  markdown: 'book-open'
 }
 
 /** Types the sheet can type into (custom_date* have no editor yet). */
@@ -233,6 +236,7 @@ export function parseCellText(def: FieldDef, text: string): ParseResult {
   const ok = (v: unknown): ParseResult => ({ ok: true, value: coerceValue(def, v) })
   switch (def.type) {
     case 'text':
+    case 'markdown':
       return ok(raw)
     case 'number':
     case 'slider': {
@@ -290,6 +294,7 @@ export function toCellText(def: FieldDef, value: unknown): string {
   if (value == null) return ''
   switch (def.type) {
     case 'text':
+    case 'markdown':
       return String(value)
     case 'boolean':
       return value === true ? 'TRUE' : value === false ? 'FALSE' : ''
@@ -327,6 +332,8 @@ export function sortKeyOf(def: FieldDef, value: unknown): SortKey {
   switch (def.type) {
     case 'text':
       return String(value).trim() || null
+    case 'markdown':
+      return loreExcerpt(value, 80) || null
     case 'boolean':
       return value === true ? 1 : 0
     case 'number':

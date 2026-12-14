@@ -28,6 +28,7 @@
 // a soft organic curve so social context stays visually distinct.
 
 import { linkCurvePoints } from './linkHelpers.js'
+import { samplePath, shapeSegments, fromFrame, blendFrom } from './linkPath'
 
 /** Tessellation used by BOTH the WebGL ribbon and the hover/click picker — a
  *  coarser picker polyline cuts the routed corners and misses the drawn line. */
@@ -449,9 +450,42 @@ function bezierRoute(d, segments) {
 
 // ── Entry point ──────────────────────────────────────────────────────────────
 
+// ── Hand-shaped links (break points) ─────────────────────────────────────────
+// A link the user shaped in Shape mode carries `d._shape = { pts: [[u, v, kind]…],
+// sharp: [σ…] }` (stamped by GraphCanvas.applyCurves from the scene's `curves`
+// map; chord-frame points like the bezier handles, σ = live corner sharpness).
+// It overrides every route for that one link and gets more samples
+// (linkSegments) so its bends and corners stay round. `d._morph = { from, k }`
+// (linkShapeEditor.js) slides the drawn line from a captured old shape while
+// an edit animates.
+
+/** Samples (segments) this link is drawn / picked with. */
+export function linkSegments(d) {
+  return d._shape ? shapeSegments(d._shape.pts.length) : LINK_SEGMENTS
+}
+
+function shapedRoute(d, segments, out) {
+  const S = xy(d.source),
+    T = xy(d.target)
+  const sh = d._shape
+  const ctrl = sh.pts.map((p) => fromFrame(S, T, p[0], p[1]))
+  const points = samplePath(S, T, ctrl, sh.sharp, segments, out || [])
+  return { points, control: points[segments - 1] }
+}
+
 /** Route a link according to gs.linkRoute. Drop-in replacement for
  *  linkCurvePoints(d, gs.lineCurvature, segments). */
 export function routePoints(d, gs, segments = 14, out = null) {
+  const r =
+    d._shape && typeof d.source === 'object'
+      ? shapedRoute(d, segments, out)
+      : autoRoute(d, gs, segments, out)
+  if (d._morph && typeof d.source === 'object')
+    blendFrom(r.points, d._morph.from, xy(d.source), xy(d.target), d._morph.k)
+  return r
+}
+
+function autoRoute(d, gs, segments, out) {
   // `out`: optional scratch the plain-curve routes fill instead of allocating.
   switch (gs.linkRoute) {
     case 'straight':

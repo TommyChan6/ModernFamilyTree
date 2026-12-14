@@ -404,7 +404,7 @@ const panelRef = ref(null)
 // Escape is handled by the capture-phase listener below.
 useModalA11y(panelRef)
 
-const LIMIT_KEYS = ['maxProjects', 'maxPersons', 'maxImages']
+const LIMIT_KEYS = ['maxProjects', 'maxPersons', 'maxImages', 'maxMedia']
 const FAQ = ['cancel', 'downgrade', 'secure', 'discounts']
 const ALL_PERKS = Object.keys(PERKS)
 

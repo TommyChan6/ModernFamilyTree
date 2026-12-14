@@ -49,7 +49,7 @@ describe('ValueIndex (batch trait writes)', () => {
     expect(a.db.persons[pid].occupation).toBe('Poet')
   })
 
-  it('removes every duplicate row and upserts the first, like the scans', () => {
+  it('removes every duplicate row and upserts the current one, like the scans', () => {
     const { db, env } = seeded()
     const pid = Object.keys(db.persons)[0]
     const def = Object.values(db.field_defs).find(
@@ -67,11 +67,13 @@ describe('ValueIndex (batch trait writes)', () => {
       (v) => v.person_id === pid && v.field_id === def.id
     )
     const index = buildValueIndex(db)
-    // the snapshot reads the LAST row, the upsert edits the FIRST
+    // the snapshot and the upsert both use the CURRENT row (timeframes.ts:
+    // equal rows → the later one), so a write edits what the snapshot shows
     recomputeSnapshots(db, [pid], index)
     expect(db.persons[pid].location).toBe('B')
     const row = upsertValue(db, env, pid, def.id, { value: 'C' }, index)
-    expect(row.id).toBe(first.id)
+    expect(row.id).toBe('dupB')
+    expect(first.id).not.toBe('dupB')
     expect(removeValue(db, pid, def.id, index)).toBe(true)
     expect(db.field_values.dupA).toBeUndefined()
     expect(db.field_values.dupB).toBeUndefined()

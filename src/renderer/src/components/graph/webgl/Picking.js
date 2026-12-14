@@ -1,5 +1,5 @@
 import { quadtree } from 'd3'
-import { routePoints, LINK_SEGMENTS } from '../linkRouting.js'
+import { routePoints, linkSegments } from '../linkRouting.js'
 
 // CPU picking. A d3.quadtree over node positions handles node hit-tests (rebuilt only when
 // positions settle); links use analytic point-to-polyline distance. This avoids a GPU
@@ -13,7 +13,8 @@ export class Picker {
     this._links = null // links array the cache was built for
     this._linkKey = ''
     this._linkDirty = true
-    this._pts = null // Float64Array: (SEG+1) xy samples per link
+    this._pts = null // Float64Array: xy samples, link j at [off[j], off[j+1])
+    this._off = null // Int32Array: per-link sample offsets
     this._box = null // Float64Array: minX, minY, maxX, maxY per link
   }
 
@@ -23,21 +24,31 @@ export class Picker {
   }
 
   _rebuildLinks(links, gs) {
-    const n = links.length,
-      P = LINK_SEGMENTS + 1
-    if (!this._pts || this._pts.length < n * P * 2) {
-      this._pts = new Float64Array(Math.ceil(n * 1.3 + 8) * P * 2)
-      this._box = new Float64Array(Math.ceil(n * 1.3 + 8) * 4)
+    // Variable samples per link (hand-shaped links carry more — linkSegments):
+    // link j's samples are xy pairs [off[j], off[j + 1]).
+    const n = links.length
+    if (!this._off || this._off.length < n + 1) this._off = new Int32Array(Math.ceil(n * 1.3) + 9)
+    const off = this._off
+    let total = 0
+    for (let j = 0; j < n; j++) {
+      off[j] = total
+      total += linkSegments(links[j]) + 1
     }
+    off[n] = total
+    if (!this._pts || this._pts.length < total * 2)
+      this._pts = new Float64Array(Math.ceil(total * 1.3 + 8) * 2)
+    if (!this._box || this._box.length < n * 4)
+      this._box = new Float64Array(Math.ceil(n * 1.3 + 8) * 4)
     const pts = this._pts,
       box = this._box
     for (let j = 0; j < n; j++) {
-      const { points } = routePoints(links[j], gs, LINK_SEGMENTS)
+      const P = off[j + 1] - off[j]
+      const { points } = routePoints(links[j], gs, P - 1)
       let x0 = Infinity,
         y0 = Infinity,
         x1 = -Infinity,
         y1 = -Infinity
-      const o = j * P * 2
+      const o = off[j] * 2
       for (let i = 0; i < P; i++) {
         const p = points[Math.min(i, points.length - 1)]
         pts[o + i * 2] = p.x
@@ -84,7 +95,7 @@ export class Picker {
       this._rebuildLinks(links, gs)
     const pts = this._pts,
       box = this._box,
-      P = LINK_SEGMENTS + 1
+      off = this._off
     let best = null,
       bestD = tol
     for (let j = 0; j < links.length; j++) {
@@ -96,7 +107,8 @@ export class Picker {
         wy > box[b + 3] + bestD
       )
         continue
-      const o = j * P * 2
+      const o = off[j] * 2,
+        P = off[j + 1] - off[j]
       for (let i = 0; i < P - 1; i++) {
         const k = o + i * 2
         const dist = segDistXY(wx, wy, pts[k], pts[k + 1], pts[k + 2], pts[k + 3])

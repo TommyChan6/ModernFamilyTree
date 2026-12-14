@@ -3,20 +3,14 @@
        headline, arch & DNA) / a no-connection notice. Host-agnostic: the
        Timeline mounts it; the graph's own copy predates it. -->
   <Transition name="pathcard">
-    <div v-if="anchorId && !info" key="armed" class="path-card path-armed">
-      <span class="path-armed-beacon"></span>
-      <span class="path-armed-name">{{ personName(anchorId) }}</span>
-      <span class="path-armed-hint">{{ armedHint || t('kinship.trace.armedHint') }}</span>
-      <button
-        type="button"
-        class="path-close"
-        :title="t('kinship.trace.cancelEsc')"
-        :aria-label="t('dialog.cancel')"
-        @click="emit('close')"
-      >
-        <UiIcon name="x" :size="14" />
-      </button>
-    </div>
+    <TracePicker
+      v-if="anchorId && !info"
+      key="armed"
+      :anchor-id="anchorId"
+      :hint="armedHint"
+      @pick="emit('trace-to', $event)"
+      @close="emit('close')"
+    />
     <div v-else-if="info && info.none" key="none" class="path-card path-none">
       <UiIcon class="path-none-icon" name="satellite" :size="16" />
       <span>
@@ -93,6 +87,7 @@ import { computed } from 'vue'
 import { useMainStore } from '../../store/index.js'
 import { nodeColor } from '../graph/linkHelpers.js'
 import KinshipCard from './KinshipCard.vue'
+import TracePicker from './TracePicker.vue'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { relRoleLabel, relTypeLabel } from '../../lib/dataLabels'
@@ -105,7 +100,7 @@ const props = defineProps({
   /** Overrides the default (translated) armed hint. */
   armedHint: { type: String, default: '' }
 })
-const emit = defineEmits(['close', 'pick'])
+const emit = defineEmits(['close', 'pick', 'trace-to'])
 const store = useMainStore()
 const { t } = useI18n()
 
@@ -335,35 +330,6 @@ const hops = computed(() => {
   color: var(--t1);
   background: var(--hover);
 }
-.path-armed {
-  padding-right: 40px;
-}
-.path-armed-beacon {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--accent);
-  flex-shrink: 0;
-  animation: beacon 1.4s ease-out infinite;
-}
-@keyframes beacon {
-  0% {
-    box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 65%, transparent);
-  }
-  100% {
-    box-shadow: 0 0 0 12px transparent;
-  }
-}
-.path-armed-name {
-  font-size: 13px;
-  font-weight: 700;
-  color: var(--t1);
-  white-space: nowrap;
-}
-.path-armed-hint {
-  font-size: 12.5px;
-  color: var(--t2);
-}
 .path-none {
   font-size: 12.5px;
   color: var(--t2);
@@ -402,8 +368,7 @@ const hops = computed(() => {
   .path-title-icon,
   .path-person,
   .path-via,
-  .path-via-line,
-  .path-armed-beacon {
+  .path-via-line {
     animation: none;
   }
 }

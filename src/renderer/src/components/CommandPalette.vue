@@ -169,7 +169,40 @@ const commands = computed(() => {
       keys: 'Alt+N',
       run: () => store.openForm()
     })
+    list.push({
+      id: 'new-anomaly',
+      icon: 'sparkles',
+      label: t('anomalies.new'),
+      keywords: [t('anomalies.title'), t('anomalies.give')],
+      run: () => store.openAnomalyEditor({})
+    })
   }
+  // Custom calendars (components/calendars/CalendarEditor.vue)
+  list.push({
+    id: 'calendars',
+    icon: 'calendar-days',
+    label: t('calendars.menu'),
+    keywords: [t('calendars.palette.keywords')],
+    run: () => store.openCalendars({})
+  })
+  // Sources & citations (components/sources/SourcesLibrary.vue)
+  list.push({
+    id: 'sources',
+    icon: 'library',
+    label: t('sources.library.open'),
+    keywords: [t('sources.library.title'), t('sources.palette.keywords')],
+    run: () => store.openSources({})
+  })
+  list.push({
+    id: 'certainty-lens',
+    icon: 'circle-dashed',
+    label: store.certaintyLens ? t('sources.lens.off') : t('sources.lens.on'),
+    keywords: [t('sources.lens.name'), t('sources.palette.lensKeywords')],
+    run: () => {
+      store.setCertaintyLens(!store.certaintyLens)
+      store.activeView = 'graph'
+    }
+  })
   if (!store.readOnly && a.undo && store.historyStatus.canUndo) {
     list.push({
       id: 'undo',

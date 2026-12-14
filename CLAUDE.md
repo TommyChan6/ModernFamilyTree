@@ -347,6 +347,22 @@ current-era chip + track stripes on the Time slider. Dated events stretch the
 Timeline axis (`computeTimelineLayout` `extraYears`). Not yet in `supabase.ts`
 (the store treats a failed load as an empty chronicle). Tests:
 `tests/chronicle.test.js`.
+**Directory folders** (`src/shared/folders.ts` + the `folders:*` channels; UI = the right
+dock's Directory roster `RightSidebar.vue`, pure rows/drop math in
+`components/roster/rosterTree.ts`, verbs in `lib/menus.ts` — `folderMenu`,
+`moveToFolderEntry` in every person/selection menu): a project-scoped folder TREE
+(`Folder.parent_id`, ≤ `FOLDER_DEPTH_MAX` deep, dense sibling `sort`) whose
+`person_ids` file each person in at most ONE folder (none = "Unfiled"). Organising only —
+membership lives on the folder, never on Person, so filing someone doesn't touch
+`store.persons` or wake the canvases. Every write answers with the project's whole folder
+list (`store.folders`, adopted via `adoptRows`); undoable (history.ts snapshots them);
+deleting a folder moves its people + subfolders up a level; person delete drops them
+(`unfile`); copy/export/import remap ids (`repairFolders` on import);
+`persons:create` takes an optional `folder_id` (folder menu → "Add person here").
+Open/closed state is per viewer (localStorage `familytree.roster.collapsed`). Roster
+drags: people → folder (multi-select with Ctrl/Shift-click), folder top/bottom band =
+reorder, middle = nest; the dragged row stays mounted (`dragKey`). Not yet in
+`supabase.ts` (a failed load = a plain roster). Tests: `tests/folders.test.js`.
 **Census** (`components/time/censusMath.ts` + `CensusPanel.vue`, people button on the
 Time slider): a live demographic ticker for the scrubbed year. `buildCensus(persons,
 relationships, relTypeRoles, { refYear })` sweeps the data span once per data change
@@ -409,6 +425,22 @@ Refresh move only the selected (graph arrange: the selected one's row, a selecte
 children's rows, and what hangs below them); a scoped graph refresh lays the fresh layout over the current picture
 (`scopedRefreshTargets`), the timeline re-seats lanes (`scopedRefreshOrder`). Hidden in
 Spotlight and 3D.
+**Graph lanes** (pure `graph/graphLanes.ts`, tests `tests/graphLanes.test.js`; wiring
+`graph/useGraphLanes.js`, bar button `arrange/LanesMenu.vue`, key **L**, stripes
+`TextGuideOverlay._drawLanes`): Free / Birth / Generations only, per scene layout type as
+`scene.layouts[type].config.lanes = { width }` (absent = off). Everyone stands at x = lane·width
+(`laneWidthFor`); positions stay the source of truth (lane = round(x / w)). Lanes are SHARED —
+two people collide only in the same lane with |Δy| < clearance (Generations: same row). Drag =
+live preview (others ease aside per rAF, outside Vue), drop = `planDrop`: left half of a lane
+pushes right, right half left, the ripple stops at the first gap; Shift-drop inserts a lane.
+`ctx.laneSnap` (set from the composable) makes EVERY `animateToPositionsWithReset` glide land on
+lanes (`snapAll`, order-preserving) except history restores; newcomers take free cells
+(`seatFresh`), Directory drops push. Turning on remembers everyone's spot (`config.lanes.home`, `homeOf`); turning off
+glides them back (`returnHome`; Birth/Generations restore x only) unless the viewer ticked
+"Keep positions" (localStorage `familytree.graphLanes.keep`). "Always open a new lane"
+(`familytree.graphLanes.insert`) makes a plain drop insert and Shift push. On/off, width and Close gaps = one `'lanes'` arrangement
+step; `captureLayoutState` carries `lanes` so undo flips the switch too (`lanes.read()` after a
+restore).
 **Family loops** (Focus pane → Family loops; pure `graph/familyLoops.ts`, drawing
 `graph/webgl/familyLoopsDraw.js` via `TextGuideOverlay`, UI `graph/FamilyLoopsSection.vue`,
 tests `tests/familyLoops.test.js`): formless loops around a mother / father / couple and
@@ -416,10 +448,265 @@ their children, 1–4 generations. With "all children" a loop descends through c
 the root's sex (couples: everyone); a daughters/sons filter keeps and follows only those.
 Outline = marching-squares zero contour of a smooth union of node discs + spanning-tree
 capsules, traced in WORLD space and cached per loop (re-traced on member moves within a
-per-frame budget). Styles halo/lasso/ants/aurora/bubble/comet; intro inflates + traces
+per-frame budget). Styles halo/haze/watercolor/lasso/ants/dotted/aurora/bubble/comet; shapes
+round / square (`roundBox` members + elbow-connector bridges) / cloud (`scallop` on the traced
+ring); sliders Line (stroke ×), Room (pad ×) and Waist (`loopOutline`'s `waist` 0..1 = bridge
+girth; absent = the old `bridge` default, which tag clusters rely on) — `LOOP_TUNING`; intro inflates + traces
 each loop oldest generation first; hovering a loop or person lifts its loops (overlay
 `loopAt`); `overlay.wantsFrame` keeps the renderer's loop alive only while animating.
 Prefs per viewer (localStorage `familytree.familyLoops`).
+**Shaped links** (break points; pure `graph/linkPath.ts`, tests `tests/linkPath.test.js`;
+interaction `graph/linkShapeEditor.js`, handles `graph/webgl/linkShapeDraw.js` via
+`TextGuideOverlay`): a link's hand-made path lives in the scene `curves` map as
+`{ p: [[u, v, kind]], s }` — points in the chord frame (u along S→T, v along its left
+normal, in chord lengths; mirrored when `s` ≠ person_a) so they follow their nodes; kind 0 =
+smooth (centripetal Catmull-Rom), 1 = corner (rounded fillet `CORNER_FILLET`); ≤
+`SHAPE_MAX_POINTS` (24). Legacy cubic `{a,b,s}` records still work. `applyCurves` stamps
+`d._shape`; `routePoints` routes it under EVERY line type, so trimEnds, caps/bodies, line
+effects, picking, overlay and exports follow. LinkLayer's ribbon buffer is laid out PER
+LINK (`_seg`/`_off`, `linkSegments(d)`, `needsGeometry`/`takeRelaid`) — never assume a
+fixed SEG per link. Edit mode `shape` (Edit pill / wheel, pen-tool): click/drag a line =
+insert + drag a point; snaps H/V/45° and to neighbours / node centres (Alt off; node guides
+stop at the rim); dblclick morphs smooth↔corner (tweened); Delete / Alt-click removes;
+arrow keys nudge (burst = one step); right-click menu. Each gesture = one `'curve'`
+arrangement step. Hidden under readOnly, in 3D and when `caps.style === 'none'`.
+**Fan chart** (7th graph layout type `fan`; pure `graph/fanLayout.ts`, tests
+`tests/fanLayout.test.js`; composable `graph/useFanMode.js`, header `graph/FanHud.vue`,
+guides `graph/webgl/fanGuidesDraw.js` via `TextGuideOverlay`): one centre person
+(`layouts.fan.config.mainId` — default the selection → Spotlight main → deepest ancestry)
+with ancestors on concentric arcs, father's line left / mother's right (parents ordered by
+`gender_t`, birth before adoptive, then birth year); wedges halve per generation (`compact`
+sizes them by known people), ring radii grow so slots never overlap; `span` 180/270/360;
+`descendants` (null = auto) adds a bow-tie of descendants opposite (none at 360°). Spouses +
+siblings (`baselineKin`) stand on the baseline beside the centre (a small inner ring at
+270/360). Pedigree-collapse repeats = ghost "echo" slots; adoptive parents a dashed thread;
+unknown parents empty slots whose click opens Add parent (not under readOnly). Everyone
+else is parked on dimmed orbits hugging the fan (> 40: 0.55× size, names only on
+hover/select/search via `fanQuietLabel` in `labelOpacityOf`); bonds into them fade
+(`fanLinkDim`); the camera fits the fan + baseline kin only. Generation captions sit in the
+largest name-free stretch of their ring (`arcLabelSpot`). Entrance unfolds by generation via
+`animateToPositionsWithReset`'s `path` (`fanPath`) + `fit` options; re-centring glides;
+Arrange hidden; undo like Spotlight (memento `fanCfg`). **Trace picker:** Trace arms
+`kinship/TracePicker.vue` (graph + timeline TraceCard): pick someone and the camera frames
+both (`frameIds`) before the chain draws; the person menu's "Trace connection to…"
+(`traceEntry` in menus.ts) goes through `lib/traceRequest.ts`. Not in Space 3D (no trace
+drawing there).
+**Tag clusters** (graph header magnet → `graph/TagClusterStrip.vue`; pure
+`graph/tagClusters.ts`, wiring `graph/useTagClusters.js`, membranes
+`graph/webgl/tagClusterDraw.js` via `TextGuideOverlay`, tests `tests/tagClusters.test.js`):
+pick a tag type, then chips or "Cluster all" — a VIEW LENS stored in
+`scene.layouts[type].config.tagClusters` (`{tags, type, home?, placed?}`), deliberately not
+an undo step, allowed in read-only visits. Organic: a live `clusterForce` (one tag → its
+centroid; several → `layoutCentres`); cross-cluster links slacken (`linkFactor`, multiplied
+into the link strength; `relink` re-reads it); above `GATHER_MIN` (120) people a toggle first
+glides people into packed discs (`gatherTargets`) because a pull can't sort a jammed
+packing. Free/Birth/Generations plan with `pinnedTargets` (Free 2D, the row layouts
+sideways only) and glide (`applyArrangement(moved, { record: false })`); Clear sends people
+home unless hand-moved since. `keepInView` fits into the canvas minus the strip's rect
+(`stripRect`), never zooms in, skips tilt. Spotlight/Fan/Space show a hint. Membranes reuse
+`loopOutline` (family loops untouched), then `solidRings` keeps outer outlines only (holes
+and small islands dropped); cached per cluster, re-traced within an 8 ms frame budget,
+round-robin. **Physics chapter** (Graph Style Studio): `PHYSICS_CONTROLS` /
+`PHYSICS_KEYS` in styleCatalog.ts — gravity, link distance, generation pull from Standard;
+link strength, repulsion, collision padding, cluster strength Advanced only (`entryVisible`,
+entry `cap: 'full'`); settings `centerGravity`, `linkStrength`, `collidePad`, `genPull`,
+`clusterStrength`. Each row has a `style/StHelp.vue` "?" popover (opens beside the studio
+panel) with a `style/PhysicsDemo.vue` loop (transform-only, off under reduced motion);
+gravity + generation pull are `physicsForce` in the same sim.
+**Graph looks** (tests `tests/graphLooks.test.js`, `tests/sceneBackdrop.test.js`):
+*parent lines by side* (`graph/parentSides.ts`, Whole app → Palette; `parentSides`,
+`fatherColor`/`motherColor` '' = gender colours, `parentSideFade`): vertical-role links take
+the parent's side (`gender_t` mix, OKLab-lifted per ground by `sideForGround`) via linkVisual
+`colorEndHex` — a per-vertex gradient in LinkLayer, no new attribute; the Lineage focus and
+legend use the same colours (`sideEnds`); Dynamics lens and delete arm win. *Breathing
+highlights* (`highlightBreath`): nodeVisual `breathe` → negative `iLook.x` (|x| = border
+px) → NodeMaterial breathes the ring off `uDecorTime` (`BREATH_PERIOD` 3.6 s); `_hasBreath`
+joins `_decorAnim`, frozen under reduced motion / performance / captures. *Background
+picture* (`graph/background/`): per graph scene `layouts.background = { imageId, x, y, w,
+stretch, rot, opacity, blend, locked }` (world units) + an `ImageRecord` `source:'backdrop'`
+(`src/shared/sceneBackdrop.ts`; channels `images:getBackdrops` / `images:addBackdrop` —
+replace swaps the file in place under the same id; carried by duplicate/export/import as
+project-file `backdrops`; orphans dropped on `scenes:delete`; counts toward the photo
+quota). `BackgroundImageLayer` is a DOM layer between the Surface and the GL canvas whose
+CSS matrix3d = `bgPlacement.pictureToScreen` (the coords.js homography — tilt-exact).
+`useGraphBackground` owns edits (`style/BackgroundImagePanel.vue`, place mode
+`BackgroundPlacer.vue`, drop-a-file `BackgroundDropPrompt.vue`); placement edits are journal
+steps (view `'graph-bg'`), choose/replace/remove are data steps; exports draw it as
+`scene.underlay`. Dark theme maps multiply → luminosity print, soft-light → dim screen;
+labels get a halo while a picture shows (`overlay.labelHalo`). Not in `supabase.ts`.
+**Action wheels** (`components/wheel/`; tests `tests/wheelModes.test.js`): graph, Timeline
+and Groups each have the hold-W / Tab radial wheel. Pure core `wheelCore.ts` (slot geometry,
+`normalizeSlots`/`assignSlot`/`railModes`, `wheelOpenKey`, `WHEEL_TAP_MS`,
+`wheelSettingKey`); catalogs `graph/wheelModes.js`, `timelineWheel.ts` (the six rail tools
+mirrored with the Edit rail and keys 1–6, + trace, kinship, time drag, select),
+`groupsWheel.ts` (add, assign, remove, join:<tag>, new group, place, unplace,
+paint:<colour>, edit, delete — modes change clicks only; drags pan). `useActionWheel(opts)`
+owns the UI state, key protocol and gating (view active, readOnly, modals, full pages,
+`singleKeyAllowed`, typing targets, host `blocked()`), flash/burst, `justClosed()` and
+`escape()`; the host owns the mode (`activeId`/`activate`/`exit`) and renders `<WheelLayer>`
+(+ `--wheel-hud-bottom`) and `<WheelConfigModal :view>`. Slots per project: `wheelSlots`
+(graph), `wheelSlots:<view>` (`store.setWheelSlots(slots, view)` / `wheelSlotsFor`).
+Gotcha: Chrome marks a mouse-focused element `:focus-visible` on keydown, so pointer focus
+is tracked at window level (`hasPointerFocus`) — don't go back to a `:focus-visible` check.
+`persons:create` takes optional `tag_ids` (validated per project, joined in the same undo
+step) — the Groups add bubble uses it.
+**Calendars** (`src/shared/calendars.ts` + `calendarMath.ts`, the `calendars:*` channels, UI
+`components/calendars/`, store `calendarsSlice.js`, tests `tests/calendars.test.js`):
+project-scoped `CalendarDef`s (months of any length + intercalary days, a leap rule, ≤ 12
+forward/backward eras, a Gregorian `anchor`, format, unit names, optional "today").
+`DateValue.calendar` stores the calendar's stable `key` (`cal-<uuid>`, kept across
+copy/export/import); every date maps to absolute days and onto the shared Gregorian
+fractional-year axis, so layout keeps reading `toOrdinal` unchanged (a custom date sits at its
+first day). Custom years are continuous (0 and negatives real); eras only re-label.
+`calendarMath` holds a registry (`setCalendars`, fed by the store; `store.calendarsRev`):
+an unknown/deleted key shows raw numbers + a warning, never throws. Trait types
+`custom_date`/`custom_date_range` pin a calendar via `FieldConfig.calendar`; plain date traits
+and chronicle dates get the `CalendarDateInput` chip once calendars exist. Display calendar =
+project setting `calendar` (`store.displayCalendar`, `displayDate`/`displayYear`/`displayAge`,
+store-free `lib/yearText.ts` for leaf components; Timeline pill `CalendarSwitch`). Timeline
+axis ticks + Birth-layout guides come from `store.axisCalendar` (`timeline/timelineAxis.js`,
+`graph/guideLines.js` `setGuideCalendar`); a switch cross-fades the ticks, never moves the
+layout. `calendars:delete` refuses a calendar in use unless `convertTo` (deep-walk
+`convertProjectDates`, one undo step) and resets the display setting in the same step
+(history.ts `SETTINGS_OF`). Editor `CalendarEditor.vue` (`store.openCalendars`) with the live
+`AlmanacWheel`. Several Directory mediums, Groups, RelationshipsView and the scroll profile
+still print raw Gregorian-field years. Not in `supabase.ts`.
+**Smart tags & trait reshaping** (`src/shared/smartTags.ts`, `src/shared/traitConvert.ts`; UI
+`components/smartTags/`, `personForm/ChangeTypeDialog.vue` / `DefaultValueDialog.vue` /
+`useDragList.js`; tests `tests/smartTags.test.js`, `tests/traitConvert.test.js`): a tag with
+`rule` (`{match, asOf?, conditions:[{id, fieldId, op, value}]}`; ops per trait kind
+`OPS_BY_KIND`; built-ins `@birthDecade`/`@aliveIn`/`@generation`/`@relType`/`@tag`) is
+`source: 'derived'`; its members are COMPUTED (`evaluateSmartTags`, lazy `SmartContext`,
+cycle-guarded; temporal traits read the CURRENT row only) and never stored in `entity_tags`.
+The store merges them in `membershipIndex` (`tagsOf`/`membersOf`/aura rows) — never read
+`entityTags` directly for membership. Manual add/remove is refused (`refuseSmartTagEdit`
+toast; server `entity_tags:add` throws `SMART_TAG_ERROR`). Rules go through `tags:update`
+(sanitized, one undo step), remapped in `copyProjectInto`; a missing trait/option/tag matches
+nobody (`conditionIssue`). `rule.asOf` follows the Time slider via `store.smartAsOfYear`
+(fed by `smartTags/useSmartTagTime.js` in App.vue; results cached per whole year, contexts
+per year from `SmartContext.atYear`). Editor `store.openSmartTagEditor(id, seed)`; chips wear
+`SmartTagMark`; `store.tagShimmer` = one-off shimmer (`FactionsRenderer.shimmerZone`).
+**Change type**: `TYPE_CONVERSIONS` (narrowed by `slotAccepts`; text↔markdown via
+`textToLore`/`loreToText`), dry run = read channel `fields:getTypeChangePlan`, commit =
+`fields:changeType` (atomic, one step, converts `default_value`/auras). **Default value**:
+`FieldDef.default_value` (`cleanDefault`), pre-filled by `persons:create`/`createMany`
+(`defaultsFor`) when the payload lacks it; the form sends an explicit null when cleared.
+**Name order**: drag the SlotDock grip (`useDragList`) or ←/→; one `fields:reorderSlot` per
+drop, optimistic in the store.
+**Sources & confidence** (`src/shared/sources.ts` + the `sources:*` channels; UI
+`components/sources/`, store `store/sourcesSlice.js`, tests `tests/sources.test.js`):
+project-scoped `Source`s (title, kind `SOURCE_KINDS`, author, date, http(s) url, repository,
+note, reliability). `FieldValue` and `Relationship` carry optional `source_ids` (deduped, same
+project, ≤ `MAX_CITATIONS`) and `confidence` (0..1; ≥ `CERTAIN_AT` 0.9 stored as null =
+certain/unstated), written via `applyCitationPatch` (only keys present) in `upsertValue` and
+`relationships:create/update`. UI steps `CONFIDENCE_STEPS` (Certain/Probable/Possible/
+Speculative). `sources:delete` uncites everywhere in one undo step; copied/exported/imported
+with remapped ids, cascaded on project delete, snapshotted by history.ts. UI: `CiteControl`
+(quote chip + popover) beside traits, slot cards and RelationshipsView rows; `CitationChips`
+(numbered, hover card, click → `store.openSources({focusId})`); the profile's footnote-style
+Sources section; `SourcesLibrary.vue` (App.vue; palette "Sources"). Looks (pure
+`sources/certainty.ts`): uncertain graph bonds are DOTTED — bead body, spacing packed as a
+NEGATIVE `aDash.x` (no new attribute; ink draws irregular brush dots), they drop the selection
+halo underlay; ended stays dashed. **Certainty lens** (Relationships pane / palette;
+`graph/useCertaintyLens.js`, `CertaintyLegend.vue`; localStorage `familytree.certaintyLens`)
+colours uncertain bonds by step, rings people with uncertain facts, ripples out from the
+selection via `setRankReveal`. Timeline: uncertain birth/death feather the lifeline end
+(`iLook.x = style + 100·(start + 4·end)`, decoded in LifelineLayer); uncertain marriages/
+branches/stems dot. Not in `supabase.ts`; the scroll profile shows no chips.
+**Trait timeframes** (`src/shared/timeframes.ts` pure + `timeframeOps.ts` DB ops; UI
+`components/timeframes/`; tests `tests/timeframes.test.js`): a `has_timeframe` trait holds
+SEVERAL FieldValue rows per person, each with `timeframe {from, to}` (spans on the calendarMath
+ordinal axis; no dates = "always"). As of a year (`valueAsOf`/`buildHistory` + binary-search
+`entryAt`): the latest-starting covering row wins; no covering row = gap; overlaps flagged
+(`findOverlaps`, same-year handover exempt). Snapshot / `fieldValuesOf` / smart tags use the
+CURRENT entry (open-ended first, latest start; else latest end — `compareCurrent`,
+`currentEntry`/`moreCurrent`), never "last row by array order" and never the scrubbed year.
+Writes: `fields:setHistory` (one undo step) or a values-array item carrying `history` /
+`entry_id` / `as_of` (`applyTemporalPatch`, so `fields:setValuesBatch` stays atomic); turning
+`has_timeframe` off runs `collapseHistory`. `useAsOf()` (singleton; year = the Time slider's
+while time travel is on) feeds graph labels (`createAsOfLabeler`, cross-fade
+`webgl/labelFade.js` — frames only while fading; a "Labels as of Y" pill on the Time slider),
+the Sheet (as-of cells; edits target the entry in force) and Timeline change ticks
+(`timeline/traitTicks.ts` pure + `TimelineTraitTicks.js`, `display_in_graph` traits, hover
+card). Profile `ProfileTimeframes.vue` (own scrubber, `FlapText` split-flap only while
+rolling); form `TraitHistory.vue` + `HistoryBar.vue` (drag-to-retime, Gregorian years only).
+Not in `supabase.ts` or Space 3D labels.
+**Media attachments** (`src/shared/media.ts` + the `media:*` channels; UI `components/media/`,
+store `store/mediaSlice.js`; tests `tests/media.test.js`): a person carries audio/video/PDF
+`MediaRecord`s (`db.media`). `media:add/update/delete` are undoable; `media:probe` (peaks /
+poster / pages / duration, measured by the renderer once per record, never in a visit) is not.
+File bytes never enter the DB: desktop copies them to `<userData>/media/<uuid>.<ext>`
+(`main/mediaFiles.js`) served by the privileged `appmedia://` scheme (`stream: true`, Range →
+206, ACAO `*` for poster capture; PDFs in Chromium's viewer via `plugins: true`;
+`media:openExternal` → `shell.openPath`); web keeps Blobs in their own IndexedDB database
+`familytree-media` (`api/backends/mediaStore.ts`; staged as `pending:` tokens until quotas pass;
+refcounted object URLs). File removal is deferred + GC'd by history.ts (key prefix `media:`)
+and refcounted (duplicate/import share refs). Project files carry metadata only — files stay
+on the device, imported records show "File missing"; visits show "not shared". Quotas
+`PLAN_LIMITS.maxMedia`/`maxMediaBytes`, 200 MB per file. Profile `MediaSection`/`MediaTile`
+(the audio waveform fills with the accent while playing — written per rAF only then);
+`MediaViewer` (`store.openMediaViewer`): `AudioStage`, native video, `PdfStage` paper unfold →
+iframe; drop files onto the profile (desktop paths via `webUtils.getPathForFile`). Not in
+`supabase.ts` or the scroll profile. Desktop external links: `setWindowOpenHandler` +
+`will-navigate` guard in `main/index.js` send http(s)/mailto to `shell.openExternal`.
+**Lore pages** (`src/shared/lore.ts`; UI `components/lore/`; tests `tests/lore.test.js`): the
+`markdown` trait type ("Lore page") holds a SAFE Markdown subset (headings, emphasis, lists,
+quotes, code, https links, internal links `[[person|event|era:id|label]]` and by-name
+`[[Name]]`), cleaned by `sanitizeLore` in `coerceValue` (≤ `LORE_MAX` 100k); `formatValue` and
+the legacy `bio` column get plain text (`loreExcerpt`/`loreToPlain`). Rendered by recursive
+components (`LoreRender` → `LoreBlocks`/`LoreInline`/`LoreChip`) — never v-html; `lore.css` is
+unscoped (recursive children). The editor (`LoreEditor`, `[[` autocomplete) shows FRIENDLY
+links (`toFriendlySource`/`fromFriendlySource` + a per-session id map; ambiguous names keep
+the id form). Profile `ProfileLore` (drop cap; ink brush / medieval illuminated initial),
+`LoreMiniCard` hover cards, chip → avatar FLIP (`loreFlip.js`), an "In this page" `LoreRail`
+(container query ≥ 780 px), backlinks (`buildBacklinks`, `useLore.js`). Renames rewrite link
+labels inside `recomputeSnapshots` (`renameLinksInDb`, same undo step; the store re-reads
+values via `refreshAfterRename`); `copyProjectInto` remaps ids inside lore text
+(`remapProjectLore`); missing targets render struck through.
+**Desktop builds:** `.env.production` sets `VITE_API_BACKEND=supabase`, so a plain build's
+desktop demo fails ("auth:guest not implemented") — build desktop smoke tests with
+`VITE_API_BACKEND=ipc npx electron-vite build --mode development`.
+**Anomalies** (special statuses; `src/shared/anomalies.ts` + the `anomalies:*` channels,
+UI `components/anomalies/`, tests `tests/anomalies.test.js` + `tests/anomalyTimeline.test.js`):
+an `Anomaly` binds 1–12 people under a kind from `ANOMALY_KINDS` (twin_soul, time_traveler
+with `jumps` (may run backwards), possession [soul, vessel] + when/until span, reborn
+(ordered lives), parallel, revenant + span, immortal) — each with min/max members, roles
+by position (`anomalyRole`, last repeats) and which dates it takes. Every write goes
+through `applyAnomalyPatch` (members deduped/filtered/cut to max, unused dates cleared);
+`anomalies:save` refuses too few members without touching the row. Undoable (history.ts
+snapshots them), carried by copy/export/import, cascaded on project delete; deleting a
+person drops them and deletes anomalies left too small (`dropMembers`). Not yet in
+`supabase.ts`. Store: `anomalies` / `anomaliesOf`, `saveAnomaly` / `deleteAnomaly`,
+`openAnomalyEditor(seed)` (`AnomalyEditor.vue` in App.vue), `anomalyFocusId` (lift one),
+`anomalyIgnite` (burst on create/kind/member change), per-viewer `anomalyPrefs` (on,
+motion full|calm, labels; localStorage `familytree.anomalies`), `gatherAnomaly(id)` →
+GraphCanvas glides members into the kind's formation (pure `anomalyFormation.ts`; one
+'arrange' step, refused in Spotlight/3D). Graph drawing = Canvas-2D `AnomalyDrawer`
+(`anomalyDraw.js`, pure geometry in `anomalyGeometry.ts`) inside `TextGuideOverlay`
+(returns busy → `wantsFrame`; no particles above `CROWD`; Birth layout = wormholes
+between jump years); hover lifts, click selects members, dblclick edits. Timeline = its
+own 2D canvas layer (`timeline/TimelineAnomalies.js`, plan in pure
+`anomalyTimeline.ts`). Also: roster badges, profile "Special status"
+(`ProfileAnomalies.vue`), Focus pane `AnomaliesSection.vue`, the "Give a special status…"
+submenu (`anomalyEntry` in menus.ts) and a palette command. Gotcha found here: a
+multi-source `watch` with `deep: 1` spends the depth on the OUTER array, so an in-place
+`push` onto `store.persons` goes unseen — store actions REPLACE arrays
+(`createPerson` used to push, and singly created people never reached the graph).
+**Physical age** (`src/shared/physicalAge.ts` pure; registry `lib/physicalAges.ts`; UI
+`components/physicalAge/`; tests `tests/physicalAge.test.js`): body age can run apart from the
+calendar. `buildWorldline` cuts calendar time into legs at time-traveller jumps (personal-time
+order); optional `Anomaly.aging` (`{spans:[{from,to,rate}], stopAt}`) only on `AGING_KINDS`
+(time_traveler/revenant/immortal + the `stasis` kind "Altered aging", role sleeper), sanitized in
+`applyAnomalyPatch` (rate 0–10, ≤ 12 spans; immortal stops at 25 by default). Physical age is
+continuous in age, discontinuous in calendar time; death ends the LAST leg containing it (none =
+"lost in transit"). The store's `worldlines` (altered people only) are published to the registry;
+readers call `physicalAgeFor(id, year)` (`undefined` = ordinary → calendar age): peopleLayout
+`ageOf`, graph + 3D labels, timelineText, the Timeline `ageTip` card, Census via
+`time/physicalCensus.ts` (alive rules stay calendar; toggle `familytree.census.physical`). Layout
+positions stay CALENDAR-based. Timeline ticks / frozen brackets / jump breaks:
+`timeline/TimelineAgeTicks.js` (TimelineAnomalies' 2D layer). UI: `ProfileAge.vue` (two clocks,
+chart, rebirth prev/next + soul age), `AgingEditor.vue` + `AgingChart.vue` (drag-editable SVG)
+in AnomalyEditor. Not in `supabase.ts`.
 Graph-side insight math (BFS `shortestPath`/`egoDistances`, `derivedSiblings`
 from shared vertical-edge parents, `romanceInsights` over directed likes) is
 pure in `components/graph/graphInsights.js` (tests:
@@ -1264,6 +1551,32 @@ castles, dust motes); the graph gets `graph/MedievalBackdrop.js` (vellum + a
 portolan's rhumb-line network + castles, compositor-only parallax). Graph presets
 `heraldry` (shield nodes, gilded lines, embers) and `illuminated`. Canvas views
 otherwise render as the light theme. Tests: `tests/medievalArt.test.js`.
+
+**Surfaces** (2026-12; `lib/surfaces/`, Style Studio → Surface chapter of the Graph and
+Timeline layers, `style/SurfacePicker.vue`): the material a view is drawn ON — paper,
+papyrus, silk, bamboo slips, stone, marble, slate, bronze, clay tablet, wood. Settings
+per view (graph `graphSettings.*`, timeline `timeline_*`): `backdrop` (`'theme'` = the
+theme's own look incl. the ink/medieval backdrops, else a surface id), `backdropGrain`
+(texture opacity), `backdropRelief` (carving: two CSS `drop-shadow`s on the GL canvas
+in the surface's `relief` colours; off under `renderQuality: 'performance'`),
+`backdropFrame`. Each surface is a PURE painter (`SurfaceDef` in `core.ts`: height +
+albedo fields lit by one raking light via `shade()`, periodic noise + wrapped carving
+stamps so tiles repeat seamlessly, designed at 512 px and scaled by size/512) with a
+`light` (light/ink/medieval) and `dark` variant and an optional 9-slice frame (key-fret,
+cuneiform rows, Norse plait, deckle, brocade…). Helpers per family live in
+`_fibre.ts` / `_mineral.ts` / `_earthwood.ts`. Tiles are painted in a module worker
+(`surfaceWorker.ts`, main-thread idle fallback) and cached as blob URLs by `tiles.ts`;
+`components/webgl/SurfaceBackdrop.js` shows them as DOM layers moved by compositor-only
+transforms (pan 1:1, gentle zoom `backdropMath.ts`, frame via `border-image: round`),
+cross-fades, pauses while hidden. A surface replaces the ink/medieval backdrops and the
+timeline's ink scenery; exports paint it (`exportCompose.ts` `paintSurfaceGround`).
+Presets `stele`/`tablet`/`woodcut`/`scroll` (graph + timeline looks). Painter rules
+(enforced by `tests/surfaces.test.js`): opaque, deterministic, seamless; luminance mean
+light 0.42–0.88 (std ≤ 0.07) / dark 0.006–0.06 (std ≤ 0.03) so data stays readable;
+`tones.base` ≈ tile mean; frame centre transparent, edge bands periodic along their
+length (lay any frame texture on period E = size − 2·border, or `round` shows seams).
+Budgets: 512 tile ≲ 350 ms, 1024 ≲ 1.4 s. Iterate on a painter without a browser by
+rendering its RGBA to PNG with `npx tsx` (seams show on a 2×2 repeat).
 
 ## Conventions
 

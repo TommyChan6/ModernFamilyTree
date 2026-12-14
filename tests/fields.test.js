@@ -97,8 +97,24 @@ describe('coerceValue', () => {
     expect(coerceValue(d, 'hello')).toBeNull()
   })
 
-  it('custom_date is reserved — never holds a value yet', () => {
-    expect(coerceValue(def({ type: 'custom_date' }), { year: 5 })).toBeNull()
+  it('custom_date holds a date in its pinned calendar (year 0 is a real year there)', () => {
+    const d = def({ type: 'custom_date', config: { calendar: 'cal-x' } })
+    expect(coerceValue(d, { year: 0 })).toEqual({
+      year: 0,
+      month: null,
+      day: null,
+      precision: 'year',
+      calendar: 'cal-x'
+    })
+    expect(coerceValue(d, { year: 5, calendar: 'other' }).calendar).toBe('cal-x')
+    expect(coerceValue(d, 'hello')).toBeNull()
+  })
+
+  it('a plain date keeps the calendar it was entered in', () => {
+    const d = def({ type: 'date' })
+    expect(coerceValue(d, { year: 12, calendar: 'cal-x' }).calendar).toBe('cal-x')
+    expect(coerceValue(d, { year: 0, calendar: 'cal-x' })).not.toBeNull()
+    expect(coerceValue(d, { year: 1950 }).calendar).toBe('gregorian')
   })
 })
 
@@ -277,10 +293,13 @@ describe('fields:* channels', () => {
     expect(value).toMatchObject({ person_id: personId, field_id: d.id, value: null })
   })
 
-  it('createDef rejects reserved and unknown types', () => {
-    expect(() =>
-      channelHandlers['fields:createDef'](db, { label: 'X', type: 'custom_date' }, env)
-    ).toThrow(/Unknown trait type/)
+  it('createDef accepts calendar dates and rejects unknown types', () => {
+    const { def: cd } = channelHandlers['fields:createDef'](
+      db,
+      { label: 'X', type: 'custom_date', config: { calendar: 'cal-x' } },
+      env
+    )
+    expect(cd.config.calendar).toBe('cal-x')
     expect(() => channelHandlers['fields:createDef'](db, { label: 'X', type: 'wat' }, env)).toThrow(
       /Unknown trait type/
     )

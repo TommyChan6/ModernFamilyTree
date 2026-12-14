@@ -11,7 +11,12 @@
         >
           <header class="wcfg-header">
             <div>
-              <h2 class="wcfg-h2">{{ t('graphWheel.config.title') }}</h2>
+              <h2 class="wcfg-h2">
+                {{ t('graphWheel.config.title') }}
+                <span class="wcfg-view">
+                  <UiIcon :name="view" :size="12" />{{ t('rail.' + view) }}
+                </span>
+              </h2>
               <p class="wcfg-sub">
                 {{ t('graphWheel.config.subPre') }} <b>W</b> {{ t('graphWheel.config.subPost') }}
               </p>
@@ -88,7 +93,7 @@
                 </div>
               </section>
 
-              <section class="wcfg-group">
+              <section v-if="view === 'graph'" class="wcfg-group">
                 <h3 class="wcfg-label">{{ t('graphWheel.config.forge') }}</h3>
                 <p class="wcfg-note">{{ t('graphWheel.config.forgeNote') }}</p>
                 <div class="wcfg-chips">
@@ -107,8 +112,17 @@
                 </div>
               </section>
 
-              <section v-if="store.caps.style !== 'none'" class="wcfg-group">
-                <h3 class="wcfg-label">{{ t('graphWheel.config.paint') }}</h3>
+              <section
+                v-if="view === 'groups' || (view === 'graph' && store.caps.style !== 'none')"
+                class="wcfg-group"
+              >
+                <h3 class="wcfg-label">
+                  {{
+                    view === 'groups'
+                      ? t('viewWheel.config.recolour')
+                      : t('graphWheel.config.paint')
+                  }}
+                </h3>
                 <div class="wcfg-swatches">
                   <button
                     v-for="c in WHEEL_PAINT_COLORS"
@@ -116,25 +130,35 @@
                     class="wcfg-swatch"
                     :class="{ on: currentId === 'paint:' + c }"
                     :style="{ background: c }"
-                    :title="t('graphWheel.config.paintTitle', { color: c })"
-                    :aria-label="t('graphWheel.config.paintTitle', { color: c })"
+                    :title="paintTitle(c)"
+                    :aria-label="paintTitle(c)"
                     :aria-pressed="currentId === 'paint:' + c"
                     @click="assign({ kind: 'paint', color: c })"
                   ></button>
                 </div>
               </section>
 
-              <section v-if="store.caps.tags && store.tags.length" class="wcfg-group">
-                <h3 class="wcfg-label">{{ t('graphWheel.config.tag') }}</h3>
+              <section
+                v-if="
+                  store.tags.length && ((view === 'graph' && store.caps.tags) || view === 'groups')
+                "
+                class="wcfg-group"
+              >
+                <h3 class="wcfg-label">
+                  {{ view === 'groups' ? t('viewWheel.config.join') : t('graphWheel.config.tag') }}
+                </h3>
+                <p v-if="view === 'groups'" class="wcfg-note">
+                  {{ t('viewWheel.config.joinNote') }}
+                </p>
                 <div class="wcfg-chips">
                   <button
                     v-for="tg in store.tags"
                     :key="tg.id"
                     class="wcfg-chip"
-                    :class="{ on: currentId === 'tag:' + tg.id }"
+                    :class="{ on: currentId === tagKind + ':' + tg.id }"
                     :style="{ '--sc': tg.color || 'var(--accent)' }"
-                    :aria-pressed="currentId === 'tag:' + tg.id"
-                    @click="assign({ kind: 'tag', tagId: tg.id })"
+                    :aria-pressed="currentId === tagKind + ':' + tg.id"
+                    @click="assign({ kind: tagKind, tagId: tg.id })"
                   >
                     <UiIcon class="wcfg-chip-glyph" :name="iconOr(tg.icon, 'tag')" :size="14" />
                     {{ defaultNameLabel(tg.label) }}
@@ -159,25 +183,38 @@
 </template>
 
 <script setup>
+// Customize a view's action wheel: pick a direction on the preview ring, then
+// give it a job from the view's catalog. One modal for all three wheels — the
+// `view` prop picks the catalog (graph: wheelModes.js; timeline:
+// timelineWheel.ts; groups: groupsWheel.ts) and the settings key the layout is
+// saved under (store.setWheelSlots(slots, view)).
 import { ref, computed, watch } from 'vue'
 import { useModalA11y } from '../../lib/a11y'
 import { useMainStore } from '../../store/index.js'
 import UiIcon, { hasIcon } from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { relTypeLabel, nounLabel, defaultNameLabel } from '../../lib/dataLabels'
+import { DEFAULT_WHEEL_SLOTS, WHEEL_PAINT_COLORS, resolveWheelSlots } from '../graph/wheelModes.js'
+import { WHEEL_DIRECTIONS, assignSlot, sectorPath, sectorCentroid } from './wheelCore'
 import {
-  DEFAULT_WHEEL_SLOTS,
-  WHEEL_DIRECTIONS,
-  WHEEL_PAINT_COLORS,
-  WHEEL_SLOT_COUNT,
-  resolveWheelSlots,
-  sectorPath,
-  sectorCentroid
-} from './wheelModes.js'
+  DEFAULT_TIMELINE_SLOTS,
+  TIMELINE_WHEEL_KINDS,
+  resolveTimelineSlot,
+  resolveTimelineSlots
+} from './timelineWheel'
+import {
+  DEFAULT_GROUPS_SLOTS,
+  GROUPS_WHEEL_CORE_KINDS,
+  resolveGroupsSlot,
+  resolveGroupsSlots
+} from './groupsWheel'
+import { TIMELINE_TOOLS } from '../timeline/timelineEdit.js'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
-  initialSlot: { type: Number, default: null }
+  initialSlot: { type: Number, default: null },
+  /** Which view's wheel: 'graph' | 'timeline' | 'groups'. */
+  view: { type: String, default: 'graph' }
 })
 const emit = defineEmits(['close'])
 
@@ -185,7 +222,7 @@ const store = useMainStore()
 const { t } = useI18n()
 const sel = ref(0)
 const boxEl = ref(null)
-// Escape already closes this dialog (GraphCanvas's global handler), so no onClose.
+// Escape already closes this dialog (the host view's Esc chain), so no onClose.
 useModalA11y(boxEl)
 
 function sectorLabel(i, s) {
@@ -200,44 +237,79 @@ watch(
   }
 )
 
-const env = computed(() => ({
+const tagById = computed(() => new Map(store.tags.map((tg) => [tg.id, tg])))
+const nounLower = computed(() => nounLabel(store.noun).toLowerCase())
+
+// Each view's stored layout, defaults and resolver.
+const stored = computed(() => store.wheelSlotsFor(props.view))
+const defaults = computed(() =>
+  props.view === 'timeline'
+    ? DEFAULT_TIMELINE_SLOTS
+    : props.view === 'groups'
+      ? DEFAULT_GROUPS_SLOTS
+      : DEFAULT_WHEEL_SLOTS
+)
+const timelineEnv = computed(() => ({ t, tools: TIMELINE_TOOLS }))
+const groupsEnv = computed(() => ({
+  t,
+  tagById: tagById.value,
+  noun: nounLower.value,
+  tagLabel: defaultNameLabel,
+  hasIcon
+}))
+const graphEnv = computed(() => ({
   relTypeByKey: store.relTypeByKey,
-  tagById: new Map(store.tags.map((t) => [t.id, t])),
+  tagById: tagById.value,
   graphSettings: store.graphSettings,
   caps: store.caps,
   noun: store.noun
 }))
-const rawSlots = computed(() => {
-  const s = store.wheelSlots
-  return Array.isArray(s) && s.length === WHEEL_SLOT_COUNT
-    ? JSON.parse(JSON.stringify(s))
-    : JSON.parse(JSON.stringify(DEFAULT_WHEEL_SLOTS))
+const resolved = computed(() => {
+  if (props.view === 'timeline') return resolveTimelineSlots(stored.value, timelineEnv.value)
+  if (props.view === 'groups') return resolveGroupsSlots(stored.value, groupsEnv.value)
+  return resolveWheelSlots(stored.value, graphEnv.value)
 })
-const resolved = computed(() => resolveWheelSlots(store.wheelSlots, env.value))
 const currentId = computed(() => resolved.value[sel.value]?.id || 'empty')
+// The graph toggles a TAG; the groups wheel toggles a GROUP's members.
+const tagKind = computed(() => (props.view === 'groups' ? 'join' : 'tag'))
 
-// Labels mirror resolveWheelSlot's (same keys), so the card and the slot it
-// fills always read alike.
-const CORE_KINDS = [
+const emptyCard = computed(() => ({
+  id: 'empty',
+  slot: null,
+  icon: 'circle-dashed',
+  label: t('graphWheel.empty.label'),
+  color: null,
+  hint: t('graphWheel.empty.hint')
+}))
+
+// Labels mirror each catalog's resolver (same keys), so the card and the slot
+// it fills always read alike.
+const GRAPH_CORE_KINDS = [
   { id: 'add', icon: 'plus', color: '#4caf72' },
   { id: 'delete', icon: 'trash-2', color: '#ef5350' },
   { id: 'pin', icon: 'pin', color: '#f5a623' },
   { id: 'end', icon: 'hourglass', color: '#8a93a6' },
   { id: 'swap', icon: 'arrow-right-left', color: '#26c6da' },
-  { id: 'retime', icon: 'move-vertical', color: '#26c6da' }
+  { id: 'retime', icon: 'move-vertical', color: '#26c6da' },
+  { id: 'shape', icon: 'pen-tool', color: '#f06292' }
 ]
 const coreCards = computed(() => {
-  const noun = nounLabel(store.noun).toLowerCase()
+  if (props.view === 'timeline') {
+    return [
+      emptyCard.value,
+      ...TIMELINE_WHEEL_KINDS.map((k) => resolveTimelineSlot({ kind: k }, timelineEnv.value))
+    ]
+  }
+  if (props.view === 'groups') {
+    return [
+      emptyCard.value,
+      ...GROUPS_WHEEL_CORE_KINDS.map((k) => resolveGroupsSlot({ kind: k }, groupsEnv.value))
+    ]
+  }
+  const noun = nounLower.value
   return [
-    {
-      id: 'empty',
-      slot: null,
-      icon: 'circle-dashed',
-      label: t('graphWheel.empty.label'),
-      color: null,
-      hint: t('graphWheel.empty.hint')
-    },
-    ...CORE_KINDS.map((k) => ({
+    emptyCard.value,
+    ...GRAPH_CORE_KINDS.map((k) => ({
       id: k.id,
       slot: { kind: k.id },
       icon: k.icon,
@@ -260,19 +332,23 @@ function typeColor(def) {
   return def.color || gs.parentChildColor
 }
 
+function paintTitle(c) {
+  return props.view === 'groups'
+    ? t('viewWheel.config.recolourTitle', { color: c })
+    : t('graphWheel.config.paintTitle', { color: c })
+}
+
 /** A stored icon (name or legacy glyph) when it resolves, else a fallback. */
 function iconOr(value, fallback) {
   return value && hasIcon(value) ? value : fallback
 }
 
 function assign(slot) {
-  const next = rawSlots.value
-  next[sel.value] = slot ? JSON.parse(JSON.stringify(slot)) : null
-  store.setWheelSlots(next)
+  store.setWheelSlots(assignSlot(stored.value, defaults.value, sel.value, slot), props.view)
 }
 
 function resetDefaults() {
-  store.setWheelSlots(null)
+  store.setWheelSlots(null, props.view)
 }
 </script>
 
@@ -346,6 +422,19 @@ function resetDefaults() {
   font-size: 16px;
   font-weight: 700;
   color: var(--t1);
+}
+.wcfg-view {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--adim);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 700;
+  vertical-align: 2px;
 }
 .wcfg-sub {
   margin: 3px 0 0;

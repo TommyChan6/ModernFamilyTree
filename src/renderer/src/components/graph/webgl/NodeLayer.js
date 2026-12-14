@@ -48,7 +48,7 @@ export class NodeLayer {
     this.border = mk('iBorder', 3)
     // Scalars are packed four to an attribute — the shader is near the vertex-
     // attribute limit (ANGLE/D3D11 also spends one on gl_InstanceID).
-    this.look = mk('iLook', 4) // border px, border alpha, opacity, atlas layer
+    this.look = mk('iLook', 4) // border px (< 0 = breathing), border alpha, opacity, atlas layer
     // selected (+ the star skin's magnitude/twinkle packed on top — constellation.ts),
     // glow, ink bloom birth, appear-pop start
     this.state = mk('iState', 4)
@@ -102,7 +102,7 @@ export class NodeLayer {
 
   // s: { radius, fill:[r,g,b], border:[r,g,b], borderPx, opacity, selected, glow, avatar,
   //      auraId?, auraK?, auraBorn?, auraRGB?:[r,g,b], auraPieceRGB?:[r,g,b],
-  //      auraPieceK?, starK?, starTwinkle? }
+  //      auraPieceK?, starK?, starTwinkle?, breathe? }
   //      — auraId (packAuraId: ornament + crest + sides) 0/absent = no aura;
   //        starK null/absent = not a star
   setStyle(i, s) {
@@ -114,7 +114,9 @@ export class NodeLayer {
     this.border[i * 3] = s.border[0]
     this.border[i * 3 + 1] = s.border[1]
     this.border[i * 3 + 2] = s.border[2]
-    this.look[i * 4] = s.borderPx
+    // A breathing highlight ring (NodeMaterial) rides as a NEGATIVE border px —
+    // no extra attribute (the shader is at the desktop attribute limit).
+    this.look[i * 4] = s.breathe ? -Math.max(s.borderPx, 0.01) : s.borderPx
     this.look[i * 4 + 1] = s.borderA == null ? 1 : s.borderA
     this.look[i * 4 + 2] = s.opacity
     this.look[i * 4 + 3] = s.avatar

@@ -123,6 +123,7 @@
                       <i class="ps-slip-dot"></i>
                       <UiIcon v-if="tag.icon" :name="tag.icon" :size="14" />
                       {{ defaultNameLabel(tag.label) }}
+                      <SmartTagMark v-if="tag.source === 'derived'" :tag="tag" :size="12" />
                     </span>
                   </div>
                 </div>
@@ -258,6 +259,22 @@
                 </header>
                 <div class="ps-kin-body ps-ink" style="--d: 0.2s">
                   <KinshipSection :person-id="person.id" @navigate="nav" />
+                </div>
+              </section>
+
+              <!-- ── 异 · Special status ── -->
+              <section
+                v-if="store.anomaliesOf.has(person.id)"
+                class="ps-leaf ps-leaf-c"
+                :class="seenCls('anom')"
+                data-leaf="anom"
+              >
+                <header class="ps-lh ps-ink">
+                  <h2>{{ t('anomalies.profile.title') }}</h2>
+                </header>
+                <div class="ps-ink" style="--d: 0.2s">
+                  <ProfileAge :person-id="person.id" @navigate="nav" />
+                  <ProfileAnomalies :person-id="person.id" @navigate="nav" />
                 </div>
               </section>
 
@@ -461,7 +478,10 @@ import { fmtDate } from './profileFormat'
 import ScrollFamilySketch from './ScrollFamilySketch.vue'
 import UiIcon from '../ui/UiIcon.js'
 import KinshipSection from '../kinship/KinshipSection.vue'
+import ProfileAnomalies from '../anomalies/ProfileAnomalies.vue'
+import ProfileAge from '../physicalAge/ProfileAge.vue'
 import KinLangPicker from '../kinship/KinLangPicker.vue'
+import SmartTagMark from '../smartTags/SmartTagMark.vue'
 import { useI18n } from '../../i18n'
 import { genderLabel, defaultNameLabel } from '../../lib/dataLabels'
 

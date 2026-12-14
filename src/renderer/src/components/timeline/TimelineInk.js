@@ -30,7 +30,9 @@ import { GUTTER, LANE_W, X0 } from './timelineLayout.js'
 import { mountainStrip, brushRule, ensoRing, personSeal, sealTilt, inkSeed } from './inkBackdrop.js'
 import { drawChronicleBg, drawChronicleFg } from './chronicleDraw.js'
 import { lifeName, lifeYears } from './timelineText.js'
+import { axisLayers, axisYearText, fitText, tickLabel } from './timelineAxis.js'
 import { drawKinPills } from './kinPills.js'
+import { drawTraitTicks } from './TimelineTraitTicks.js'
 import {
   buildRiverScreen,
   riverEndX,
@@ -420,7 +422,14 @@ export function drawInkBg(r) {
   // Rules and washes reach the tilted horizon (= the viewport when flat).
   const fb = r.flatBounds()
 
-  // Misty mountains along the foot of the sheet, two depths of parallax.
+  // Misty mountains along the foot of the sheet, two depths of parallax —
+  // unless a Surface (stone, clay…) is the sheet: then only the rules remain.
+  if (!r.surfaceOn) drawInkScenery(r, deco, W, H, tx)
+  if (!L.people.length) return
+  drawInkRules(r, ctx, L, ls, fb)
+}
+
+function drawInkScenery(r, deco, W, H, tx) {
   const far = mountainStrip({
     w: 1500,
     h: 170,
@@ -455,8 +464,9 @@ export function drawInkBg(r) {
   deco.fillRect(0, H - 90, W, 90)
 
   drawInscription(r, deco, W, H)
-  if (!L.people.length) return
+}
 
+function drawInkRules(r, ctx, L, ls, fb) {
   // 乌丝栏 — vermilion column rules between the lanes, a double frame at the edges.
   const laneW = LANE_W * ls
   const left = r.sx(X0 - LANE_W / 2)
@@ -495,23 +505,26 @@ export function drawInkBg(r) {
   }
   ctx.globalAlpha = 1
 
-  // Year rules: hairlines, brushed and darker on the decades.
-  const { ticks, steps } = r._tickInfo()
+  // Year rules: hairlines, brushed and darker on the decades (two layers
+  // while the display calendar cross-fades — timelineAxis.js).
   const rule = brushRule({ seed: 5 })
   ctx.strokeStyle = INK.ink
   ctx.lineWidth = 0.6
-  for (let t = 0; t < ticks.length; t++) {
-    const yr = ticks[t]
-    const y = r.sy(yr)
-    if (isMajorYear(yr, steps[t])) {
-      ctx.globalAlpha = 0.2
-      ctx.drawImage(rule, GUTTER - 4, y - 4, fb.x1 - GUTTER + 8, 8)
-    } else {
-      ctx.globalAlpha = 0.08
-      ctx.beginPath()
-      ctx.moveTo(GUTTER, Math.round(y) + 0.5)
-      ctx.lineTo(fb.x1, Math.round(y) + 0.5)
-      ctx.stroke()
+  for (const { info, alpha: fa } of axisLayers(r)) {
+    const { ticks, steps, majors } = info
+    for (let t = 0; t < ticks.length; t++) {
+      const yr = ticks[t]
+      const y = r.sy(yr)
+      if (majors ? majors[t] : isMajorYear(yr, steps[t])) {
+        ctx.globalAlpha = 0.2 * fa
+        ctx.drawImage(rule, GUTTER - 4, y - 4, fb.x1 - GUTTER + 8, 8)
+      } else {
+        ctx.globalAlpha = 0.08 * fa
+        ctx.beginPath()
+        ctx.moveTo(GUTTER, Math.round(y) + 0.5)
+        ctx.lineTo(fb.x1, Math.round(y) + 0.5)
+        ctx.stroke()
+      }
     }
   }
   ctx.globalAlpha = 1
@@ -674,6 +687,10 @@ export function drawInkFg(r) {
     }
   }
 
+  // Trait change ticks (TimelineTraitTicks.js), in cinnabar under the seals.
+  const ovT = r.hooks.getOverlay ? r.hooks.getOverlay() : null
+  if (ovT?.traitTicks) drawTraitTicks(r, ctx, c, ovT.traitTicks, ovT.traitHover)
+
   // Seals at each birth + calligraphy names.
   const sealLod = Math.max(laneLod(r), 0.3)
   const showLabels = 150 * ls >= 14
@@ -754,24 +771,33 @@ export function drawInkFg(r) {
   ctx.lineTo(GUTTER - 4, fb.y1)
   ctx.stroke()
   ctx.globalAlpha = 1
-  const { ticks, steps } = r._tickInfo()
   ctx.textAlign = 'right'
   ctx.textBaseline = 'middle'
-  for (let t = 0; t < ticks.length; t++) {
-    const yr = ticks[t]
-    const step = steps[t]
-    const bandH = r.sy(yr + step) - r.sy(yr)
-    const y = r.sy(yr)
-    const major = isMajorYear(yr, step)
-    ctx.font = `${major ? 15 : 12}px ${kai}`
-    ctx.fillStyle = major ? INK.ink : c.t2
-    ctx.fillText(String(yr), GUTTER - 11, y)
-    if (bandH >= 34 && step <= 10) {
-      ctx.font = `10px ${kai}`
-      ctx.fillStyle = 'rgba(179,53,42,0.75)'
-      ctx.fillText(ganzhi(yr), GUTTER - 11, y + 13)
+  for (const { info, alpha: fa } of axisLayers(r)) {
+    const { ticks, steps, majors } = info
+    ctx.globalAlpha = fa
+    for (let t = 0; t < ticks.length; t++) {
+      const yr = ticks[t]
+      const step = steps[t]
+      const bandH = r.sy(yr + step) - r.sy(yr)
+      const y = r.sy(yr)
+      const major = majors ? majors[t] : isMajorYear(yr, step)
+      ctx.fillStyle = major ? INK.ink : c.t2
+      if (majors)
+        fitText(ctx, tickLabel(info, t), GUTTER - 11, y, GUTTER - 16, major ? 14 : 12, 400, kai)
+      else {
+        ctx.font = `${major ? 15 : 12}px ${kai}`
+        ctx.fillText(String(yr), GUTTER - 11, y)
+      }
+      // The sexagenary cycle only names Gregorian years.
+      if (!majors && bandH >= 34 && step <= 10) {
+        ctx.font = `10px ${kai}`
+        ctx.fillStyle = 'rgba(179,53,42,0.75)'
+        ctx.fillText(ganzhi(yr), GUTTER - 11, y + 13)
+      }
     }
   }
+  ctx.globalAlpha = 1
 
   const sealChip = (y, label, fill) => {
     ctx.save()
@@ -783,19 +809,20 @@ export function drawInkFg(r) {
     ctx.lineWidth = 0.8
     ctx.strokeRect(-(GUTTER - 16) / 2 + 2.5, -8.5, GUTTER - 21, 17)
     ctx.fillStyle = '#fbf4e6'
-    ctx.font = `14px ${kai}`
     ctx.textAlign = 'center'
     ctx.textBaseline = 'middle'
-    ctx.fillText(label, 0, 1)
+    fitText(ctx, label, 0, 1, GUTTER - 22, 14, 400, kai)
     ctx.restore()
   }
   const refYear = r.hooks.getRefYear()
   const nowY = r.sy(refYear)
-  if (nowY >= fb.y0 - 30 && nowY <= fb.y1 + 30) sealChip(nowY, String(refYear), INK.cinnabar)
+  if (nowY >= fb.y0 - 30 && nowY <= fb.y1 + 30)
+    sealChip(nowY, axisYearText(r, refYear, String(refYear)), INK.cinnabar)
   const tYear = r.hooks.getTimeYear ? r.hooks.getTimeYear() : null
   if (tYear != null) {
     const cy = r.sy(tYear)
-    if (cy >= fb.y0 - 30 && cy <= fb.y1 + 30) sealChip(cy, String(Math.floor(tYear)), INK.ink)
+    if (cy >= fb.y0 - 30 && cy <= fb.y1 + 30)
+      sealChip(cy, axisYearText(r, tYear, String(Math.floor(tYear))), INK.ink)
   }
 
   if (r.mouseY != null) {
@@ -816,7 +843,8 @@ export function drawInkFg(r) {
       ctx.font = `14px ${kai}`
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
-      ctx.fillText(String(year), 6 + (GUTTER - 14) / 2, my + 1)
+      const lbl = axisYearText(r, r.yearAt(my), String(year))
+      fitText(ctx, lbl, 6 + (GUTTER - 14) / 2, my + 1, GUTTER - 18, 14, 400, kai)
     })
   }
   // Eras, events and their cast (chronicleDraw.js).

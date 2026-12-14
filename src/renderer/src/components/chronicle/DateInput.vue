@@ -1,7 +1,17 @@
 <template>
   <!-- A chronicle date: a year, optionally refined to a month and a day.
-       Emits a year/month/day-precision DateValue, or null when the year is blank. -->
+       Emits a year/month/day-precision DateValue, or null when the year is blank.
+       Once the project has custom calendars it speaks them (calendars/). -->
+  <CalendarDateInput
+    v-if="useCalendars"
+    :model-value="modelValue"
+    :calendar-key="store.displayCalendarKey"
+    :placeholder="placeholder"
+    switchable
+    @update:model-value="emit('update:modelValue', $event)"
+  />
   <div
+    v-else
     class="di"
     :class="{ empty: !year && year !== 0 }"
     role="group"
@@ -43,6 +53,8 @@
 <script setup>
 import { computed } from 'vue'
 import { useI18n } from '../../i18n'
+import { useMainStore } from '../../store/index.js'
+import CalendarDateInput from '../calendars/CalendarDateInput.vue'
 
 const props = defineProps({
   modelValue: { type: Object, default: null },
@@ -54,6 +66,12 @@ const props = defineProps({
 const emit = defineEmits(['update:modelValue'])
 
 const { t } = useI18n()
+const store = useMainStore()
+const useCalendars = computed(
+  () =>
+    store.calendars.length > 0 ||
+    (!!props.modelValue?.calendar && props.modelValue.calendar !== 'gregorian')
+)
 const months = computed(() => {
   const list = t('chronicle.date.months')
   return Array.isArray(list) ? list : []

@@ -28,6 +28,7 @@
               >
                 <UiIcon v-if="tag.icon" :name="tag.icon" :size="12" />
                 {{ defaultNameLabel(tag.label) }}
+                <SmartTagMark v-if="tag.source === 'derived'" :tag="tag" :size="11" />
               </span>
             </div>
             <div class="pf-rail-note">{{ t('personForm.livePreview') }}</div>
@@ -70,6 +71,7 @@
                 :draft="draft"
                 :drag-state="drag"
                 :name-ctx="nameCtx"
+                :is-default="showsDefault"
                 @update="updateDraft"
               />
             </section>
@@ -91,6 +93,7 @@
                   :draft="draftOf(def.id)"
                   :advanced="advanced"
                   :attached="attachedNow.has(def.id)"
+                  :is-default="showsDefault(def)"
                   @update="updateDraft(def.id, $event)"
                   @drag-start="startDrag(def, $event)"
                   @move="moveDef(def, $event)"
@@ -326,6 +329,7 @@
                     <span>{{ t('personForm.extra') }}</span>
                   </button>
                 </div>
+                <MediaAttachments :person-id="store.editingPerson.id" />
               </template>
             </section>
 
@@ -396,11 +400,14 @@ import {
 import NodePreview from './personForm/NodePreview.vue'
 import SlotDock from './personForm/SlotDock.vue'
 import FieldRow from './personForm/FieldRow.vue'
+import { historyFromRows, historyRowsOf } from './timeframes/historyDraft'
 import AddFieldBar from './personForm/AddFieldBar.vue'
 import PersonPicker from './personForm/PersonPicker.vue'
 import TagChipsEditor from './TagChipsEditor.vue'
 import UiIcon from './ui/UiIcon.js'
+import SmartTagMark from './smartTags/SmartTagMark.vue'
 import { derivedSiblings } from './graph/graphInsights.js'
+import MediaAttachments from './media/MediaAttachments.vue'
 import { useI18n } from '../i18n'
 import {
   defaultNameLabel,
@@ -550,6 +557,12 @@ function draftOf(id) {
   return draft[id]
 }
 
+/** A new person's value is still the trait's default (the row says so). */
+function showsDefault(def) {
+  if (store.editingPerson || def.default_value == null) return false
+  return JSON.stringify(draft[def.id]?.value ?? null) === JSON.stringify(def.default_value)
+}
+
 function updateDraft(fieldId, patch) {
   Object.assign(draftOf(fieldId), patch)
 }
@@ -581,12 +594,19 @@ async function populate(person) {
 
   if (person) {
     const rows = store.fieldValuesOf.get(person.id)
+    const histRows = historyRowsOf(store.fieldValues, person.id) // timeframes
     for (const def of store.fieldDefs) {
       const row = rows?.get(def.id)
+      const history = def.has_timeframe ? historyFromRows(histRows.get(def.id)) : null
       draft[def.id] = {
+        history,
+        historyWas: clone(history),
         value: clone(row?.value ?? null),
         display_in_graph: !!row?.display_in_graph,
-        timeframe: clone(row?.timeframe ?? null)
+        timeframe: clone(row?.timeframe ?? null),
+        // citations + confidence (sources.ts; CiteControl in FieldRow)
+        source_ids: [...(row?.source_ids || [])],
+        confidence: row?.confidence ?? null
       }
       if (row) {
         origRows.set(def.id, row)
@@ -597,8 +617,11 @@ async function populate(person) {
     const res = await api.invoke('images:getByPerson', { personId: person.id })
     photos.value = res.success ? res.data : []
   } else {
+    // A new person starts with each locked trait's default value (shown
+    // pre-filled and marked "default" until it's changed).
     for (const def of store.fieldDefs) {
-      draft[def.id] = { value: null, display_in_graph: false, timeframe: null }
+      const preset = def.locked ? clone(def.default_value ?? null) : null
+      draft[def.id] = { value: preset, display_in_graph: false, timeframe: null }
     }
     existingRels.value = []
     photos.value = []
@@ -657,10 +680,11 @@ const lifeLive = computed(() => {
     if (!def) return ''
     const v = coerceValue(def, valueOfLive(def.id))
     if (v == null) return ''
-    if (def.type === 'date') return formatDate(v)
+    if (def.type === 'date' || def.type === 'custom_date') return formatDate(v)
     if (def.type === 'number') return String(v)
     if (def.type === 'number_range') return `${v.a ?? '?'}–${v.b ?? '?'}`
-    if (def.type === 'date_range') return `${formatDate(v.from) || '?'}–${formatDate(v.to) || '?'}`
+    if (def.type === 'date_range' || def.type === 'custom_date_range')
+      return `${formatDate(v.from) || '?'}–${formatDate(v.to) || '?'}`
     return ''
   }
   const b = of('birth')
@@ -1069,10 +1093,19 @@ function collectChanges() {
     const orig = origRows.get(def.id)
     const now = [d.value ?? null, !!d.display_in_graph, d.timeframe ?? null]
     const was = [orig?.value ?? null, !!orig?.display_in_graph, orig?.timeframe ?? null]
+    // a trait's history (timeframes) saves whole when it changed
+    const hist = def.has_timeframe && Array.isArray(d.history) ? d.history : null
+    if (hist && JSON.stringify(hist) !== JSON.stringify(d.historyWas ?? null)) now.push(hist)
+    // (citations + confidence count as a change too — sources.ts)
+    const citeNow = [d.source_ids || [], d.confidence ?? null]
+    const citeWas = [orig?.source_ids || [], orig?.confidence ?? null]
+    if (JSON.stringify(citeNow) !== JSON.stringify(citeWas)) now.push(citeNow)
     const empty = now[0] == null && !now[1] && now[2] == null
     if (JSON.stringify(now) === JSON.stringify(was)) {
-      // unchanged — but a brand-new person keeps its session traits attached
-      if (!store.editingPerson && empty && sessionDefIds.value.has(def.id)) {
+      // unchanged — but a brand-new person keeps its session traits attached,
+      // and a cleared default stays cleared (no value = the server pre-fills it)
+      const clearedDefault = def.locked && def.default_value != null
+      if (!store.editingPerson && empty && (sessionDefIds.value.has(def.id) || clearedDefault)) {
         values.push({ field_id: def.id, value: null })
       }
       continue
@@ -1084,7 +1117,10 @@ function collectChanges() {
         // clone() strips Vue reactivity — raw Proxies can't cross the IPC boundary
         value: clone(d.value),
         display_in_graph: !!d.display_in_graph,
-        timeframe: clone(d.timeframe)
+        timeframe: clone(d.timeframe),
+        ...(hist ? { history: clone(hist) } : {}),
+        source_ids: clone(d.source_ids || []),
+        confidence: d.confidence ?? null
       })
   }
   return { values, removals }
@@ -1100,7 +1136,8 @@ async function save() {
       if (!res.success) return flashError(res.error || t('personForm.couldNotSave'))
       await createPendingLinks(store.editingPerson.id)
     } else {
-      const res = await store.createPerson({ values })
+      const folderId = store.formFolderId
+      const res = await store.createPerson({ values, ...(folderId ? { folder_id: folderId } : {}) })
       if (!res.success) return flashError(res.error || t('personForm.couldNotCreate'))
       await createPendingLinks(res.data.id)
       store.refreshFields()

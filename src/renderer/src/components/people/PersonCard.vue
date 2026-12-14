@@ -66,8 +66,8 @@
         <div class="pcard-underline"></div>
         <div class="pcard-life">
           <template v-if="person.birth?.year || person.death?.year">
-            {{ person.birth?.year || '?'
-            }}<span v-if="person.death?.year"> – {{ person.death.year }}</span>
+            {{ yearText(person.birth) || '?'
+            }}<span v-if="person.death?.year"> – {{ yearText(person.death) }}</span>
           </template>
           <span v-else class="pcard-dim">{{ t('directory.card.datesUnknown') }}</span>
         </div>
@@ -195,7 +195,7 @@
           <span class="ho-stars" :title="t('directory.card.holo.rarity', { n: stars })">
             <i v-for="n in stars" :key="n"><UiIcon name="star" :size="11" /></i>
           </span>
-          <span class="ho-set">№ {{ person.birth?.year || '???' }} · {{ refYear }}</span>
+          <span class="ho-set">№ {{ yearText(person.birth) || '???' }} · {{ refYear }}</span>
         </div>
       </div>
       <div class="ho-gloss"></div>
@@ -313,6 +313,7 @@ import { ageOf, isDeceased, genderIcon } from './peopleLayout.js'
 import { useI18n } from '../../i18n'
 import { genderLabel as dataGenderLabel, defaultNameLabel } from '../../lib/dataLabels'
 import UiIcon from '../ui/UiIcon.js'
+import { yearText } from '../../lib/yearText'
 import { useThumbnail } from './useThumbnail.js'
 import ScrollCardFace from './ScrollCardFace.vue'
 import FanCardFace from './FanCardFace.vue'
@@ -421,8 +422,8 @@ const initials = computed(() => {
 
 // '' when no dates are known (the ink faces then leave the line out).
 const lifeSpanText = computed(() => {
-  const b = props.person.birth?.year
-  const d = props.person.death?.year
+  const b = props.person.birth?.year ? yearText(props.person.birth) : ''
+  const d = props.person.death?.year ? yearText(props.person.death) : ''
   if (b && d) return `${b} – ${d}`
   if (b) return t('directory.card.born', { year: b })
   if (d) return t('directory.card.died', { year: d })

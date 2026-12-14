@@ -10,6 +10,8 @@
         :rel-types="relTypesOpen"
         :show-kinship="!spaceActive"
         :kinship="kinOpen"
+        :show-clusters="!spaceActive && store.caps.tags"
+        :clusters="tagStripOpen"
         :show-chronicle="!spaceActive"
         :chronicle="chronOpen"
         :show-time-drag="!spaceActive && !store.readOnly"
@@ -20,6 +22,7 @@
         @update:legend="legendOpen = $event"
         @update:rel-types="relTypesOpen = $event"
         @update:kinship="kinOpen = $event"
+        @update:clusters="tagStripOpen = $event"
         @update:chronicle="chronOpen = $event"
         @update:time-drag="setTimeDrag"
         @pick-mode="pickPillMode"
@@ -32,6 +35,7 @@
       :class="{ 'wheel-editing': editMode }"
       @dragover.prevent="onDirectoryDragOver"
       @drop.prevent="onDirectoryDrop"
+      @dragleave="bgCtl.onDragLeave"
     >
       <!-- 水墨 backdrop (rice paper + distant mountains, parallax) — painted by
          graph/InkBackdrop.js behind the transparent WebGL canvas -->
@@ -39,6 +43,11 @@
       <!-- medieval backdrop (vellum, a portolan's rhumb lines, castles) —
          graph/MedievalBackdrop.js, shown in the medieval theme -->
       <div v-show="!spaceActive" ref="medBackdropEl" class="ink-backdrop" aria-hidden="true"></div>
+      <!-- the Surface the tree is drawn on (paper, stone, clay, wood…) —
+         webgl/SurfaceBackdrop.js; replaces the two above when one is chosen -->
+      <div v-show="!spaceActive" ref="surfaceEl" class="ink-backdrop" aria-hidden="true"></div>
+      <!-- the scene's background picture (graph/background/) -->
+      <div v-show="!spaceActive" ref="bgImageEl" class="ink-backdrop" aria-hidden="true"></div>
       <canvas v-show="!spaceActive" ref="glCanvasEl" class="graph-gl" aria-hidden="true"></canvas>
       <!-- The interactive surface. role=application hands the arrow / bracket /
          Enter / Space keys to the graph (see onCanvasKeydown); Tab is never
@@ -141,6 +150,51 @@
             />
           </div>
         </div>
+      </Transition>
+      <!-- Tag strip: cluster people into neighbourhoods by tag (useTagClusters) -->
+      <Transition name="tcs-pop">
+        <TagClusterStrip
+          v-if="tagStripOpen && !spaceActive && store.caps.tags"
+          ref="tagStripEl"
+          class="graph-tag-strip"
+          :class="{ 'tcs-clean': store.cleanView }"
+          :groups="clusters.groups.value"
+          :active-set="clusters.activeSet.value"
+          :active-type="clusters.config.value?.type ?? null"
+          :supported="clusters.supported.value"
+          :strength="store.graphSettings.clusterStrength ?? 0.5"
+          @toggle-tag="clusters.toggleTag"
+          @toggle-type="clusters.toggleType"
+          @clear="clusters.clear"
+          @close="tagStripOpen = false"
+          @focus="(id) => (clusters.focusId.value = id)"
+          @strength="(v) => store.updateGraphSetting('clusterStrength', v)"
+        />
+      </Transition>
+      <BackgroundPlacer
+        v-if="bgState.placing && !spaceActive && !store.readOnly"
+        :get-camera="bgCamera"
+        :get-bounds="bgBounds"
+        :wheel-target="() => overlayEl"
+      />
+      <BackgroundDropPrompt v-if="!store.readOnly" />
+      <!-- Fan: who holds the fan chart, its span and its shape -->
+      <Transition name="spothud">
+        <FanHud
+          v-if="fanActive && fanMain"
+          :class="{ 'clean-hide-up': store.cleanView }"
+          :main-id="fanMain"
+          :name="kinship.personName(fanMain)"
+          :color="kinship.personColor(fanMain)"
+          :cfg="fanCfg"
+          :shows-descendants="fanShowsDescendants"
+          :picker-open="fanPickerOpen"
+          :selected-id="store.selectedPersonId"
+          :selected-name="kinship.personName(store.selectedPersonId)"
+          @toggle-picker="fanPickerOpen = !fanPickerOpen"
+          @pick="setFanCentre"
+          @config="setFanConfig"
+        />
       </Transition>
       <MiniMap
         v-if="!spaceActive && store.persons.length"
@@ -266,6 +320,14 @@
             <ArrangeMenu kind="siblings" :scope-count="selIds.length" @pick="arrangeSiblings" />
             <ArrangeMenu kind="couples" :scope-count="selIds.length" @pick="arrangeCouples" />
           </template>
+          <LanesMenu
+            v-if="!spaceActive && lanes.supported.value"
+            :on="lanes.active.value"
+            :width="lanes.cfg.value?.width || 'normal'"
+            :keep="lanes.keep.value"
+            :insert="lanes.insertDrops.value"
+            @pick="pickLanes"
+          />
           <div class="ctrl-sep"></div>
           <button
             class="ctrl-btn"
@@ -357,26 +419,17 @@
 
       <!-- ── Action wheel (hold W, or Tab on the focused canvas): flick toward an edit mode ─────────────
          The wheel layer owns the pointer while it's up; releasing Tab (or
-         clicking a sector) commits, the dead zone / Esc cancels. -->
-      <Transition name="wheelfade">
-        <ActionWheel
-          v-if="wheelOpen"
-          :slots="wheelSlots"
-          :x="wheelPos.x"
-          :y="wheelPos.y"
-          :active-id="editMode?.id || null"
-          @update:highlight="wheelHighlight = $event"
-          @pick="commitWheel($event)"
-          @cancel="cancelWheel"
-        />
-      </Transition>
-      <!-- selection burst: a ring blooming out from where the wheel just was -->
-      <div
-        v-if="wheelBurst"
-        :key="wheelBurst.key"
-        class="wheel-burst"
-        :style="{ left: wheelBurst.x + 'px', top: wheelBurst.y + 'px', '--mc': wheelBurst.color }"
-      ></div>
+         clicking a sector) commits, the dead zone / Esc cancels. WheelLayer also
+         draws the commit burst, the live-mode HUD and the feedback flash. -->
+      <WheelLayer
+        :wheel="wheel"
+        :slots="wheelSlots"
+        :active-id="editMode?.id || null"
+        :mode="editMode ? liveEditMode : null"
+        :hint="hudHint"
+        @config="openWheelConfig()"
+        @exit="exitEditMode"
+      />
 
       <!-- Link mode's ghost bond: anchor → cursor, marching until click two -->
       <svg v-if="ghostLink" class="ghost-layer" aria-hidden="true">
@@ -414,45 +467,6 @@
         />
       </div>
 
-      <!-- Mode HUD: which edit mode is live, its next step, and the exits -->
-      <Transition name="whud">
-        <div
-          v-if="editMode"
-          class="wheel-hud"
-          :style="{ '--mc': liveEditMode.color || 'var(--accent)' }"
-        >
-          <span class="wheel-hud-badge">
-            <span class="wheel-hud-ring"></span>
-            <UiIcon class="wheel-hud-ic" :name="liveEditMode.icon" :size="16" />
-          </span>
-          <div class="wheel-hud-text">
-            <div class="wheel-hud-label">{{ liveEditMode.label }}</div>
-            <div class="wheel-hud-hint">{{ hudHint }}</div>
-          </div>
-          <button
-            class="wheel-hud-btn"
-            :title="t('graph.hud.customize')"
-            :aria-label="t('graph.hud.customize')"
-            @click="openWheelConfig()"
-          >
-            <UiIcon name="settings" :size="14" />
-          </button>
-          <button
-            class="wheel-hud-btn"
-            :title="t('graph.hud.exit')"
-            :aria-label="t('graph.hud.exitAria')"
-            @click="exitEditMode"
-          >
-            <UiIcon name="x" :size="14" />
-          </button>
-        </div>
-      </Transition>
-      <Transition name="wflash">
-        <div v-if="wheelFlash" :key="wheelFlash.key" class="wheel-flash">
-          <UiIcon class="wheel-flash-ic" :name="wheelFlash.icon" :size="14" />{{ wheelFlash.text }}
-        </div>
-      </Transition>
-
       <KinshipQuiz :open="quizOpen" @close="quizOpen = false" />
 
       <WheelConfigModal
@@ -463,19 +477,14 @@
 
       <!-- Connection trace: armed hint / the traced chain / no-connection notice -->
       <Transition name="pathcard">
-        <div v-if="pathAnchor && !pathInfo" key="armed" class="path-card path-armed">
-          <span class="path-armed-beacon"></span>
-          <span class="path-armed-name">{{ personName(pathAnchor) }}</span>
-          <span class="path-armed-hint">{{ t('graph.path.armedHint') }}</span>
-          <button
-            class="path-close"
-            :title="t('graph.path.cancel')"
-            :aria-label="t('dialog.cancel')"
-            @click="clearPath"
-          >
-            <UiIcon name="x" :size="14" />
-          </button>
-        </div>
+        <TracePicker
+          v-if="pathAnchor && !pathInfo"
+          key="armed"
+          :anchor-id="pathAnchor"
+          :hint="t('graph.path.armedHint')"
+          @pick="traceTo"
+          @close="clearPath"
+        />
         <div v-else-if="pathInfo && pathInfo.none" key="none" class="path-card path-none">
           <UiIcon class="path-none-icon" name="satellite" :size="16" />
           <span>
@@ -574,7 +583,11 @@
               <div class="highlight-label">{{ t('graph.focus.lineage') }}</div>
               <div class="seg-slider">
                 <div class="seg-track">
-                  <div class="seg-thumb" :class="'seg-pos-' + lineageIndex"></div>
+                  <div
+                    class="seg-thumb seg-thumb-lineage"
+                    :class="'seg-pos-' + lineageIndex"
+                    :style="{ '--side-f': legendColors.father, '--side-m': legendColors.mother }"
+                  ></div>
                 </div>
                 <button
                   v-for="opt in lineageOptions"
@@ -687,6 +700,9 @@
               :female-color="store.graphSettings.femaleColor"
               :male-color="store.graphSettings.maleColor"
             />
+            <div class="highlight-divider"></div>
+            <!-- Anomalies: special statuses (souls, time, rebirth) drawn round their people -->
+            <AnomaliesSection v-if="!spaceActive" />
           </div>
         </Transition>
 
@@ -709,6 +725,22 @@
                 :checked="dynamicsOn"
                 :aria-label="t('sentiment.lens')"
                 @change="toggleDynamics"
+              />
+            </label>
+            <!-- Certainty lens: solid facts stay crisp, shaky ones dissolve into dots -->
+            <label v-if="!spaceActive" class="rtl-dyn" :title="t('sources.lens.hint')">
+              <UiIcon class="rtl-dyn-ic" name="circle-dashed" :size="14" />
+              <span class="rtl-dyn-label">{{ t('sources.lens.name') }}</span>
+              <svg class="rtl-cert" viewBox="0 0 44 6" aria-hidden="true">
+                <line x1="2" y1="3" x2="13" y2="3" />
+                <line x1="17" y1="3" x2="42" y2="3" stroke-dasharray="0.1 4.2" />
+              </svg>
+              <input
+                type="checkbox"
+                class="switch"
+                :checked="store.certaintyLens"
+                :aria-label="t('sources.lens.name')"
+                @change="store.setCertaintyLens(!store.certaintyLens)"
               />
             </label>
             <div class="rtl-scroll">
@@ -827,6 +859,16 @@
             @close="dynamicsOn = false"
           />
         </Transition>
+        <!-- Certainty lens key (the four steps + how many bonds sit in each) -->
+        <Transition name="pane">
+          <CertaintyLegend
+            v-if="certainty.active.value"
+            :counts="certainty.counts.value"
+            :light="store.isLightTheme"
+            @close="store.setCertaintyLens(false)"
+            @ripple="certainty.startRipple()"
+          />
+        </Transition>
 
         <!-- Legend -->
         <Transition name="pane">
@@ -845,7 +887,27 @@
             </div>
             <div class="leg-section">
               <div class="leg-section-label">{{ t('graph.legend.lines') }}</div>
-              <div class="leg-row cp-stagger" :style="{ '--i': 2 }">
+              <template v-if="legendColors.sides">
+                <div class="leg-row cp-stagger" :style="{ '--i': 2 }">
+                  <div
+                    class="leg-line"
+                    :style="{
+                      background: `linear-gradient(90deg, ${legendColors.father}, ${legendColors.fatherEnd})`
+                    }"
+                  ></div>
+                  {{ t('graphLooks.sides.fatherSide') }}
+                </div>
+                <div class="leg-row cp-stagger" :style="{ '--i': 2 }">
+                  <div
+                    class="leg-line"
+                    :style="{
+                      background: `linear-gradient(90deg, ${legendColors.mother}, ${legendColors.motherEnd})`
+                    }"
+                  ></div>
+                  {{ t('graphLooks.sides.motherSide') }}
+                </div>
+              </template>
+              <div v-else class="leg-row cp-stagger" :style="{ '--i': 2 }">
                 <div class="leg-line" :style="{ background: legendColors.parentChild }"></div>
                 {{ t('data.relTypes.parent_child') }}
               </div>
@@ -909,8 +971,17 @@ import {
   getLinkEmphOpacity,
   getLinkMarker,
   getDashArray,
+  isPaternal,
+  isMaternal,
   ENDED_STATUSES
 } from './graph/linkHelpers.js'
+import {
+  parentOf,
+  parentSideColors,
+  parentSideStroke,
+  sideEnds,
+  sideForGround
+} from './graph/parentSides'
 import { lookFor, resolveCap, dashFor } from './graph/lineLooks'
 import { computeAgeYPositions, yearAtAgeY } from './graph/layoutAge.js'
 import {
@@ -950,16 +1021,18 @@ import {
   reconcileGenRows,
   drawCurrentYearLine,
   removeCurrentYearLine,
-  cancelGuideTimers
+  cancelGuideTimers,
+  setGuideCalendar
 } from './graph/guideLines.js'
 import { useGraphAnimation } from './graph/useGraphAnimation.js'
 import { useTimeTravel } from './time/useTimeTravel'
+import { useAsOf } from './timeframes/useAsOf'
 import { toOrdinal } from '../../../shared/calendarMath'
 import { auraLineBetween } from '../../../shared/auras'
 import { WebGLGraphRenderer } from './graph/webgl/WebGLGraphRenderer.js'
 import { auraNodeVisual, auraUnderline } from './auras/auraVisual.js'
 import { descendantCounts, starMagnitude, starSizeMul } from './graph/constellation'
-import { inkLook, inkLinkColor, inkNodeFill } from './graph/inkStyle.js'
+import { inkLook, inkLinkColor, inkNodeFill, inkSideColor } from './graph/inkStyle.js'
 import {
   stampFamilyContext,
   bezierControls,
@@ -967,6 +1040,7 @@ import {
   bendCurveAt,
   toCurveFrame
 } from './graph/linkRouting.js'
+import { createLinkShapeEditor } from './graph/linkShapeEditor.js'
 import {
   screenToWorld,
   worldToScreen,
@@ -981,8 +1055,10 @@ import { viewRectXYK } from './webgl/minimapMath'
 import { withAlpha } from './webgl/overlayUtils.js'
 import SceneTabs from './SceneTabs.vue'
 import GraphActionPane from './graph/GraphActionPane.vue'
-import ActionWheel from './graph/ActionWheel.vue'
-import WheelConfigModal from './graph/WheelConfigModal.vue'
+import WheelLayer from './wheel/WheelLayer.vue'
+import WheelConfigModal from './wheel/WheelConfigModal.vue'
+import { useActionWheel } from './wheel/useActionWheel'
+import { railModes } from './wheel/wheelCore'
 import { resolveWheelSlots, resolveWheelSlot } from './graph/wheelModes.js'
 // Lazy-loaded through the paid-features gate (its chunk only downloads when
 // the plan/caps switchboard allows the 3D view) — see src/renderer/src/paid/.
@@ -1007,11 +1083,35 @@ import {
 import { buildAltRows, ALT_LIMIT } from './graph/graphAlt'
 import { lineFxSpec, lineFxApplies } from './graph/webgl/lineFx.js'
 import { computeSpotlightLayout, defaultMainCharacter } from './graph/spotlightLayout'
+import { useFanMode } from './graph/useFanMode.js'
+import FanHud from './graph/FanHud.vue'
+import BackgroundPlacer from './graph/background/BackgroundPlacer.vue'
+import BackgroundDropPrompt from './graph/background/BackgroundDropPrompt.vue'
+import { useGraphBackground } from './graph/background/useGraphBackground.js'
+import TracePicker from './kinship/TracePicker.vue'
+import { traceRequest } from '../lib/traceRequest'
 import { chronicleViewModel } from './chronicle/chronicleModel.js'
 import ChroniclePane from './chronicle/ChroniclePane.vue'
 import DynamicsLegend from './graph/DynamicsLegend.vue'
+import CertaintyLegend from './sources/CertaintyLegend.vue'
+import { useCertaintyLens } from './graph/useCertaintyLens.js'
 import FamilyLoopsSection from './graph/FamilyLoopsSection.vue'
+import TagClusterStrip from './graph/TagClusterStrip.vue'
+import { useTagClusters } from './graph/useTagClusters.js'
+import { useGraphLanes } from './graph/useGraphLanes.js'
+import LanesMenu from './arrange/LanesMenu.vue'
+import AnomaliesSection from './anomalies/AnomaliesSection.vue'
 import { buildFamilyLoops, sanitizeLoopPrefs, loopHue } from './graph/familyLoops'
+import {
+  anomalyColor,
+  anomalyKind,
+  anomalyRole,
+  jumpSegments,
+  yearOf
+} from '../../../shared/anomalies'
+import { hexRgb as anomalyRgb } from './anomalies/anomalyDraw.js'
+import { hashStr } from './anomalies/anomalyGeometry'
+import { anomalyFormation } from './anomalies/anomalyFormation'
 import {
   dynamicsWidth,
   effectiveIntensity,
@@ -1032,16 +1132,29 @@ import { translate as tr, useI18n } from '../i18n'
 import { relTypeLabel, relRoleLabel, nounLabel, defaultNameLabel } from '../lib/dataLabels'
 import { openContextMenu } from '../lib/contextMenu'
 import { personMenu, relationshipMenu, docsEntry } from '../lib/menus'
+import { reliefFilter, resolveSurface } from '../lib/surfaces/backdropMath'
+import { physicalAgeFor } from '../lib/physicalAges'
 
 const store = useMainStore()
 const { t, locale } = useI18n()
 const tt = useTimeTravel()
+// Trait timeframes: names as of the scrubbed year (the overlay cross-fades).
+const asOf = useAsOf()
+function asOfLabelOf() {
+  const y = asOf.year.value
+  if (y == null || spaceActive.value) return null
+  const L = asOf.labeler.value
+  return L.people.size ? (n) => L.labelAt(n.id, y) : null
+}
 const glCanvasEl = ref(null)
 const inkBackdropEl = ref(null)
 const medBackdropEl = ref(null)
+const surfaceEl = ref(null)
+const bgImageEl = ref(null)
 const overlayEl = ref(null)
 const containerEl = ref(null)
 const searchQuery = ref('')
+const fanQuery = computed(() => searchQuery.value.toLowerCase().trim()) // Fan's quiet labels
 const activeEmphasis = ref('neutral')
 const focusOpen = ref(false) // Highlights pane (from the header toggle cluster)
 const legendOpen = ref(true) // Legend pane toggle
@@ -1056,9 +1169,28 @@ const legendColors = computed(() => {
     female: node(gs.femaleColor),
     parentChild: line(gs.parentChildColor, 'vertical'),
     spouse: line(gs.spouseColor, 'horizontal'),
-    adopted: line(gs.adoptedColor, 'vertical')
+    adopted: line(gs.adoptedColor, 'vertical'),
+    // Father / mother side colours (the Lineage lens + Palette → parent sides)
+    ...sideLegend(gs, look)
   }
 })
+// The legend's father / mother swatches: the same ground-lifted colours and
+// fade the canvas draws (parentSides.ts sideEnds), inked under the brush look.
+function sideLegend(gs, look) {
+  const c = parentSideColors(gs)
+  const ground = store.isLightTheme ? 'light' : 'dark'
+  const fade = gs.parentSideFade !== false
+  const ink = (hex) => (look.links ? inkSideColor(hex, look.mode) : hex)
+  const f = sideEnds(c.father, gs.parentChildColor, fade, ground)
+  const m = sideEnds(c.mother, gs.parentChildColor, fade, ground)
+  return {
+    father: ink(f.color),
+    mother: ink(m.color),
+    fatherEnd: ink(f.colorEnd),
+    motherEnd: ink(m.colorEnd),
+    sides: !!gs.parentSides
+  }
+}
 const relTypesOpen = ref(false) // Relationships pane toggle
 const soloType = ref(null) // when set, only this relationship type stays lit
 const dynamicsOn = ref(false) // Dynamics lens: bonds warm ↔ cold, width = intensity
@@ -1080,6 +1212,7 @@ const modes = [
   { id: 'age', key: 'birth', icon: 'calendar' },
   { id: 'generation', key: 'generations', icon: 'network' },
   { id: 'spotlight', key: 'spotlight', icon: 'star' },
+  { id: 'fan', key: 'fan', icon: 'rainbow' },
   { id: 'space', key: 'space', icon: 'orbit' }
 ]
 
@@ -1101,6 +1234,7 @@ const MODE_TO_TYPE = {
   age: 'birth',
   generation: 'generations',
   spotlight: 'spotlight',
+  fan: 'fan',
   space: 'space'
 }
 const TYPE_TO_MODE = {
@@ -1109,6 +1243,7 @@ const TYPE_TO_MODE = {
   birth: 'age',
   generations: 'generation',
   spotlight: 'spotlight',
+  fan: 'fan',
   space: 'space'
 }
 
@@ -1161,6 +1296,42 @@ function layoutsOf(sceneId) {
   }
   return working.get(sceneId)
 }
+// ── Background picture (graph/background/useGraphBackground.js) ─────────────
+const bgCtl = useGraphBackground({
+  store,
+  layoutsOf,
+  activeSceneId,
+  schedulePersist,
+  switchScene,
+  getBounds: () => nodesExtent(ctx.nodesData)
+})
+const bgState = bgCtl.state
+const bgCamera = () => ctx.renderer?.bgImage?.camera() || { x: 0, y: 0, k: 1 }
+const bgBounds = () => nodesExtent(ctx.nodesData)
+// The Birth axis speaks the project's display calendar (custom calendars):
+// re-label the year guides + the Now line; the layout itself never moves.
+setGuideCalendar(store.axisCalendar)
+watch(
+  () => store.axisCalendar,
+  (ac) => {
+    if (!setGuideCalendar(ac) || currentMode.value !== 'age' || !ctx.yearGuideCtx) return
+    updateAdaptiveYearGuides(ctx, true)
+    refreshCurrentYearLine(false)
+    ctx.renderer?.requestRedraw()
+  }
+)
+watch(
+  () => [store.backdropImages, store.theme],
+  () => {
+    bgCtl.sync()
+    ctx.renderer?.requestRedraw()
+  }
+)
+watch(
+  () => [bgState.status, bgState.bg],
+  () => ctx.renderer?.requestRedraw() // the night sky steps aside for a picture
+)
+
 // The arrangement for one layout type (defaults to the scene's active type),
 // created empty on first touch so a fresh type computes its layout on entry.
 function workingOf(sceneId, type) {
@@ -1460,6 +1631,9 @@ watch([dynamicsLinks, dynamicsNodes], () => {
   markLinkStyles()
 })
 
+// ── Certainty lens + dotted uncertain bonds (graph/useCertaintyLens.js) ─────
+const certainty = useCertaintyLens({ store, ctx, spaceActive, markNodeStyles, markLinkStyles })
+
 // ── Connection trace (ctrl-click two people) ────────────────────────────────
 // First ctrl-click arms an anchor; the second runs a BFS over EVERY edge type
 // and lights the shortest chain — nodes stay lit, path links become flowing
@@ -1558,6 +1732,58 @@ watch([egoDepth, egoMap], () => {
 // farmor…); outsiders recede. Switching it on ripples outward from the
 // viewpoint — closest kin first — like a stone dropped in water.
 const kinship = useKinship()
+// Tag strip clusters + the Physics chapter's extra forces (graph/useTagClusters.js)
+const clusters = useTagClusters({
+  store,
+  ctx,
+  mode: currentMode,
+  sceneId: activeSceneId,
+  workingOf: (id) => workingOf(id),
+  persist: (id) => schedulePersist(id),
+  glide: (moved) => {
+    applyArrangement(moved, { record: false })
+    keepInView(moved)
+  },
+  hidden: (n) => nodeTimeHidden(n),
+  kinIndex: () => kinship.index.value,
+  relink: () => applyLinkForceParams(),
+  frame: () => keepInView()
+})
+const tagStripOpen = clusters.open
+// Lanes: everyone stands in a column, drops push people aside (graph/useGraphLanes.js)
+const lanes = useGraphLanes({
+  store,
+  ctx,
+  mode: currentMode,
+  sceneId: activeSceneId,
+  workingOf: (id) => workingOf(id),
+  persist: (id) => schedulePersist(id),
+  capture: () => captureLayoutState(),
+  glide: (moved) => applyArrangement(moved, { record: false }),
+  finish: () => finishAnimation(),
+  ticked: () => ticked(),
+  snapshot: () => snapshotActiveScene(),
+  reduced: () => prefersReducedMotion()
+})
+ctx.laneSnap = lanes.snapTargets
+function toggleLanes() {
+  if (!lanes.supported.value) return
+  const done = lanes.toggle()
+  if (!done) return
+  const key = { on: 'flashOn', restored: 'flashRestored', kept: 'flashOff' }[done]
+  showWheelFlash('columns-3', t(`graph.lanes.${key}`))
+}
+function pickLanes(id) {
+  if (id === 'toggle') toggleLanes()
+  else if (id === 'keep') lanes.setKeep(!lanes.keep.value)
+  else if (id === 'insert') lanes.setInsertDrops(!lanes.insertDrops.value)
+  else if (id === 'tidy') lanes.tidy()
+  else lanes.setWidth(id)
+}
+// Opening the strip over live clusters: slide them out from under it.
+watch(tagStripOpen, (v) => {
+  if (v && clusters.activeIds.value.length) setTimeout(() => keepInView(), 360)
+})
 const kinOpen = ref(false) // Kinship pane (header toggle)
 const kinAnchor = ref(null) // the viewpoint person
 const kinLensOn = ref(false)
@@ -1786,14 +2012,22 @@ watch(loopPrefs, (v) => {
 })
 let loopHoverId = null // the family loop under the pointer (overlay hit test)
 
-const familyLoopList = computed(() => {
+// Who is looped depends on these four choices only — a primitive key, so the
+// Line / Room / Waist sliders and style changes never rebuild the list.
+const loopQuery = computed(() => {
   const p = loopPrefs.value
-  if (!p.on || spaceActive.value) return null
-  const sel = p.scope === 'selection' ? selectionSet.value || new Set() : null
+  return p.on ? [p.anchor, p.kids, p.generations, p.scope].join('|') : ''
+})
+const loopColorMode = computed(() => loopPrefs.value.color)
+const familyLoopList = computed(() => {
+  const q = loopQuery.value
+  if (!q || spaceActive.value) return null
+  const [anchor, kids, generations, scope] = q.split('|')
+  const sel = scope === 'selection' ? selectionSet.value || new Set() : null
   return buildFamilyLoops(kinship.index.value, {
-    anchor: p.anchor,
-    kids: p.kids,
-    generations: p.generations,
+    anchor,
+    kids,
+    generations: Number(generations),
     selection: sel
   })
 })
@@ -1822,7 +2056,7 @@ const familyLoopsDecorated = computed(() => {
   const list = familyLoopList.value
   if (!list) return null
   void locale.value
-  const p = loopPrefs.value
+  const colorMode = loopColorMode.value
   const gs = store.graphSettings
   const light = store.isLightTheme
   void store.accent
@@ -1841,10 +2075,10 @@ const familyLoopsDecorated = computed(() => {
   return list.map((l) => {
     const h = loopHue(l.id)
     let color
-    if (p.color === 'spectrum') color = hslRgb(h, 0.7, light ? 0.46 : 0.64)
+    if (colorMode === 'spectrum') color = hslRgb(h, 0.7, light ? 0.46 : 0.64)
     else {
       const base =
-        p.color === 'accent'
+        colorMode === 'accent'
           ? accent
           : l.anchor === 'mother'
             ? fem
@@ -1864,10 +2098,11 @@ const familyLoopsDecorated = computed(() => {
 })
 const familyLoopsKey = computed(() => {
   const p = loopPrefs.value
-  return [p.anchor, p.kids, p.generations, p.scope, p.style].join('|')
+  return [p.anchor, p.kids, p.generations, p.scope, p.style, p.shape].join('|')
 })
-// The overlay keeps no reactive deps: repaint when the loops change.
-watch([familyLoopsDecorated, () => loopPrefs.value.style], () => {
+// The overlay keeps no reactive deps: repaint when the loops or any look
+// option (style, shape, the sliders) change.
+watch([familyLoopsDecorated, loopPrefs], () => {
   loopHoverId = null
   ctx.renderer?.requestRedraw()
 })
@@ -1891,6 +2126,10 @@ function familyLoopsOverlay() {
   return {
     loops,
     style: loopPrefs.value.style,
+    shape: loopPrefs.value.shape,
+    line: loopPrefs.value.line,
+    room: loopPrefs.value.room,
+    waist: loopPrefs.value.waist,
     key: familyLoopsKey.value,
     hoverLoopId: loopHoverId,
     hoverPersonId: hoverId,
@@ -1908,6 +2147,129 @@ function familyLoopsOverlay() {
     labelFg: light ? '#1d2230' : '#eef0f8'
   }
 }
+
+// ── Anomalies (special statuses) ────────────────────────────────────────────
+// Drawn on the overlay around their people (anomalies/anomalyDraw.js). The
+// list is decorated (colour, seeds, translated role/title text) only when the
+// data, prefs or language change — the per-frame spec just adds the camera.
+let anomalyHoverId = null // the anomaly shape under the pointer (overlay hit test)
+const anomaliesDecorated = computed(() => {
+  const prefs = store.anomalyPrefs
+  if (!prefs.on || spaceActive.value || !store.anomalies.length) return null
+  void locale.value
+  return store.anomalies.map((a) => {
+    const kind = anomalyKind(a.kind)
+    const seed = hashStr(a.id)
+    const roleText = a.person_ids.map((_, i) => {
+      const role = anomalyRole(a, i)
+      return t(`anomalies.roles.${role}`, { n: i + 1 })
+    })
+    const when = yearOf(a.when)
+    return {
+      id: a.id,
+      kind: kind.id,
+      col: anomalyRgb(anomalyColor(a)),
+      members: a.person_ids,
+      jumps: jumpSegments(a),
+      seed,
+      seed01: seed / 4294967296,
+      roleText,
+      title: a.name || t(`anomalies.kinds.${kind.id}.name`),
+      spanText:
+        kind.id === 'revenant' && when != null ? t('anomalies.canvas.returned', { year: when }) : ''
+    }
+  })
+})
+watch(
+  [
+    anomaliesDecorated,
+    () => store.anomalyPrefs,
+    () => store.anomalyFocusId,
+    () => store.anomalyIgnite
+  ],
+  () => ctx.renderer?.requestRedraw()
+)
+
+/** Where a person sits on screen for the anomaly painters: the body's centre
+ *  (standing shapes rise above their foot) and its drawn radius. */
+function anomalyProject(n) {
+  const T = ctx.transform
+  const s = worldToScreen(n.x, n.y, T)
+  const ps = s.s ?? 1
+  const r = (ctx.renderer?.drawnRadius(n) ?? nodeVisual(n).radius) * T.k * ps
+  const lift = shapeAnchor(store.graphSettings.nodeShape).hitLift || 0
+  return { id: n.id, n, x: s.x, y: s.y - lift * r, r }
+}
+
+function anomaliesOverlay() {
+  const items = anomaliesDecorated.value
+  if (!items) return null
+  const prefs = store.anomalyPrefs
+  const info = currentMode.value === 'age' ? ctx.yearGuideCtx : null
+  const span = info ? info.maxYear - info.minYear || 1 : 1
+  return {
+    items,
+    key: `${store.activeProjectId}|${items.length ? 1 : 0}`,
+    nodeById: loopNodeById(),
+    project: anomalyProject,
+    hidden: (n) => nodeTimeHidden(n),
+    light: store.isLightTheme,
+    ink: store.isInk,
+    reduced: prefersReducedMotion(),
+    calm: prefs.motion === 'calm',
+    labels: prefs.labels,
+    hoverPersonId: hoverId,
+    focusId: store.anomalyFocusId ?? anomalyHoverId,
+    ignite: store.anomalyIgnite,
+    // The Birth layout's y axis is the year: time travellers open wormholes on it.
+    yToScreen: info
+      ? (p, year, dx) => {
+          const wy = info.padding + ((year - info.minYear) / span) * info.usableHeight
+          const s = worldToScreen(p.n.x, wy, ctx.transform)
+          return { x: s.x + dx * (s.s ?? 1), y: s.y }
+        }
+      : null,
+    jumpText: (j) =>
+      t('anomalies.canvas.jump', {
+        from: j.from ?? t('anomalies.canvas.unknown'),
+        to: j.to ?? t('anomalies.canvas.unknown')
+      })
+  }
+}
+
+/** The anomaly under a client point (its people, or null). */
+function anomalyUnder(clientX, clientY) {
+  if (!anomaliesDecorated.value || !overlayEl.value) return null
+  const rect = overlayEl.value.getBoundingClientRect()
+  const id = ctx.renderer?.overlay.anomalyAt(clientX - rect.left, clientY - rect.top)
+  return id ? store.anomalies.find((a) => a.id === id) || null : null
+}
+
+// Gather (the Anomalies list's button): glide the people into their kind's
+// formation as one undoable arrangement step.
+watch(
+  () => store.anomalyGatherReq,
+  (req) => {
+    if (!req || spaceActive.value || !ctx.nodesData.length) return
+    const a = store.anomalies.find((x) => x.id === req.id)
+    if (!a) return
+    const byId = loopNodeById()
+    const members = a.person_ids
+      .map((id) => byId.get(id))
+      .filter((n) => n && Number.isFinite(n.x))
+      .map((n) => ({ id: n.id, x: n.x, y: n.y }))
+    const moved = anomalyFormation(a.kind, members, {
+      radius: store.graphSettings.nodeRadius || 18,
+      keepY: currentMode.value === 'age'
+    })
+    if (!moved.size) return
+    if (!canArrange.value) {
+      toast(t('anomalies.gatherUnavailable'))
+      return
+    }
+    applyArrangement(moved, { pin: true })
+  }
+)
 
 // ── Romance intel (likes edges) ─────────────────────────────────────────────
 const mutualLikes = computed(() => mutualLikesKeys(store.relationships))
@@ -2038,6 +2400,7 @@ function refreshActiveStyles() {
     activeStyles = {}
     activeCurves = {}
   }
+  bgCtl.sync() // the scene's background picture
   applyCurves()
   uiTick.value++
 }
@@ -2050,9 +2413,44 @@ function refreshActiveStyles() {
 // the live link objects as d._curve, which routePoints() reads at draw time.
 let activeCurves = {}
 
+// Break points (Shape mode): the same `curves` map holds { p: [[u, v, kind]…], s }
+// for hand-shaped lines — graph/linkShapeEditor.js, math in graph/linkPath.ts.
+const shapeEditor = createLinkShapeEditor({
+  store,
+  t: tr,
+  getLinks: () => ctx.linksData,
+  getNodes: () => ctx.nodesData,
+  getCurves: () => activeCurves,
+  getTransform: () => ctx.transform,
+  overlayEl: () => overlayEl.value,
+  clientToWorld,
+  pickLink: (w) => {
+    const l = ctx.renderer?.pickLink(w.x, w.y, store.graphSettings, linkPickTol())
+    return l && !linkTimeHidden(l) ? l : null
+  },
+  pickNode: (w) => pickVisibleNode(w.x, w.y),
+  nodeRadius: (n) => ctx.renderer?.drawnRadius(n),
+  capture: () => captureLayoutState(),
+  record: (before) => store.recordLayoutStep(before, 'curve'),
+  persist: () => schedulePersist(activeSceneId.value),
+  reshape: () => ticked(),
+  redraw: () => ctx.renderer?.requestRedraw(),
+  modeOn: () => editMode.value?.kind === 'shape' && !spaceActive.value && !store.readOnly,
+  enabled: () => !spaceActive.value && !store.readOnly && store.activeView === 'graph',
+  onEnterMode: () => {
+    if (editMode.value?.kind !== 'shape')
+      activateEditMode(resolveWheelSlot({ kind: 'shape' }, wheelEnv.value))
+  },
+  flash: (icon, text) => showWheelFlash(icon, text)
+})
+
 function applyCurves() {
   for (const d of ctx.linksData) {
     const rec = activeCurves[d.id]
+    if (shapeEditor.stamp(d, rec)) {
+      d._curve = null // break points win over the bezier handles
+      continue
+    }
     if (!rec?.a || !rec?.b) {
       d._curve = null
       continue
@@ -2076,7 +2474,7 @@ function curveEditLink() {
   const id = store.relPopup?.rel?.id
   if (!id) return null
   const d = ctx.linksData.find((l) => l.id === id)
-  if (!d || typeof d.source !== 'object' || linkTimeHidden(d)) return null
+  if (!d || d._shape || typeof d.source !== 'object' || linkTimeHidden(d)) return null
   return d
 }
 
@@ -2290,6 +2688,53 @@ function tracePair([a, b]) {
   pathInfo.value = shortestPath(a, b, store.relationships) || { none: true, fromId: a, toId: b }
 }
 
+/** The trace picker's choice: trace from the armed person, then glide the
+ *  camera to frame the whole chain (both ends at least). */
+function traceTo(id) {
+  const from = pathAnchor.value
+  if (!from || from === id) return
+  tracePair([from, id])
+  frameIds(pathActive.value ? pathInfo.value.ids : [from, id])
+}
+function frameIds(ids) {
+  const el = ctx.containerRef
+  if (!el || !ctx.zoomBehavior || spaceActive.value) return
+  cameraTouched = true
+  const want = new Set(ids)
+  const e = nodesExtent(ctx.nodesData.filter((n) => want.has(n.id)))
+  if (!e) return
+  const sx = ctx.transform.sx ?? 1,
+    sy = ctx.transform.sy ?? 1
+  const { width, height } = areaSize(el)
+  // Frame the pair in the band between the headers and the trace card.
+  const top = Math.min(150, height * 0.16)
+  const band = height - top - Math.min(390, height * 0.42)
+  const ok = band > 180
+  const fit = fitExtent(
+    e.minX * sx,
+    e.minY * sy,
+    e.maxX * sx,
+    e.maxY * sy,
+    width,
+    ok ? band : height * 0.72,
+    60,
+    1.4
+  )
+  if (ok) fit.y += top
+  allowZoomOutTo(fit.k)
+  ctx.zoomSelection
+    ?.transition()
+    .duration(620)
+    .ease(d3.easeCubicInOut)
+    .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k))
+}
+
+// "Trace connection to…" from another view's menu: arm here, picker open.
+watch(traceRequest, (req) => {
+  if (!req || !store.persons.some((p) => p.id === req.id)) return
+  traceFrom(req.id)
+})
+
 // ── Right-click menus ───────────────────────────────────────────────────────
 // A person, a bond and the empty canvas (2D and the 3D Space) each open a
 // context menu: lib/menus.ts builds the shared person / bond verbs, the graph
@@ -2383,7 +2828,7 @@ function personMenuVerbs(id) {
       icon: 'route',
       run: () => tracePair([anchor, id])
     },
-    { id: 'trace', label: t('ctx.person.trace'), icon: 'route', run: () => traceFrom(id) },
+    { id: 'trace', label: t('ctx.person.traceConn'), icon: 'route', run: () => traceFrom(id) },
     { id: 'kinship', label: t('ctx.person.kinship'), icon: 'dna', run: () => openKinLens(id) },
     store.caps.typePicker &&
       !(spotlightActive.value && spotlightMain.value === id) && {
@@ -2391,6 +2836,13 @@ function personMenuVerbs(id) {
         label: t('ctx.person.spotlight'),
         icon: 'star',
         run: () => setMainCharacter(id)
+      },
+    store.caps.typePicker &&
+      !(fanActive.value && fanMain.value === id) && {
+        id: 'fan',
+        label: t('ctx.person.fan'),
+        icon: 'rainbow',
+        run: () => setFanCentre(id)
       },
     currentMode.value === 'auto' &&
       n && {
@@ -2443,7 +2895,7 @@ function openPersonMenu(e, id) {
   }
   const m = multi
     ? personMenu(id, { selection: [...sel], extra: selectionMenuVerbs(sel) })
-    : personMenu(id, { extra: personMenuVerbs(id), topic: 'graph' })
+    : personMenu(id, { extra: personMenuVerbs(id), topic: 'graph', noTrace: spaceActive.value })
   openContextMenu(e, m.items, m.header)
 }
 
@@ -2464,7 +2916,8 @@ function openBondMenu(e, link, at = null) {
         label: solo ? t('ctx.rel.showAll') : t('ctx.rel.solo'),
         icon: solo ? 'eye' : 'filter',
         run: () => toggleSolo(r.type)
-      }
+      },
+      ...shapeEditor.bondMenuItems(link)
     ]
   })
   openContextMenu(e, m.items, m.header)
@@ -2568,6 +3021,14 @@ function openCanvasMenu(e, w) {
       checked: !!store.cleanView,
       run: () => (store.cleanView = !store.cleanView)
     },
+    flat &&
+      lanes.supported.value && {
+        id: 'lanes',
+        label: t('graph.lanes.toggle'),
+        icon: 'columns-3',
+        checked: lanes.active.value,
+        run: toggleLanes
+      },
     flat && {
       id: 'tilt',
       label: t('ctx.canvas.tilt'),
@@ -2629,6 +3090,7 @@ function onStageContextMenu(e) {
     else openCanvasMenu(e, null)
     return
   }
+  if (shapeEditor.contextMenu(e)) return // a break point's own menu
   const w = clientToWorld(e.clientX, e.clientY)
   const node = pickVisibleNode(w.x, w.y)
   if (node) return openPersonMenu(e, node.id)
@@ -2644,24 +3106,16 @@ function onStageContextMenu(e) {
 // Holding W (or Tab, with the canvas focused by mouse) blooms a radial menu of edit modes under the cursor; flick
 // toward one and release to enter it. An active mode routes plain clicks to
 // its verb (delete, link, paint…) until Esc / a quick tap of the key exits. Slots are
-// user-configurable (WheelConfigModal → store.wheelSlots, per project).
-const wheelOpen = ref(false)
-const wheelPos = ref({ x: 0, y: 0 })
-const wheelHighlight = ref(null)
-const wheelConfigOpen = ref(false)
-const wheelConfigSlot = ref(null) // direction preselected in the editor
+// user-configurable (WheelConfigModal → store.wheelSlots, per project). The
+// hold-key protocol, wheel state, flash and burst are shared with the timeline
+// and groups wheels (wheel/useActionWheel.ts); the graph keeps its modes here.
 const editMode = ref(null) // the active resolved slot, or null
 const linkAnchorId = ref(null) // link mode: first of the two consecutive clicks
 const deleteArm = ref(null) // delete mode: { id, isRel } awaiting the confirm click
 const ghostMouse = ref(null) // link mode: cursor (container px) for the ghost line
 const nameBubble = ref(null) // add mode: { id, x, y, value } inline christening input
 const nameInputEl = ref(null)
-const wheelFlash = ref(null) // transient toast: { icon, text, key }
-const wheelBurst = ref(null) // commit ring burst: { x, y, color, key }
-let wheelFlashTimer = null
 let deleteArmTimer = null
-let wheelBurstTimer = null
-let wheelDownAt = 0
 let lastMouse = null // last hover point in container px — where the wheel opens
 
 const wheelEnv = computed(() => ({
@@ -2673,29 +3127,46 @@ const wheelEnv = computed(() => ({
 }))
 const wheelSlots = computed(() => resolveWheelSlots(store.wheelSlots, wheelEnv.value))
 
+const wheel = useActionWheel({
+  view: 'graph',
+  slots: () => wheelSlots.value,
+  containerEl,
+  tabTarget: () => overlayEl.value,
+  pointer: () => lastMouse,
+  isActive: () => store.activeView === 'graph',
+  // the add-mode name bubble owns the keys; the 3D stage owns its own controls (for now)
+  blocked: () => !!nameBubble.value || spaceActive.value,
+  activeId: () => editMode.value?.id || null,
+  activate: (s) => activateEditMode(s),
+  exit: () => exitEditMode(),
+  size: areaSize
+})
+const {
+  wheelOpen,
+  wheelConfigOpen,
+  wheelConfigSlot,
+  onKeyDown: onWheelKeyDown,
+  onKeyUp: onWheelKeyUp,
+  cancelWheel,
+  openConfig: openWheelConfig,
+  showFlash: showWheelFlash
+} = wheel
+
 // The header's Edit pill mirrors the wheel: the same resolved slots, minus
 // empty ones and duplicates, each one click away.
 const pillModes = computed(() => {
-  const seen = new Set()
-  const list = wheelSlots.value.filter((s) => {
-    if (s.empty || seen.has(s.id)) return false
-    seen.add(s.id)
-    return true
-  })
+  const list = railModes(wheelSlots.value)
   // The Birth layout's y axis IS time: Retime is always one click away there
   // (wherever else it's only on the wheel, if the user put it there).
-  if (currentMode.value === 'age' && !seen.has('retime'))
+  if (currentMode.value === 'age' && !list.some((s) => s.id === 'retime'))
     list.push(resolveWheelSlot({ kind: 'retime' }, wheelEnv.value))
+  // Shaping lines (break points) is always one click away, like Retime in Birth.
+  if (store.caps.style !== 'none' && !list.some((s) => s.id === 'shape'))
+    list.push(resolveWheelSlot({ kind: 'shape' }, wheelEnv.value))
   return list
 })
 
-function pickPillMode(s) {
-  if (s.disabled) {
-    showWheelFlash('lock', s.disabledHint || tr('graph.flash.unavailable'))
-    return
-  }
-  activateEditMode(s)
-}
+const pickPillMode = wheel.pickMode
 
 // The HUD reads the live resolved slot, so its label/hint follow a language
 // switch while the mode stays on (editMode itself is a snapshot).
@@ -2714,111 +3185,6 @@ const hudHint = computed(() => {
   return m.hint
 })
 
-// The wheel opens on a HELD key and commits on release: `W` anywhere on the graph
-// view (single-key shortcut — off with Settings → General), or Tab while the
-// graph canvas itself has pointer focus. Tab is otherwise NEVER captured: a
-// keyboard user (canvas focused by Tab, so :focus-visible) always tabs on, and a
-// second quick Tab tap after a wheel tap passes through too.
-let wheelOpenedBy = null // 'tab' | 'w' while the wheel is up
-let lastTabTapAt = 0
-
-function canvasHasPointerFocus() {
-  const el = overlayEl.value
-  if (!el || document.activeElement !== el) return false
-  try {
-    return !el.matches(':focus-visible')
-  } catch {
-    return false
-  }
-}
-
-function onWheelKeyDown(e) {
-  if (store.activeView !== 'graph') return
-  if (wheelOpen.value && (e.key === 'c' || e.key === 'C') && singleKeyAllowed(e)) {
-    e.preventDefault()
-    cancelWheel()
-    openWheelConfig()
-    return
-  }
-  const isTab = e.key === 'Tab'
-  const isW = (e.key === 'w' || e.key === 'W') && !e.ctrlKey && !e.metaKey && !e.altKey
-  if (!isTab && !isW) return
-  if (store.readOnly) return // a visited tree has no edit modes
-  if (store.modalOpen || store.formOpen || wheelConfigOpen.value || nameBubble.value) return
-  if (spaceActive.value) return // the 3D stage owns its own controls (for now)
-  // Full-screen overlays (landing page, auth, curtain, profile) own the stage —
-  // the graph is merely mounted beneath them.
-  if (!store.authUser || store.curtain.active || store.fullPageOpen) return
-  if (document.querySelector('.home')) return
-  if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
-  if (isTab) {
-    if (e.shiftKey || e.ctrlKey || e.altKey || e.metaKey) return
-    if (!canvasHasPointerFocus()) return
-    if (performance.now() - lastTabTapAt < 1500) return // second quick tap: move on
-  } else if (e.shiftKey || !singleKeyAllowed(e)) return
-  e.preventDefault() // the held key drives the wheel (Tab: must not cycle focus)
-  if (e.repeat || wheelOpen.value) return
-  wheelDownAt = performance.now()
-  wheelOpenedBy = isTab ? 'tab' : 'w'
-  openWheel()
-}
-
-function onWheelKeyUp(e) {
-  if (!wheelOpen.value) return
-  const isTab = e.key === 'Tab' && wheelOpenedBy === 'tab'
-  const isW = (e.key === 'w' || e.key === 'W') && wheelOpenedBy === 'w'
-  if (!isTab && !isW) return
-  e.preventDefault()
-  if (isTab && performance.now() - wheelDownAt < 230 && wheelHighlight.value == null)
-    lastTabTapAt = performance.now()
-  commitWheel(wheelHighlight.value)
-}
-
-function openWheel() {
-  const el = containerEl.value
-  if (!el) return
-  const { width, height } = areaSize(el)
-  const mx = 150,
-    mTop = 168,
-    mBot = 168
-  const px = lastMouse?.x ?? width / 2
-  const py = lastMouse?.y ?? height / 2
-  wheelPos.value = {
-    x: Math.min(Math.max(px, mx), Math.max(mx, width - mx)),
-    y: Math.min(Math.max(py, mTop), Math.max(mTop, height - mBot))
-  }
-  wheelHighlight.value = null
-  wheelOpen.value = true
-}
-
-function cancelWheel() {
-  wheelOpen.value = false
-  wheelHighlight.value = null
-}
-
-function commitWheel(idx) {
-  const quickTap = performance.now() - wheelDownAt < 230
-  const pos = { ...wheelPos.value }
-  cancelWheel()
-  if (idx == null) {
-    // A quick empty tap toggles back out of the active mode.
-    if (quickTap && editMode.value) exitEditMode()
-    return
-  }
-  const s = wheelSlots.value[idx]
-  if (!s) return
-  if (s.empty) {
-    openWheelConfig(idx) // an empty slot IS the invitation to fill it
-    return
-  }
-  if (s.disabled) {
-    showWheelFlash('lock', s.disabledHint || tr('graph.flash.unavailable'))
-    return
-  }
-  spawnWheelBurst(pos, s.color)
-  activateEditMode(s)
-}
-
 function activateEditMode(s) {
   if (editMode.value?.id === s.id) {
     exitEditMode() // picking the running mode again turns it off
@@ -2834,6 +3200,11 @@ function activateEditMode(s) {
   markLinkStyles()
 }
 
+watch(editMode, () => {
+  shapeEditor.reset()
+  ctx.renderer?.requestRedraw()
+})
+
 function exitEditMode() {
   editMode.value = null
   linkAnchorId.value = null
@@ -2841,29 +3212,6 @@ function exitEditMode() {
   ghostMouse.value = null
   markNodeStyles()
   markLinkStyles()
-}
-
-function openWheelConfig(slotIdx = null) {
-  wheelConfigSlot.value = slotIdx
-  wheelConfigOpen.value = true
-}
-
-function showWheelFlash(icon, text) {
-  wheelFlash.value = { icon, text, key: Date.now() }
-  if (wheelFlashTimer) clearTimeout(wheelFlashTimer)
-  wheelFlashTimer = setTimeout(() => {
-    wheelFlash.value = null
-    wheelFlashTimer = null
-  }, 1700)
-}
-
-function spawnWheelBurst(pos, color) {
-  wheelBurst.value = { x: pos.x, y: pos.y, color: color || '#6c8ef5', key: Date.now() }
-  if (wheelBurstTimer) clearTimeout(wheelBurstTimer)
-  wheelBurstTimer = setTimeout(() => {
-    wheelBurst.value = null
-    wheelBurstTimer = null
-  }, 620)
 }
 
 // The ghost bond: anchor node → cursor, while link mode waits for click two.
@@ -3174,8 +3522,20 @@ function captureLayoutState() {
     genSpacing: ctx.genRowSpacing,
     curves: cloneJSON(activeCurves),
     styles: cloneJSON(activeStyles),
-    mainId: currentMode.value === 'spotlight' ? spotlightMain.value : null
+    mainId:
+      currentMode.value === 'spotlight'
+        ? spotlightMain.value
+        : currentMode.value === 'fan'
+          ? fanMain.value
+          : null,
+    fanCfg: currentMode.value === 'fan' ? { ...fanCfg.value } : null,
+    lanes: lanesOfSlot(layoutsOf(scene.id)?.[scene.type || 'organic'])
   }
+}
+/** A layout slot's lanes config, copied (null = off). */
+function lanesOfSlot(slot) {
+  const l = slot?.config?.lanes
+  return l ? { ...l } : null
 }
 
 /** Put a memento back (switching to its scene / the graph view if needed);
@@ -3205,10 +3565,26 @@ function restoreLayoutState(state) {
     genSpacing: slot.config?.genRowSpacing ?? state.genSpacing,
     curves: cloneJSON(bag.curves),
     styles: cloneJSON(bag.styles),
-    mainId: slot.config?.mainId ?? null
+    mainId: slot.config?.mainId ?? null,
+    fanCfg:
+      state.type === 'fan'
+        ? {
+            span: slot.config?.span,
+            descendants: slot.config?.descendants ?? null,
+            compact: slot.config?.compact
+          }
+        : null,
+    lanes: lanesOfSlot(slot)
   }
   slot.positions = cloneJSON(state.positions)
+  // (Mementos from before lanes existed carry no `lanes` key: leave it be.)
+  if ('lanes' in state) {
+    slot.config = { ...(slot.config || {}) }
+    if (state.lanes) slot.config.lanes = { ...state.lanes }
+    else delete slot.config.lanes
+  }
   if (state.mainId) slot.config = { ...(slot.config || {}), mainId: state.mainId }
+  if (state.fanCfg) slot.config = { ...(slot.config || {}), ...state.fanCfg }
   if (state.genRows) {
     slot.config = {
       ...(slot.config || {}),
@@ -3239,6 +3615,7 @@ function restoreLayoutState(state) {
       tr('graph.flash.restored', { type: tr(`graph.modes.${key}.label`) })
     )
   }
+  lanes.read() // the memento may have switched lanes on / off
   schedulePersist(state.sceneId)
   return inverse
 }
@@ -3290,6 +3667,7 @@ function enterActiveScene() {
   else if (mode === 'age') enterAgeMode()
   else if (mode === 'generation') enterGenerationMode()
   else if (mode === 'spotlight') enterSpotlightMode()
+  else if (mode === 'fan') enterFanMode()
   applyEmphasis()
 }
 
@@ -3450,6 +3828,8 @@ function getImageUrl(filePath) {
 function ageOf(d) {
   if (!d.birth?.year) return null
   const refYear = store.currentDate?.year ?? new Date().getFullYear()
+  const phys = physicalAgeFor(d.id, refYear) // a body on its own clock
+  if (phys !== undefined) return phys
   const endYear = d.death?.year ? Math.min(d.death.year, refYear) : refYear
   const age = endYear - d.birth.year
   return age >= 0 ? age : null
@@ -3599,11 +3979,26 @@ function nodeVisual(n) {
       kinRing = '#f5c542'
     } else if (spotlightRingOf[n.id] === -1) opacityMul *= 0.42
   }
+  // Fan: the hub swells; the gallery waits in the wings, dimmer.
+  const fanSt = !pathActive.value && !kinLensMap.value ? fanNodeStyle(n) : null
+  if (fanSt) {
+    radiusMul =
+      fanSt.radiusMul >= 1 ? Math.max(radiusMul, fanSt.radiusMul) : radiusMul * fanSt.radiusMul
+    opacityMul *= fanSt.opacityMul
+  }
 
   // Dynamics lens: each person rings in their temperature (the weighted mean
   // feeling of their bonds); a trace / orbit / kin lens keeps its own rings.
   if (dynamicsNodes.value && !kinRing && !pathActive.value && !egoMap.value) {
     kinRing = dynamicsNodes.value.get(n.id) || null
+  }
+  // Certainty lens: people with shaky facts ring in the step colour and
+  // recede a little; the reveal ripples out from the selection.
+  const cert = !pathActive.value && !kinLensMap.value ? certainty.nodePatch(n) : null
+  if (cert) {
+    if (cert.ring && !kinRing) kinRing = cert.ring
+    opacityMul *= cert.opacityMul
+    if (revealRank == null && cert.revealRank != null) revealRank = cert.revealRank
   }
 
   // Armed trace anchor: a beacon while waiting for the second ctrl-click.
@@ -3654,6 +4049,9 @@ function nodeVisual(n) {
     border: selected ? '#ffffff' : wheelRing || kinRing || hl || tint || '#ffffff',
     borderPx: selected ? 2.4 : wheelRing || kinRing ? 2.8 : hl ? 2.6 : tint ? 2.4 : 1.5,
     borderA: selected ? 1 : wheelRing || kinRing ? 1 : hl ? 0.92 : tint ? 0.9 : 0.18,
+    // The highlight ring breathes (NodeMaterial, on the decor clock) while it
+    // is the ring on show — selection and lens rings stay still.
+    breathe: !!hl && !selected && !wheelRing && !kinRing && gs.highlightBreath !== false,
     opacity: gs.nodeOpacity * opacityMul,
     selected,
     glow: selected || timeGlow || pathGlow || (hoverId === n.id && gs.glowOnHover) ? 1 : 0,
@@ -3672,16 +4070,42 @@ function linkVisual(d) {
   const def = store.relTypeByKey.get(d.type)
   let colorHex = getLinkStroke(d, emph, gs, persons, def)
   let width = getLinkWidth(d, emph, gs, persons)
+  // Parent sides (Palette → Colour parent lines by side; parentSides.ts): a
+  // parent → child bond takes its parent's father / mother colour, fading
+  // toward the normal line colour at the child (colorEndHex). The Lineage lens
+  // already paints its own side; while it is on, the other side stays plain.
+  let sideTint =
+    emph === 'paternal' ? isPaternal(d, persons) : emph === 'maternal' && isMaternal(d, persons)
+  let colorEndHex = null
+  // Side colours are lifted / deepened to read as lines on the ground.
+  const sideGround = store.isLightTheme ? 'light' : 'dark'
+  let sideLift = false
+  if (sideTint) colorHex = sideForGround(colorHex, sideGround)
+  else if (gs.parentSides && emph !== 'paternal' && emph !== 'maternal') {
+    const ps = parentSideStroke(d, store.relTypeRoles.get(d.type), parentOf(d), gs, colorHex, {
+      ground: sideGround
+    })
+    if (ps) {
+      colorHex = ps.color
+      if (ps.colorEnd !== ps.color) colorEndHex = ps.colorEnd
+      sideTint = sideLift = true
+    }
+  }
   // 水墨 brush strokes: ink-toned colours (couples become the cinnabar red
   // thread 红线), bolder strokes so the bristle texture reads.
   const look = inkLook(gs, store.theme)
   const inkRole = look.links ? store.relTypeRoles.get(d.type) || 'none' : null
   const inkEnded = ENDED_STATUSES.has(d.status)
   if (look.links) {
-    colorHex = inkLinkColor(colorHex, inkRole, look.mode, inkEnded)
+    // Side colours become mineral pigments on paper (inkSideColor).
+    colorHex = sideTint
+      ? inkSideColor(colorHex, look.mode)
+      : inkLinkColor(colorHex, inkRole, look.mode, inkEnded)
+    if (colorEndHex) colorEndHex = inkSideColor(colorEndHex, look.mode)
     width *= inkRole === 'horizontal' ? 1.9 : inkRole === 'vertical' ? 3 : 2.3
   }
   let opacity = getLinkEmphOpacity(d, emph, gs, persons)
+  if (sideLift) opacity = Math.min(1, opacity * 1.25) // a side colour must carry
 
   // Marriage highlight overrides opacity/width for spouse vs non-spouse (mirrors SVG).
   const c = activeCouples.value
@@ -3709,6 +4133,7 @@ function linkVisual(d) {
       width = base
     }
   }
+  opacity *= fanLinkDim(d) // Fan: bonds into the gallery recede with it
 
   const tY = tt.gateYear.value
   let timeHidden = false
@@ -3799,6 +4224,7 @@ function linkVisual(d) {
   const dyn = dynamicsLinks.value?.get(d.id)
   if (dyn) {
     colorHex = dyn.color
+    colorEndHex = null // the lens owns the colour
     width = dyn.width * (look.links ? 1.8 : 1)
     opacity = Math.min(1, opacity * (0.8 + 0.8 * dyn.i))
     if (!timeDissolved) {
@@ -3816,6 +4242,27 @@ function linkVisual(d) {
   }
 
   let revealRank = null
+  // Uncertain bonds run DOTTED (never the ended dash) and fainter; with the
+  // Certainty lens on they take the step colour while solid facts stay crisp.
+  const cert = timeHidden ? null : certainty.linkPatch(d)
+  const dotted = !!cert && !cert.certain
+  if (cert) {
+    if (cert.certain) opacity = Math.min(1, opacity * 1.2)
+    else {
+      body = 'dotted'
+      dashLen = cert.dashLen
+      dashGap = cert.dashGap
+      opacity *= cert.opacity
+      if (cert.color) {
+        colorHex = cert.color
+        colorEndHex = null
+      }
+      flow = 0
+      fadeTo = 1
+      lensDash = true // beads, not a line effect
+    }
+    if (cert.revealRank != null) revealRank = cert.revealRank
+  }
   // Kinship lens: bonds between two people in view stay (fading in with the
   // ripple); the rest recede. On Ancestors / Descendants the direct line
   // streams like ink down the generations.
@@ -3893,6 +4340,14 @@ function linkVisual(d) {
     opacity = Math.min(1, Math.max(opacity, gs.linkOpacity * 1.3))
   }
 
+  // A dotted (uncertain) bond is ALL beads: no soft halo ribbon under it — the
+  // highlight becomes bigger, brighter beads instead.
+  if (dotted && halo > 0) {
+    width *= 1 + 0.3 * halo
+    opacity = Math.min(1, opacity * (1 + 0.5 * halo))
+    halo = 0
+  }
+
   // Connection trace: the chain becomes flowing marching-ants; everything
   // off-path recedes. Applied last — the trace always wins.
   if (pathActive.value) {
@@ -3913,6 +4368,7 @@ function linkVisual(d) {
   // Delete mode's armed bond: a red marching warning until the confirming click.
   if (deleteArm.value?.isRel && deleteArm.value.id === d.id) {
     colorHex = '#ef5350'
+    colorEndHex = null
     opacity = 1
     width = Math.max(width, 3.2)
     dashLen = 5
@@ -3967,6 +4423,7 @@ function linkVisual(d) {
   if (body === 'auto' || body === 'dashed') body = 'solid'
   return {
     colorHex,
+    colorEndHex,
     width,
     opacity,
     revealRank,
@@ -4010,17 +4467,31 @@ function initGraph() {
       selectedId: store.selectedPersonId,
       // The renderer's tweened values (cheap per frame; names fade with their
       // node) — nodeVisual() only before a node's first style sync.
-      labelOpacityOf: (n) => Math.min(1, ctx.renderer?.drawnOpacity(n) ?? nodeVisual(n).opacity),
+      labelOpacityOf: (n) =>
+        fanQuietLabel(n, hoverId, fanQuery.value)
+          ? 0
+          : Math.min(1, ctx.renderer?.drawnOpacity(n) ?? nodeVisual(n).opacity),
       radiusOf: (n) => ctx.renderer?.drawnRadius(n) ?? nodeVisual(n).radius,
       ageOf,
       // Aura name underlines (the renderer adds the decor clock as auraTime).
       underlineOf: (n) => auraUnderline(store.auraOf.get(n.id)),
+      labelOf: asOfLabelOf(),
       curveHandles: curveHandlesOpts(),
+      linkShape: shapeEditor.overlayOpts(),
       ...peekOpts(),
       kinLens: kinOverlay(),
       spotlight: spotlightOverlay(),
+      fan: fanOverlay(),
       chronicle: birthChronicle(),
-      familyLoops: familyLoopsOverlay()
+      familyLoops: familyLoopsOverlay(),
+      tagClusters: spaceActive.value
+        ? null
+        : clusters.overlay(
+            (n) => ctx.renderer?.drawnRadius(n) ?? nodeVisual(n).radius,
+            stripRect()
+          ),
+      anomalies: anomaliesOverlay(),
+      lanes: spaceActive.value ? null : lanes.overlay()
     })
   }
   ctx.renderer = new WebGLGraphRenderer({
@@ -4028,8 +4499,11 @@ function initGraph() {
     overlayCanvas: overlayEl.value,
     backdropEl: inkBackdropEl.value,
     medBackdropEl: medBackdropEl.value,
+    surfaceEl: surfaceEl.value,
+    bgImageEl: bgImageEl.value,
     hooks
   })
+  bgCtl.attach(ctx.renderer.bgImage)
   ctx.renderer.setHidden(!graphShown.value) // mounted under another view: stay idle
   ctx.renderer.resize(width, height)
   ctx.renderer.setTheme(store.isLightTheme, store.theme)
@@ -4083,6 +4557,8 @@ function initGraph() {
     .force('charge', d3.forceManyBody().strength(-380))
     .force('center', d3.forceCenter(width / 2, height / 2))
     .force('collide', d3.forceCollide(52))
+    .force('tagCluster', clusters.force)
+    .force('physics', clusters.physics)
     .on('tick', ticked)
   parkWhileHidden(ctx.simulation)
   applyLinkForceParams()
@@ -4091,10 +4567,11 @@ function initGraph() {
   {
     const g = store.graphSettings
     ctx.simulation.force('charge').strength(g.chargeStrength ?? -380)
-    ctx.simulation.force('collide').radius((g.nodeRadius || 22) + 30)
-    lastForceKey = `${g.linkDistance}|${g.chargeStrength}|${g.nodeRadius}`
-    lastShapeKey = `${g.linkDistance}|${g.chargeStrength}`
-    lastLinkDist = g.linkDistance
+    ctx.simulation.force('collide').radius((g.nodeRadius || 22) + (g.collidePad ?? 30))
+    clusters.applyPhysics()
+    lastForceKey = physicsKey(g)
+    lastShapeKey = physicsKey(g, true)
+    lastLinkDist = `${g.linkDistance}|${g.linkStrength}`
   }
 
   let lastAreaW = width,
@@ -4154,7 +4631,15 @@ function applyLinkForceParams() {
       const w = Math.max(0, Math.min(1, effWeight(d)))
       return store.graphSettings.linkDistance * (1 + (1 - w) * 0.6)
     })
-    .strength((d) => 0.4 * Math.max(0, effWeight(d)))
+    // Style → Physics → Link strength scales every spring (stretchier ↔ stiffer)
+    // (clusters.linkFactor slackens bonds between tag clusters while clustering)
+    .strength(
+      (d) =>
+        0.4 *
+        (store.graphSettings.linkStrength ?? 1) *
+        Math.max(0, effWeight(d)) *
+        clusters.linkFactor(d)
+    )
 }
 
 /** Soft pairwise repulsion for negative-weight edges: pushes the two endpoints
@@ -4307,7 +4792,10 @@ function updateGraph() {
   // Drop stale interaction refs to nodes that no longer exist.
   if (hoverId && !newNodes.some((n) => n.id === hoverId)) hoverId = null
   if (hoverLinkId && !ctx.linksData.some((l) => l.id === hoverLinkId)) hoverLinkId = null
-  if (drag && !newNodes.includes(drag.node)) drag = null
+  if (drag && !newNodes.includes(drag.node)) {
+    drag = null
+    lanes.cancelDrag()
+  }
   ctx.simulation.nodes(ctx.nodesData)
   ctx.simulation.force('link').links(ctx.linksData)
   ctx.simulation.force('repelLinks')?.links(ctx.linksData)
@@ -4329,6 +4817,7 @@ function updateGraph() {
     if (freshIds.length) placeNewcomersOnBirthAxis(freshIds)
     else if (birthMoved) realignAgeAxis()
   }
+  if (freshIds.length) lanes.seatNewcomers(freshIds) // into free cells (lanes on)
   // (Arrivals into an empty graph are a load, not newcomers — unless the graph
   // is already set up and this project simply had nobody yet.)
   if (hadNodes || scenesInitialized) popNewcomers(newNodes.filter((n) => !existingById[n.id]))
@@ -4423,6 +4912,7 @@ function zoomFilter(event) {
   // Shift-drag is reserved for marquee select — never let d3 pan with it.
   if (event.shiftKey) return false
   const w = clientToWorld(event.clientX, event.clientY)
+  if (shapeEditor.wantsPress(event)) return false // a break point / Shape mode line
   // Pressing a bezier handle or the selected curve reshapes it — no pan.
   const cd = curveEditLink()
   if (cd && (pickCurveHandle(cd, event.clientX, event.clientY) || onCurveBody(cd, w))) return false
@@ -4651,6 +5141,8 @@ function removePointerHandlers() {
 
 function onPointerDown(e) {
   if (e.button !== 0) return
+  // Break points first: handles win over people, Alt-click on one removes it.
+  if (shapeEditor.pointerDown(e)) return
   if (e.altKey && !spaceActive.value) {
     beginTiltDrag(e)
     return
@@ -4689,7 +5181,7 @@ function onPointerDown(e) {
   // An active action-wheel mode routes plain clicks to its verb — no drag,
   // no selection. Modifier gestures (trace, multi-select) keep working above.
   // (Retime is a drag, not a click verb — it falls through to the node drag.)
-  if (editMode.value && !spaceActive.value && !retimeOn.value) {
+  if (editMode.value && !spaceActive.value && !retimeOn.value && editMode.value.kind !== 'shape') {
     handleModeClick(w, node)
     return
   }
@@ -4728,6 +5220,7 @@ function onPointerDown(e) {
     if (m === 'generation') removeGenPreview(ctx)
     holdNode(node, m)
     if (group) for (const g of group) holdNode(g.n, m)
+    if (!drag.time) lanes.beginDrag(node, [node, ...(group || []).map((g) => g.n)])
   } else {
     pending = { downX: e.clientX, downY: e.clientY, moved: false }
     // Under the tilt the background drag pans here (d3 is filtered out): the
@@ -4947,6 +5440,7 @@ function onPointerMove(e) {
     moveMarquee(e)
     return
   }
+  if (shapeEditor.pointerMove(e)) return
   if (curveDrag) {
     moveCurveDrag(e)
     return
@@ -4967,6 +5461,7 @@ function onPointerMove(e) {
     if (drag.group) for (const g of drag.group) moveNodeTo(g.n, tx + g.dx, ty + g.dy, m)
     if (m !== 'auto') ticked()
     if (m === 'generation') updateGenPreview(d.y, ctx)
+    if (drag.moved && lanes.dragging()) lanes.moveDrag(e.shiftKey)
   } else if (pending) {
     if (Math.hypot(e.clientX - pending.downX, e.clientY - pending.downY) > 3) pending.moved = true
     if (pending.pan && pending.moved) panTiltedTo(pending.pan, e.clientX, e.clientY)
@@ -4985,6 +5480,7 @@ function onPointerUp(e) {
     if (mr.moved) commitMarquee(mr)
     return
   }
+  if (shapeEditor.pointerUp(e)) return
   if (curveDrag) {
     endCurveDrag()
     return
@@ -5006,13 +5502,19 @@ function onPointerUp(e) {
     const d = drag.node,
       m = currentMode.value
     const members = drag.group ? [d, ...drag.group.map((g) => g.n)] : [d]
-    if (m === 'auto') {
+    // Lanes: a real move glides everyone onto their lanes (pushed people
+    // included); a plain click lets anyone nudged by the preview go home.
+    const laneDrop = lanes.dragging() && drag.moved
+    if (lanes.dragging() && !drag.moved) lanes.cancelDrag()
+    if (laneDrop && m !== 'generation') {
+      applyArrangement(lanes.endDrag(e.shiftKey), { record: false })
+    } else if (m === 'auto') {
       ctx.simulation.alphaTarget(0)
       for (const n of members) {
         n.fx = null
         n.fy = null
       }
-    } else if (m === 'custom' || m === 'spotlight') {
+    } else if (m === 'custom' || m === 'spotlight' || m === 'fan') {
       snapshotMode('custom')
     } else if (m === 'age') {
       snapshotMode('age')
@@ -5026,6 +5528,7 @@ function onPointerUp(e) {
       }
       ticked()
       cleanupEmptyGenRows(ctx, snapshotGenMode, ticked)
+      if (laneDrop) applyArrangement(lanes.endDrag(e.shiftKey), { record: false })
     }
     ctx.renderer.invalidatePicker()
     if (drag.moved) store.recordLayoutStep(drag.before, 'move')
@@ -5047,14 +5550,19 @@ function onPointerUp(e) {
         store.relPopup = null
         store.selectPerson(node.id, { modal: false })
       }
-    } else {
+    } else if (!fanClick(w)) {
       let link = store.lockLines
         ? null
         : ctx.renderer?.pickLink(w.x, w.y, store.graphSettings, linkPickTol())
       if (link && linkTimeHidden(link)) link = null
+      const anomaly = link ? null : anomalyUnder(pending.downX, pending.downY)
       if (link) {
         store.selectPerson(null, { modal: false })
         store.relPopup = { rel: link }
+      } else if (anomaly) {
+        // Clicking an anomaly's shape selects everyone it binds.
+        store.relPopup = null
+        store.selectPeople(anomaly.person_ids)
       } else if (!e.shiftKey) {
         // A missed shift-click keeps the multi-selection — the user is mid-way
         // through building it, and a stray click shouldn't wipe it.
@@ -5068,6 +5576,7 @@ function onPointerUp(e) {
 
 // Double-click a person → the full profile card (single click just selects).
 function onDblClick(e) {
+  if (shapeEditor.dblClick(e)) return // a break point: smooth <-> corner
   if (editMode.value) return // mode clicks are deliberate — never pop the card
   const w = clientToWorld(e.clientX, e.clientY)
   if (resetCurveAt(e, w)) return // double-click a shaped curve → default shape
@@ -5075,17 +5584,25 @@ function onDblClick(e) {
   if (node && !store.lockNodes) {
     store.relPopup = null
     store.selectPerson(node.id)
+    return
   }
+  // Double-click an anomaly's shape → its editor.
+  const anomaly = node ? null : anomalyUnder(e.clientX, e.clientY)
+  if (anomaly && !store.readOnly) store.openAnomalyEditor({ id: anomaly.id })
 }
 
 // ── Drag-to-place from the Directory tab ────────────────────────────────────
 // Dropping a person from the right dock's roster moves their node to the drop
 // point and snapshots it into the active scene (which autosaves).
 function onDirectoryDragOver(e) {
+  if (bgCtl.onDragOver(e)) return // an image file: "Use as background"
   if (store.draggingPersonId) e.dataTransfer.dropEffect = 'move'
 }
 
 function onDirectoryDrop(e) {
+  const r = containerEl.value?.getBoundingClientRect()
+  const at = r && { x: e.clientX - r.left, y: e.clientY - r.top, w: r.width, h: r.height }
+  if (at && bgCtl.onDrop(e, at)) return
   const pid = store.draggingPersonId || e.dataTransfer.getData('text/plain')
   if (!pid) return
   const node = ctx.nodesData.find((n) => n.id === pid)
@@ -5112,6 +5629,11 @@ function onDirectoryDrop(e) {
     ticked()
     saveCurrentState()
   }
+  // Lanes: the drop takes its cell and pushes whoever stood there aside.
+  if (lanes.active.value) {
+    lanes.beginDrag(node, [node])
+    applyArrangement(lanes.endDrag(false), { record: false })
+  }
 }
 
 // Generations: a person placed by hand (Add mode, Directory drop) lands on
@@ -5130,6 +5652,11 @@ function onHoverMove(e) {
   lastMouse = containerXY(e) // remembered so the action wheel opens under the cursor
   if (editMode.value?.kind === 'link' && linkAnchorId.value) ghostMouse.value = lastMouse
   if (drag || curveDrag) return
+  const shapeCursor = shapeEditor.hover(e)
+  if (shapeCursor) {
+    if (overlayEl.value) overlayEl.value.style.cursor = shapeCursor
+    return
+  }
   const w = clientToWorld(e.clientX, e.clientY)
   // Bezier handles light up under the cursor.
   const cd = curveEditLink()
@@ -5153,7 +5680,7 @@ function onHoverMove(e) {
   // their boxes between moves, so this is cheap even on thousands of bonds.)
   let overLink = null
   const mk = editMode.value?.kind
-  const bondMode = !mk || mk === 'delete' || mk === 'end' || mk === 'swap'
+  const bondMode = !mk || mk === 'delete' || mk === 'end' || mk === 'swap' || mk === 'shape'
   if (!node && !store.lockLines && bondMode && ctx.linksData.length <= 20000) {
     overLink = ctx.renderer?.pickLink(w.x, w.y, store.graphSettings, linkPickTol())
     if (overLink && linkTimeHidden(overLink)) overLink = null
@@ -5172,15 +5699,30 @@ function onHoverMove(e) {
     loopHoverId = loopId
     ctx.renderer?.requestRedraw()
   }
+  // Anomalies: the shape under the pointer lifts (and names itself).
+  const anomalyId =
+    anomaliesDecorated.value && !node && !overLink
+      ? (ctx.renderer?.overlay.anomalyAt(lastMouse.x, lastMouse.y) ?? null)
+      : null
+  if (anomalyId !== anomalyHoverId) {
+    anomalyHoverId = anomalyId
+    ctx.renderer?.requestRedraw()
+  }
+  // Fan: an empty parent slot (or a pedigree echo) under the pointer lights up.
+  const fanHot = fanHover(!node && !overLink && !anomalyId ? w : null)
   if (overlayEl.value) {
+    overlayEl.value.style.cursor = (anomalyId || fanHot) && !node && !overLink ? 'pointer' : ''
+    if ((anomalyId || fanHot) && !node && !overLink) return
     overlayEl.value.style.cursor = node
       ? retimeOn.value
         ? 'ns-resize'
         : 'grab'
       : overLink
-        ? overLink === cd
-          ? 'move' // the selected bezier curve: drag to bend it
-          : 'pointer'
+        ? mk === 'shape'
+          ? 'copy' // Shape mode: a click adds a break point here
+          : overLink === cd
+            ? 'move' // the selected bezier curve: drag to bend it
+            : 'pointer'
         : ''
   }
 }
@@ -5218,10 +5760,13 @@ function setHoverLink(id) {
 
 // Pointer left the canvas: drop the hover glow/halo so nothing stays lit.
 function onHoverLeave() {
+  shapeEditor.leave()
+  fanHover(null)
   if (hoverId) setHoverNode(null)
   if (hoverLinkId) setHoverLink(null)
-  if (loopHoverId) {
+  if (loopHoverId || anomalyHoverId) {
     loopHoverId = null
+    anomalyHoverId = null
     ctx.renderer?.requestRedraw()
   }
   if (overlayEl.value) overlayEl.value.style.cursor = ''
@@ -5271,6 +5816,7 @@ function switchMode(newMode) {
   else if (newMode === 'age') enterAgeMode()
   else if (newMode === 'generation') enterGenerationMode()
   else if (newMode === 'spotlight') enterSpotlightMode()
+  else if (newMode === 'fan') enterFanMode()
 
   applyEmphasis()
 }
@@ -5646,6 +6192,53 @@ function spotlightOverlay() {
   }
 }
 
+// ── Fan (the genealogy fan chart) ───────────────────────────────────────────
+// One person at the hub, ancestors on arcs — paternal left, maternal right —
+// descendants fanned below, everyone else on the gallery orbits. The state,
+// the unfolding entrance and the overlay feed live in graph/useFanMode.js
+// (math: graph/fanLayout.ts, plate: webgl/fanGuidesDraw.js).
+const {
+  fanMain,
+  fanPickerOpen,
+  fanActive,
+  fanCfg,
+  fanShowsDescendants,
+  enterFanMode,
+  layoutFan,
+  setFanCentre,
+  setFanConfig,
+  fanOverlay,
+  fanNodeStyle,
+  fanLinkDim,
+  fanQuietLabel,
+  fanHover,
+  fanClick
+} = useFanMode({
+  store,
+  ctx,
+  kinship,
+  tr,
+  workingOf,
+  activeSceneId,
+  activeScene,
+  currentMode,
+  areaSize,
+  animate: animateToPositionsWithReset,
+  cancelAnimation,
+  hasSnapshot,
+  snapshotMode,
+  reapplyDrag,
+  markNodeStyles,
+  markLinkStyles,
+  captureLayoutState,
+  switchMode,
+  flash: (icon, msg) => showWheelFlash(icon, msg),
+  removeYearLine: () => removeCurrentYearLine(ctx),
+  spotlightMainId: spotlightMain,
+  pathActive,
+  reducedMotion: prefersReducedMotion
+})
+
 // ── The chronicle on the Birth layout ───────────────────────────────────────
 // Birth's vertical axis is time, so eras band it and events mark it — mapped
 // through the same year→y the year guides use (guideLines yearGuideCtx).
@@ -5713,6 +6306,10 @@ function refreshLayout() {
   const mode = currentMode.value
   if (mode === 'spotlight') {
     layoutSpotlight()
+    return
+  }
+  if (mode === 'fan') {
+    layoutFan()
     return
   }
   const genInfo = computeGenLayout(
@@ -5823,7 +6420,9 @@ const selIds = computed(() =>
       : []
 )
 // Spotlight's rings and the 3D space have no left/right to arrange.
-const canArrange = computed(() => !spaceActive.value && currentMode.value !== 'spotlight')
+const canArrange = computed(
+  () => !spaceActive.value && currentMode.value !== 'spotlight' && currentMode.value !== 'fan'
+)
 const refreshTitle = computed(() =>
   selIds.value.length && canArrange.value
     ? t('arrange.refreshSel', { n: selIds.value.length })
@@ -5852,12 +6451,17 @@ function arrangeOptions() {
 }
 /** After an arrange / scoped refresh lands: pin and save like the type's own
  *  layout does (Organic hands the nodes back to the simulation). */
-function settleArranged(mode) {
+function settleArranged(mode, pinIds = null) {
   return () => {
     if (mode === 'auto') {
+      // `pinIds` (pins held before the arrangement + an anomaly gather's
+      // people) stay pinned where they landed, or the forces would pull a
+      // formation of linked people straight back apart.
+      if (pinIds === ctx.arrangePins) ctx.arrangePins = null
       ctx.nodesData.forEach((n) => {
-        n.fx = null
-        n.fy = null
+        const pin = pinIds?.has(n.id)
+        n.fx = pin ? n.x : null
+        n.fy = pin ? n.y : null
         n.vx = 0
         n.vy = 0
       })
@@ -5874,10 +6478,19 @@ function settleArranged(mode) {
     reapplyDrag()
   }
 }
-/** Glide the moved nodes (id → {x, y}) into place as one undo step. */
-function applyArrangement(moved) {
+/** Glide the moved nodes (id → {x, y}) into place as one undo step.
+ *  `pin` keeps them pinned there in the Organic layout. */
+function applyArrangement(moved, { pin = false, record = true } = {}) {
   if (!moved.size || !ctx.nodesData.length) return
-  store.recordLayoutStep(captureLayoutState(), 'arrange')
+  // record: false = a view lens moving people (tag clusters), not an undo step
+  if (record) store.recordLayoutStep(captureLayoutState(), 'arrange')
+  // Real pins can only be read while idle (a glide pins every node); a
+  // chained arrangement inherits the one still in flight.
+  const held = ctx.animTimer
+    ? new Set(ctx.arrangePins || [])
+    : new Set(ctx.nodesData.filter((n) => n.fx != null).map((n) => n.id))
+  if (pin) for (const id of moved.keys()) held.add(id)
+  ctx.arrangePins = held
   cancelAnimation()
   ctx.simulation.stop()
   const targets = {}
@@ -5885,7 +6498,59 @@ function applyArrangement(moved) {
     const m = moved.get(n.id)
     targets[n.id] = m ? { x: m.x, y: m.y } : { x: n.x, y: n.y }
   })
-  animateToPositionsWithReset(targets, settleArranged(currentMode.value), ARRANGE_MOTION())
+  animateToPositionsWithReset(targets, settleArranged(currentMode.value, held), ARRANGE_MOTION())
+}
+/** The open tag strip's rect in canvas px ([x0, y0, x1, y1]) or null —
+ *  measured at most every 300 ms (the overlay asks every frame). */
+const tagStripEl = ref(null)
+let stripMeasure = { at: -1e9, rect: null }
+function stripRect() {
+  const now = performance.now()
+  if (now - stripMeasure.at < 300) return stripMeasure.rect
+  let rect = null
+  const el = tagStripEl.value?.$el
+  if (el && el.getBoundingClientRect && !store.cleanView && ctx.containerRef) {
+    const c = ctx.containerRef.getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    if (r.width > 0) rect = [r.left - c.left, r.top - c.top, r.right - c.left, r.bottom - c.top]
+  }
+  stripMeasure = { at: now, rect }
+  return rect
+}
+/** After a tag-cluster glide (or once Organic has gathered): if the people
+ *  (and their membranes + label pills) would leave the screen — or sit under
+ *  the open tag strip, whose column counts as occupied — ease the camera to
+ *  hold them in what's left. Never zooms in, never on a tilted board (its
+ *  homography isn't a plain fit). `moved` = planned spots (else live ones). */
+function keepInView(moved = null) {
+  const t = ctx.transform
+  if (!ctx.containerRef || !ctx.zoomBehavior || !t || t.tl || !ctx.nodesData.length) return
+  const sx = t.sx ?? 1,
+    sy = t.sy ?? 1
+  const e = nodesExtent(moved ? ctx.nodesData.map((n) => moved.get(n.id) || n) : ctx.nodesData)
+  if (!e) return
+  const { width, height } = areaSize(ctx.containerRef)
+  stripMeasure.at = -1e9 // re-measure now (it may have just opened)
+  const strip = stripRect()
+  // screen margins: membrane + label pill, and the search bar along the top
+  const side = 80,
+    top = 120
+  const left = strip ? Math.max(side, strip[2] + side * 0.6) : side
+  const x0 = t.x + t.k * e.minX * sx,
+    x1 = t.x + t.k * e.maxX * sx
+  const y0 = t.y + t.k * e.minY * sy,
+    y1 = t.y + t.k * e.maxY * sy
+  if (x0 >= left && y0 >= top && x1 <= width - side && y1 <= height - side) return
+  const pad = top / t.k
+  const free = Math.max(200, width - (left - side))
+  const fit = fitExtent(e.minX * sx, e.minY * sy, e.maxX * sx, e.maxY * sy, free, height, pad, t.k)
+  fit.x += width - free
+  allowZoomOutTo(fit.k)
+  ctx.zoomSelection
+    ?.transition()
+    .duration(520)
+    .ease(d3.easeCubicInOut)
+    .call(ctx.zoomBehavior.transform, d3.zoomIdentity.translate(fit.x, fit.y).scale(fit.k))
 }
 function arrangeSiblings(order) {
   if (!canArrange.value || !ctx.nodesData.length) return
@@ -6148,14 +6813,36 @@ function exportImage({ width, height, light = null }) {
     ctx.transform.tl || ctx.transform.yw
       ? { ...fit, tl: ctx.transform.tl, yw: ctx.transform.yw, vw: width, vh: height }
       : fit
-  return ctx.renderer.exportFrame({
+  // A Surface's carving travels into the picture (its ground is painted by
+  // the export compositor, exportCompose.ts).
+  const gs = store.graphSettings
+  const sf = resolveSurface(gs.backdrop, light == null ? store.isLightTheme : light)
+  const carve = sf
+    ? reliefFilter(
+        sf.def.tones[sf.variant].relief,
+        gs.backdropRelief,
+        Math.min(width, height) / 1100
+      )
+    : 'none'
+  const scene = ctx.renderer.exportFrame({
     width,
     height,
     transform: t,
     light,
+    carve,
     // Edit handles are UI, never part of the picture.
-    overlayOpts: { ...ctx.renderer.hooks.overlayOpts(), curveHandles: null, peek: null }
+    overlayOpts: {
+      ...ctx.renderer.hooks.overlayOpts(),
+      curveHandles: null,
+      linkShape: null,
+      peek: null,
+      lanes: null
+    }
   })
+  // The scene's background picture lies under it (exportCompose draws it).
+  const under = scene && bgCtl.paintExport(width, height, t)
+  if (under) scene.underlay = under
+  return scene
 }
 
 defineExpose({ flushLayout, reloadScenes, exportImage })
@@ -6309,11 +6996,12 @@ function onTiltWheel(e) {
 function onTiltKey(e) {
   if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
   const k = e.key.toLowerCase()
-  if (k !== 't' && k !== 'q' && k !== 'e') return
+  if (k !== 't' && k !== 'q' && k !== 'e' && k !== 'l') return
   if (!singleKeyAllowed(e)) return // bare-letter shortcut (WCAG 2.1.4)
   if (store.activeView !== 'graph' || store.modalOpen || store.formOpen) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
-  if (k === 't') toggleTilt()
+  if (k === 'l') toggleLanes()
+  else if (k === 't') toggleTilt()
   else turnTilt(k === 'q' ? 30 : -30)
 }
 
@@ -6393,6 +7081,15 @@ function placeNewcomersOnRows(newIds) {
   }
   ticked()
   cleanupEmptyGenRows(ctx, snapshotGenMode, ticked)
+}
+
+// Delete / Backspace removes the selected break point (Shape mode, or the
+// handles of a selected shaped line).
+function onShapeKey(e) {
+  if (store.activeView !== 'graph' || store.modalOpen || store.formOpen) return
+  if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
+  if (e.defaultPrevented || !singleKeyAllowed(e)) return
+  shapeEditor.keyDown(e)
 }
 
 // Esc peels back one layer at a time: wheel layers → trace → selected bond →
@@ -6563,7 +7260,7 @@ function nudgeSelected(dir, big) {
         n.fy = null
       }
     }, 350)
-  } else if (m === 'custom' || m === 'spotlight') {
+  } else if (m === 'custom' || m === 'spotlight' || m === 'fan') {
     ticked()
     snapshotMode('custom')
   } else if (m === 'age') {
@@ -6616,6 +7313,7 @@ function onCanvasKeydown(e) {
   if (wheelOpen.value || nameBubble.value) return
   if (e.key === 'Tab' || e.key === 'Escape') return // never ours: focus moves on / global peel-back
   const dir = dirOfKey(e.key)
+  if (dir && singleKeyAllowed(e) && shapeEditor.keyDown(e)) return // nudge a break point
   if (dir) {
     if (e.metaKey) return
     e.preventDefault()
@@ -6740,8 +7438,11 @@ function openDirectoryFromAlt() {
 }
 
 let unregisterLayoutHistory = null
+let unregisterBgHistory = null
 onMounted(() => {
   unregisterLayoutHistory = store.registerLayoutHistory(restoreLayoutState)
+  unregisterBgHistory = store.registerLayoutHistory(bgCtl.restoreStep, 'graph-bg')
+  bgCtl.mount()
   initGraph()
   updateGraph()
   // A saved tilt glides in as the graph opens.
@@ -6751,6 +7452,7 @@ onMounted(() => {
   window.addEventListener('keydown', onStretchKeyDown)
   window.addEventListener('keyup', onStretchKeyUp)
   window.addEventListener('keydown', onWheelKeyDown)
+  window.addEventListener('keydown', onShapeKey)
   window.addEventListener('keyup', onWheelKeyUp)
   window.addEventListener('blur', clearStretchKeys)
   window.addEventListener('blur', cancelWheel)
@@ -6760,18 +7462,21 @@ onUnmounted(() => {
   clearTimeout(gsReheatTimer)
   cancelAnimationFrame(gsRaf)
   unregisterLayoutHistory?.()
+  unregisterBgHistory?.()
+  bgCtl.unmount()
   window.removeEventListener('keydown', onGlobalKeydown)
   window.removeEventListener('keydown', onTiltKey)
   cancelAnimationFrame(tiltRaf)
   window.removeEventListener('keydown', onStretchKeyDown)
   window.removeEventListener('keyup', onStretchKeyUp)
   window.removeEventListener('keydown', onWheelKeyDown)
+  window.removeEventListener('keydown', onShapeKey)
+  shapeEditor.dispose()
   window.removeEventListener('keyup', onWheelKeyUp)
   window.removeEventListener('blur', clearStretchKeys)
   window.removeEventListener('blur', cancelWheel)
-  if (wheelFlashTimer) clearTimeout(wheelFlashTimer)
+  wheel.dispose()
   if (deleteArmTimer) clearTimeout(deleteArmTimer)
-  if (wheelBurstTimer) clearTimeout(wheelBurstTimer)
   if (nudgeTimer) clearTimeout(nudgeTimer)
   ctx.simulation?.stop()
   ctx.resizeObserver?.disconnect()
@@ -6897,8 +7602,28 @@ let prevGs = null
 // change confined to them skips the link restyle (or every restyle).
 const LABEL_ONLY_KEYS = new Set(['labelSize', 'showLabels', 'showAge'])
 // Simulation-only knobs (applied above): nothing to restyle at all.
-const FORCE_ONLY_KEYS = new Set(['linkDistance', 'chargeStrength'])
-const NODE_ONLY_KEYS = new Set(['nodeRadius', 'nodeOpacity', 'glowOnHover', 'decorColor'])
+const FORCE_ONLY_KEYS = new Set([
+  'linkDistance',
+  'chargeStrength',
+  'linkStrength',
+  'centerGravity',
+  'collidePad',
+  'genPull',
+  'clusterStrength'
+])
+/** The Physics chapter's knobs as one key (shape = without the node size; the
+ *  cluster strength re-plans itself in useTagClusters). */
+function physicsKey(g, shape = false) {
+  const k = `${g.linkDistance}|${g.chargeStrength}|${g.linkStrength}|${g.centerGravity}|${g.collidePad}|${g.genPull}`
+  return shape ? k : `${k}|${g.nodeRadius}`
+}
+const NODE_ONLY_KEYS = new Set([
+  'nodeRadius',
+  'nodeOpacity',
+  'glowOnHover',
+  'decorColor',
+  'highlightBreath'
+])
 function changedSettingKeys(gs) {
   const prev = prevGs
   prevGs = { ...gs }
@@ -6927,17 +7652,19 @@ function applyGraphSettingsChange() {
   const gs = store.graphSettings
   // Only force-related knobs re-heat the simulation — dragging a cosmetic
   // slider (line effect speed, glow, colours) must not jiggle the layout.
-  const forceKey = `${gs.linkDistance}|${gs.chargeStrength}|${gs.nodeRadius}`
+  const forceKey = physicsKey(gs)
   const forcesChanged = forceKey !== lastForceKey
-  const shapeChanged = forceKey.split('|').slice(0, 2).join('|') !== lastShapeKey
+  const shapeChanged = physicsKey(gs, true) !== lastShapeKey
   lastForceKey = forceKey
-  lastShapeKey = forceKey.split('|').slice(0, 2).join('|')
+  lastShapeKey = physicsKey(gs, true)
   if (currentMode.value === 'auto' && forcesChanged) {
     // New parameters apply at once (a running simulation picks them up)...
-    if (gs.linkDistance !== lastLinkDist) applyLinkForceParams()
-    lastLinkDist = gs.linkDistance
+    const linkKey = `${gs.linkDistance}|${gs.linkStrength}`
+    if (linkKey !== lastLinkDist) applyLinkForceParams()
+    lastLinkDist = linkKey
     ctx.simulation.force('charge').strength(gs.chargeStrength)
-    ctx.simulation.force('collide').radius(gs.nodeRadius + 30)
+    ctx.simulation.force('collide').radius(gs.nodeRadius + (gs.collidePad ?? 30))
+    clusters.applyPhysics()
     // ...the re-heat waits for the slider to rest: spacing / charge reshape
     // the layout (a full re-heat), node size only needs collisions to make
     // room (a gentle one).
@@ -7265,6 +7992,20 @@ watch(
 .mini-map.graph-minimap {
   left: 84px;
 }
+/* The tag strip floats top-left under the minimap (208 × 142 at top 14px),
+   clear of the time slider, the search box and the right-docked panes */
+.graph-tag-strip {
+  top: 172px;
+  left: 84px;
+  transition:
+    transform 0.4s var(--ease-out),
+    opacity 0.3s ease;
+}
+.graph-tag-strip.tcs-clean {
+  transform: translateX(calc(-100% - 120px));
+  opacity: 0;
+  pointer-events: none;
+}
 
 /* Compound selector so it outweighs the MiniMap's own base styles */
 .mini-map.clean-hide-left {
@@ -7280,6 +8021,12 @@ watch(
   flex-direction: column;
   gap: 10px;
   min-width: 220px;
+  /* the family-loops controls can outgrow a short canvas: scroll, don't clip */
+  min-height: 0;
+  flex-shrink: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
 }
 
 /* Pane enter/leave (the .canvas-pane keyframe does the springy entrance; this
@@ -7331,6 +8078,14 @@ watch(
   height: 5px;
   min-width: 30px;
   border-radius: 3px;
+}
+.rtl-cert {
+  flex: 1;
+  height: 6px;
+  min-width: 30px;
+  stroke: var(--t2);
+  stroke-width: 2.4;
+  stroke-linecap: round;
 }
 .rtl-scroll {
   display: flex;
@@ -8014,11 +8769,16 @@ watch(
 }
 .seg-pos-1 {
   left: calc(100% / 3);
-  background: #4a90d9;
 }
 .seg-pos-2 {
   left: calc(200% / 3);
-  background: #d94a8a;
+}
+/* Lineage lens: the thumb wears the palette's father / mother side colour */
+.seg-thumb-lineage.seg-pos-1 {
+  background: var(--side-f);
+}
+.seg-thumb-lineage.seg-pos-2 {
+  background: var(--side-m);
 }
 
 .seg-thumb-gender.seg-pos-0 {
@@ -8116,38 +8876,6 @@ watch(
   cursor: crosshair;
 }
 
-.wheelfade-leave-active {
-  transition: opacity 0.16s ease;
-}
-.wheelfade-leave-to {
-  opacity: 0;
-}
-
-/* Commit burst: a mode-colored ring blooming out of the wheel's last position. */
-.wheel-burst {
-  --mc: var(--accent);
-  position: absolute;
-  z-index: 19;
-  width: 250px;
-  height: 250px;
-  margin: -125px 0 0 -125px;
-  border-radius: 50%;
-  border: 2px solid var(--mc);
-  box-shadow: 0 0 24px color-mix(in srgb, var(--mc) 45%, transparent);
-  pointer-events: none;
-  animation: wheel-burst 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
-}
-@keyframes wheel-burst {
-  from {
-    transform: scale(0.28);
-    opacity: 0.95;
-  }
-  to {
-    transform: scale(1.05);
-    opacity: 0;
-  }
-}
-
 /* Link mode's ghost bond: a marching dashed line from the anchor to the cursor. */
 .ghost-layer {
   position: absolute;
@@ -8238,148 +8966,6 @@ watch(
   font-weight: 500;
 }
 
-/* Mode HUD: the floating chip naming the live edit mode. */
-.wheel-hud {
-  --mc: var(--accent);
-  position: absolute;
-  left: 50%;
-  bottom: 86px;
-  transform: translateX(-50%);
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 7px 9px 7px 8px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(14px) saturate(1.2);
-  -webkit-backdrop-filter: blur(14px) saturate(1.2);
-  border: 1px solid color-mix(in srgb, var(--mc) 35%, var(--border));
-  border-radius: 999px;
-  box-shadow:
-    0 8px 28px rgba(0, 0, 0, 0.26),
-    0 0 18px color-mix(in srgb, var(--mc) 16%, transparent);
-}
-.wheel-hud-badge {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: color-mix(in srgb, var(--mc) 16%, transparent);
-  flex-shrink: 0;
-}
-.wheel-hud-ic {
-  color: var(--mc);
-}
-/* A comet orbiting the badge — "this mode is live". */
-.wheel-hud-ring {
-  position: absolute;
-  inset: -3px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from 0deg,
-    transparent 0 68%,
-    color-mix(in srgb, var(--mc) 90%, transparent) 90%,
-    transparent 100%
-  );
-  -webkit-mask: radial-gradient(
-    farthest-side,
-    transparent calc(100% - 2.5px),
-    #000 calc(100% - 2px)
-  );
-  mask: radial-gradient(farthest-side, transparent calc(100% - 2.5px), #000 calc(100% - 2px));
-  animation: hud-orbit 2.4s linear infinite;
-}
-@keyframes hud-orbit {
-  to {
-    transform: rotate(360deg);
-  }
-}
-.wheel-hud-text {
-  min-width: 0;
-  padding-right: 2px;
-}
-.wheel-hud-label {
-  font-size: 12.5px;
-  font-weight: 700;
-  color: var(--t1);
-  white-space: nowrap;
-}
-.wheel-hud-hint {
-  font-size: 11px;
-  color: var(--t3);
-  white-space: nowrap;
-  max-width: 340px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.wheel-hud-btn {
-  width: var(--ctl-xs);
-  height: var(--ctl-xs);
-  padding: 0;
-  border: none;
-  border-radius: 50%;
-  background: transparent;
-  color: var(--t3);
-  cursor: pointer;
-  flex-shrink: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition:
-    background 0.12s,
-    color 0.12s,
-    transform 0.18s cubic-bezier(0.34, 1.5, 0.5, 1);
-}
-.wheel-hud-btn:hover {
-  background: var(--hover);
-  color: var(--t1);
-  transform: scale(1.08);
-}
-.whud-enter-active {
-  transition:
-    opacity 0.24s ease,
-    transform 0.38s cubic-bezier(0.22, 1.3, 0.36, 1),
-    filter 0.24s ease;
-}
-.whud-leave-active {
-  transition:
-    opacity 0.18s ease,
-    transform 0.2s ease,
-    filter 0.18s ease;
-}
-.whud-enter-from,
-.whud-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(18px) scale(0.9);
-  filter: blur(6px);
-}
-
-/* Feedback toast riding above the HUD. */
-.wheel-flash {
-  position: absolute;
-  left: 50%;
-  bottom: 136px;
-  transform: translateX(-50%);
-  z-index: 8;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  background: var(--glass-strong);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--t1);
-  box-shadow: var(--shadow);
-  pointer-events: none;
-  white-space: nowrap;
-}
 .time-badge {
   position: absolute;
   z-index: 8;
@@ -8404,35 +8990,10 @@ watch(
   flex: none;
   color: var(--accent-text);
 }
-.wheel-flash-ic {
-  flex: none;
-  color: var(--accent-text);
-}
-.wflash-enter-active {
-  transition:
-    opacity 0.2s ease,
-    transform 0.3s cubic-bezier(0.34, 1.5, 0.5, 1);
-}
-.wflash-leave-active {
-  transition:
-    opacity 0.24s ease,
-    transform 0.24s ease;
-}
-.wflash-enter-from {
-  opacity: 0;
-  transform: translateX(-50%) translateY(10px) scale(0.85);
-}
-.wflash-leave-to {
-  opacity: 0;
-  transform: translateX(-50%) translateY(-8px);
-}
-
 @media (prefers-reduced-motion: reduce) {
-  .wheel-burst,
   .ghost-line,
   .ghost-dot,
-  .name-bubble,
-  .wheel-hud-ring {
+  .name-bubble {
     animation: none;
   }
 }

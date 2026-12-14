@@ -14,6 +14,8 @@ export const GRAPH_THEMES = [
     icon: 'tree-deciduous',
     swatch: ['#8b6cc5', '#d4af37', '#3a7bd5'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'none',
       decorColor: '#d4af37',
@@ -39,6 +41,8 @@ export const GRAPH_THEMES = [
     icon: 'landmark',
     swatch: ['#a8b2c1', '#d4af37', '#6b7f99'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'square',
       nodeDecor: 'none',
       decorColor: '#c9b37e',
@@ -64,6 +68,8 @@ export const GRAPH_THEMES = [
     icon: 'book-open',
     swatch: ['#e8c15a', '#57a773', '#4f74c9'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'shield',
       nodeDecor: 'aura',
       decorColor: '#e8c15a',
@@ -89,6 +95,8 @@ export const GRAPH_THEMES = [
     icon: 'satellite',
     swatch: ['#59f2ff', '#c86bfa', '#ff5ec4'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'hexagon',
       nodeDecor: 'pulse',
       decorColor: '#59f2ff',
@@ -114,6 +122,8 @@ export const GRAPH_THEMES = [
     icon: 'glasses',
     swatch: ['#aab3bd', '#c25b6a', '#5c6670'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'square',
       nodeDecor: 'none',
       decorColor: '#9aa3ad',
@@ -139,6 +149,8 @@ export const GRAPH_THEMES = [
     icon: 'lamp',
     swatch: ['#c04851', '#e3b341', '#3a8f7a'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'octagon',
       nodeDecor: 'aura',
       decorColor: '#e3b341',
@@ -164,6 +176,8 @@ export const GRAPH_THEMES = [
     icon: 'swords',
     swatch: ['#6d7885', '#a5836a', '#9d6b7b'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'oval',
       nodeDecor: 'runes',
       decorColor: '#8a939e',
@@ -193,6 +207,8 @@ export const GRAPH_THEMES = [
     icon: 'brush',
     swatch: ['#1f1b16', '#b3352a', '#8a8478'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'enso',
       decorColor: '#1f1b16',
@@ -220,6 +236,8 @@ export const GRAPH_THEMES = [
     icon: 'mountain',
     swatch: ['#2f5f8a', '#4c8a72', '#b4884c'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'enso',
       decorColor: '#2f5f8a',
@@ -246,6 +264,8 @@ export const GRAPH_THEMES = [
     icon: 'flower',
     swatch: ['#2a2420', '#c2414b', '#f0d9d2'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'enso',
       decorColor: '#2a2420',
@@ -271,6 +291,8 @@ export const GRAPH_THEMES = [
     icon: 'moon-star',
     swatch: ['#7fe7d2', '#b7a3f5', '#58a4d6'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'diamond',
       nodeDecor: 'orbit',
       decorColor: '#7fe7d2',
@@ -296,6 +318,8 @@ export const GRAPH_THEMES = [
     icon: 'heart',
     swatch: ['#ff6f91', '#ffb3c6', '#7f9ddb'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'heart',
       nodeDecor: 'pulse',
       decorColor: '#ff9db5',
@@ -321,6 +345,8 @@ export const GRAPH_THEMES = [
     icon: 'snowflake',
     swatch: ['#a8d8f0', '#e8f1f8', '#5b87a6'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'hexagon',
       nodeDecor: 'burst',
       decorColor: '#cfe9f7',
@@ -346,6 +372,8 @@ export const GRAPH_THEMES = [
     icon: 'square',
     swatch: ['#8a9099', '#b0a080', '#5b7fa6'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'none',
       decorColor: '#9aa0a6',
@@ -371,6 +399,8 @@ export const GRAPH_THEMES = [
     icon: 'clock',
     swatch: ['#a68a64', '#c9a46a', '#b07a6e'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'oval',
       nodeDecor: 'none',
       decorColor: '#b8956a',
@@ -396,6 +426,8 @@ export const GRAPH_THEMES = [
     icon: 'pencil-ruler',
     swatch: ['#8fbfee', '#e6d28a', '#4a90d9'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'octagon',
       nodeDecor: 'none',
       decorColor: '#9fd0ff',
@@ -421,6 +453,8 @@ export const GRAPH_THEMES = [
     icon: 'tree-pine',
     swatch: ['#6fa35a', '#d8c25a', '#4fb39a'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'runes',
       decorColor: '#9bd17a',
@@ -446,6 +480,8 @@ export const GRAPH_THEMES = [
     icon: 'leaf',
     swatch: ['#c07a3a', '#e8b04a', '#8a9a4a'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'octagon',
       nodeDecor: 'aura',
       decorColor: '#f0a04b',
@@ -471,6 +507,8 @@ export const GRAPH_THEMES = [
     icon: 'flower-2',
     swatch: ['#ffb7c5', '#9a7a6a', '#6f9fcf'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'oval',
       nodeDecor: 'orbit',
       decorColor: '#ffc2d6',
@@ -496,6 +534,8 @@ export const GRAPH_THEMES = [
     icon: 'hourglass',
     swatch: ['#e6c060', '#2f5fa8', '#2f9a8a'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'diamond',
       nodeDecor: 'burst',
       decorColor: '#e6c060',
@@ -521,6 +561,8 @@ export const GRAPH_THEMES = [
     icon: 'flame',
     swatch: ['#c2452d', '#ffb347', '#5d7fb8'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'shield',
       nodeDecor: 'burst',
       decorColor: '#ff8a3d',
@@ -546,6 +588,8 @@ export const GRAPH_THEMES = [
     icon: 'moon',
     swatch: ['#c7324a', '#9a8fb0', '#5a6a8f'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'shield',
       nodeDecor: 'aura',
       decorColor: '#b3243a',
@@ -571,6 +615,8 @@ export const GRAPH_THEMES = [
     icon: 'wand-sparkles',
     swatch: ['#9a6fe0', '#ffd06a', '#5fd0b0'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'diamond',
       nodeDecor: 'runes',
       decorColor: '#b58cff',
@@ -596,6 +642,8 @@ export const GRAPH_THEMES = [
     icon: 'waves',
     swatch: ['#2fc6c0', '#8a7cff', '#3a8ee6'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'pulse',
       decorColor: '#3ee6d0',
@@ -621,6 +669,8 @@ export const GRAPH_THEMES = [
     icon: 'orbit',
     swatch: ['#b07cff', '#ff9ad5', '#5a8cff'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'orbit',
       decorColor: '#c9a0ff',
@@ -649,6 +699,8 @@ export const GRAPH_THEMES = [
     icon: 'flower-2',
     swatch: ['#8d939f', '#667f3a', '#b39a62'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'gravestone',
       nodeDecor: 'none',
       decorColor: '#b39a62',
@@ -678,6 +730,8 @@ export const GRAPH_THEMES = [
     icon: 'shield',
     swatch: ['#24478a', '#a8321e', '#c9a043'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'shield',
       nodeDecor: 'none',
       decorColor: '#c9a043',
@@ -705,6 +759,8 @@ export const GRAPH_THEMES = [
     icon: 'book-open',
     swatch: ['#2b1d12', '#c9a043', '#2f5aa6'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'circle',
       nodeDecor: 'aura',
       decorColor: '#c9a043',
@@ -734,6 +790,8 @@ export const GRAPH_THEMES = [
     icon: 'telescope',
     swatch: ['#0b1230', '#cfe0ff', '#ffd9a0'],
     settings: {
+      backdrop: 'theme',
+      backdropRelief: 0,
       nodeShape: 'star',
       nodeDecor: 'none',
       decorColor: '#cfe0ff',
@@ -750,6 +808,124 @@ export const GRAPH_THEMES = [
       parentChildColor: '#aebfe6',
       spouseColor: '#e6d3a8',
       adoptedColor: '#9fd8d0'
+    }
+  },
+  // ── Surfaces: the tree drawn on (and cut into) a material — lib/surfaces ──
+  {
+    // 石碑 — a stone stele: square cartouches and straight incisions chiselled
+    // into limestone (basalt on dark), framed by the key-fret border; old gilt
+    // in the marriages, dust in the raking light.
+    id: 'stele',
+    name: 'Stele',
+    tagline: '石碑 — the family chiselled into a stone stele',
+    icon: 'landmark',
+    swatch: ['#8f8a80', '#a07a3a', '#4f6a86'],
+    settings: {
+      backdrop: 'stone',
+      backdropRelief: 0.75,
+      nodeShape: 'square',
+      nodeDecor: 'none',
+      decorColor: '#a07a3a',
+      linkRoute: 'straight',
+      lineFx: 'none',
+      lineCurvature: 0.0,
+      ambientFx: 'motes',
+      ambientColorA: '#efe6d2',
+      ambientColorB: '#cdbf9f',
+      ambientDensity: 0.22,
+      maleColor: '#4f6a86',
+      femaleColor: '#9a5650',
+      unknownColor: '#6c706c',
+      parentChildColor: '#5c5850',
+      spouseColor: '#a07a3a',
+      adoptedColor: '#5c7d68'
+    }
+  },
+  {
+    // A cuneiform tablet: wedge-like diamonds pressed into sun-dried clay,
+    // the lines ruled in rows like a scribe's register, terracotta and slip.
+    id: 'tablet',
+    name: 'Clay Tablet',
+    tagline: 'Pressed into a clay tablet, ruled like a scribe’s register',
+    icon: 'tablet',
+    swatch: ['#b07a52', '#6b4a30', '#5a6b7a'],
+    settings: {
+      backdrop: 'clay',
+      backdropRelief: 0.85,
+      nodeShape: 'diamond',
+      nodeDecor: 'none',
+      decorColor: '#a8742c',
+      linkRoute: 'elbow',
+      lineFx: 'none',
+      lineCurvature: 0.0,
+      ambientFx: 'none',
+      ambientColorA: '#e8cfa8',
+      ambientColorB: '#c9a27a',
+      ambientDensity: 0.3,
+      maleColor: '#566a7c',
+      femaleColor: '#a0583a',
+      unknownColor: '#7a6a52',
+      parentChildColor: '#6b4a30',
+      spouseColor: '#a8742c',
+      adoptedColor: '#667a46'
+    }
+  },
+  {
+    // A carved panel: octagonal medallions and flowing gouge-cut lines in the
+    // grain, burnt umber and old ochre, framed by the carved border.
+    id: 'woodcut',
+    name: 'Woodcut',
+    tagline: 'Gouged into a carved wooden panel',
+    icon: 'axe',
+    swatch: ['#7a5232', '#9c6b2a', '#3e5872'],
+    settings: {
+      backdrop: 'wood',
+      backdropRelief: 0.65,
+      nodeShape: 'octagon',
+      nodeDecor: 'none',
+      decorColor: '#9c6b2a',
+      linkRoute: 'bezier',
+      lineFx: 'none',
+      lineCurvature: 0.06,
+      ambientFx: 'none',
+      ambientColorA: '#f2c98a',
+      ambientColorB: '#c98a4a',
+      ambientDensity: 0.3,
+      maleColor: '#3e5872',
+      femaleColor: '#8e3b3b',
+      unknownColor: '#5d5048',
+      parentChildColor: '#4a3222',
+      spouseColor: '#9c6b2a',
+      adoptedColor: '#4e6b48'
+    }
+  },
+  {
+    // A handscroll: sumi ink and a cinnabar thread on handmade paper with its
+    // deckle edge — drawn on, not cut in.
+    id: 'scroll',
+    name: 'Scroll',
+    tagline: 'Sumi ink and a cinnabar thread on handmade paper',
+    icon: 'scroll',
+    swatch: ['#2c2824', '#b03a2e', '#3d5a73'],
+    settings: {
+      backdrop: 'paper',
+      backdropRelief: 0,
+      nodeShape: 'circle',
+      nodeDecor: 'none',
+      decorColor: '#b03a2e',
+      linkRoute: 'organic',
+      lineFx: 'none',
+      lineCurvature: 0.07,
+      ambientFx: 'none',
+      ambientColorA: '#f7f2e6',
+      ambientColorB: '#e6dcc6',
+      ambientDensity: 0.4,
+      maleColor: '#3d5a73',
+      femaleColor: '#a3423a',
+      unknownColor: '#6b665c',
+      parentChildColor: '#2c2824',
+      spouseColor: '#b03a2e',
+      adoptedColor: '#4c6a5e'
     }
   }
 ]

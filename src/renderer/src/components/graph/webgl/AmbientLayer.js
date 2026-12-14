@@ -66,7 +66,8 @@ export class AmbientLayer {
         uColorA: { value: new THREE.Color('#ffd27a') },
         uColorB: { value: new THREE.Color('#7ac9ff') },
         uIntensity: { value: 1 },
-        uDark: { value: 1 } // 1 on dark grounds (the night sky paints its backdrop)
+        uDark: { value: 1 }, // 1 on dark grounds (the night sky paints its backdrop)
+        uSky: { value: 1 } // 0 while a Surface is the ground (stars only, no sky fill)
       },
       // (uTime is shared by both stages — the mist veils churn in the fragment shader.)
       vertexShader: /* glsl */ `
@@ -77,6 +78,7 @@ export class AmbientLayer {
         uniform vec2 uCam;
         uniform float uIntensity;
         uniform float uDark;
+        uniform float uSky;
         out vec2 vLocal;
         out float vShape;
         out float vAlpha;
@@ -100,7 +102,7 @@ export class AmbientLayer {
             pos = uSize * 0.5;
             size = 1.0;
             stretch = uSize * 0.5 + 2.0;
-            alpha = uDark;
+            alpha = uDark * uSky;
             shape = 8.0;
             placed = true;
           } else if (m == 10) { // night sky stars — fixed, faint parallax, slow scintillation
@@ -294,6 +296,11 @@ export class AmbientLayer {
 
   resize(w, h) {
     this.material.uniforms.uSize.value.set(w, h)
+  }
+
+  /** The night sky paints its own sky — unless a Surface is the ground. */
+  setSky(on) {
+    this.material.uniforms.uSky.value = on ? 1 : 0
   }
 
   /** Sync from settings. Returns whether the field is animating. */

@@ -622,8 +622,8 @@ const peopleTitle = computed(() => {
 const peopleSub = computed(() => {
   if (n.value === 1) {
     const p = personOf(ids.value[0])
-    const b = p?.birth?.year,
-      d = p?.death?.year
+    const b = p?.birth?.year != null ? store.displayYear(p.birth) : '',
+      d = p?.death?.year != null ? store.displayYear(p.death) : ''
     if (b && d) return `${b} – ${d}`
     if (b) return t('graphActions.born', { year: b })
     if (d) return t('graphActions.died', { year: d })

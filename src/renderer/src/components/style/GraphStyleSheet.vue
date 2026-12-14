@@ -33,6 +33,12 @@
       </p>
     </template>
 
+    <!-- ── Surface: the material the graph is drawn on ── -->
+    <template v-else-if="chapter === 'surface'">
+      <SurfacePicker :settings="gs" @set="set" />
+      <BackgroundImagePanel />
+    </template>
+
     <!-- ── Nodes ── -->
     <template v-else-if="chapter === 'nodes'">
       <section class="st-section" data-skey="nodeShape">
@@ -136,6 +142,13 @@
           :label="t('graphStyle.labels.glowOnHover')"
           :model-value="gs.glowOnHover"
           @update:model-value="set('glowOnHover', $event)"
+        />
+        <StSwitch
+          skey="highlightBreath"
+          :label="t('graphLooks.breath.toggle')"
+          :hint="t('graphLooks.breath.hint')"
+          :model-value="gs.highlightBreath !== false"
+          @update:model-value="set('highlightBreath', $event)"
         />
       </section>
     </template>
@@ -374,29 +387,28 @@
       <p class="st-note">{{ t('graphStyle.tiltHint') }}</p>
     </template>
 
-    <!-- ── Physics (Advanced) ── -->
+    <!-- ── Physics: the Organic layout's forces, each with a "?" explainer
+         (a lighter set in Standard mode, the rest in Advanced) ── -->
     <template v-else-if="chapter === 'physics'">
       <section class="st-section">
         <StSlider
-          skey="linkDistance"
-          :label="t('graphStyle.labels.linkDistance')"
-          :model-value="gs.linkDistance"
-          :min="60"
-          :max="300"
-          :step="5"
-          @update:model-value="set('linkDistance', $event)"
-        />
-        <StSlider
-          skey="chargeStrength"
-          :label="t('graphStyle.labels.repulsion')"
-          :model-value="gs.chargeStrength"
-          :min="-800"
-          :max="-50"
-          :step="10"
-          :format="(v) => Math.abs(v)"
-          @update:model-value="set('chargeStrength', $event)"
-        />
+          v-for="row in physicsRows"
+          :key="row.key"
+          :skey="row.key"
+          :label="t(row.labelKey)"
+          :model-value="gs[row.key] ?? row.def"
+          :min="row.min"
+          :max="row.max"
+          :step="row.step"
+          :format="row.format"
+          @update:model-value="set(row.key, $event)"
+        >
+          <template #after>
+            <StHelp :label="t(row.labelKey)" :text="t(row.helpKey)" :kind="row.demo" />
+          </template>
+        </StSlider>
       </section>
+      <p class="st-note">{{ t('physics.note') }}</p>
     </template>
   </div>
 </template>
@@ -411,10 +423,14 @@ import { inkLook } from '../graph/inkStyle.js'
 import FxPreview from '../graph/FxPreview.vue'
 import UiIcon from '../ui/UiIcon.js'
 import StSlider from './StSlider.vue'
+import StHelp from './StHelp.vue'
+import { PHYSICS_CONTROLS } from './styleCatalog'
 import StSwitch from './StSwitch.vue'
 import StColor from './StColor.vue'
 import StSeg from './StSeg.vue'
 import LineLookEditor from './LineLookEditor.vue'
+import SurfacePicker from './SurfacePicker.vue'
+import BackgroundImagePanel from './BackgroundImagePanel.vue'
 
 defineProps({ chapter: { type: String, required: true } })
 // goto(layer, chapter) — jump elsewhere in the studio; touch-app — this edit
@@ -523,6 +539,22 @@ const boardStyle = computed(() => {
     ? { transform: `rotateX(${g.tiltAngle}deg) rotateZ(${-g.tiltYaw}deg)` }
     : { transform: 'none' }
 })
+
+// The Physics chapter's sliders (styleCatalog PHYSICS_CONTROLS): Standard
+// mode gets the lighter set, Advanced all of them.
+const PHYS_FORMAT = {
+  pct,
+  times: (v) => '×' + (+v).toFixed(2).replace(/0$/, ''),
+  px: (v) => v + 'px',
+  abs: (v) => Math.abs(v),
+  raw: null
+}
+const physicsRows = computed(() =>
+  PHYSICS_CONTROLS.filter((c) => !c.advanced || store.caps.style === 'full').map((c) => ({
+    ...c,
+    format: PHYS_FORMAT[c.format] || null
+  }))
+)
 
 function set(key, value) {
   store.updateGraphSetting(key, value)

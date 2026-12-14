@@ -201,6 +201,14 @@
                 <UiIcon v-if="col.icon" class="sh-hicon" :name="col.icon" :size="14" />
                 <span class="sh-htext">{{ colLabel(col) }}</span>
                 <span
+                  v-if="col.kind === 'field' && asOf.isAsOf(col.def)"
+                  class="sh-hclock"
+                  role="img"
+                  :title="t('timeframes.sheet.asOf', { year: Math.floor(asOf.year.value) })"
+                  :aria-label="t('timeframes.sheet.asOf', { year: Math.floor(asOf.year.value) })"
+                  ><UiIcon name="history" :size="12"
+                /></span>
+                <span
                   class="sh-sort"
                   :class="{ on: sortSpec?.key === col.key, desc: sortSpec?.dir === -1 }"
                   aria-hidden="true"
@@ -648,11 +656,13 @@ import {
   h
 } from 'vue'
 import { useMainStore } from '../../store/index.js'
+import { useAsOf } from '../timeframes/useAsOf'
 import { useI18n } from '../../i18n'
 import { fieldLabel, optionLabel, nounLabel, defaultNameLabel } from '../../lib/dataLabels'
 import { useThumbnail } from './useThumbnail.js'
 import { ageOf } from './peopleLayout.js'
 import SheetPicker from './SheetPicker.vue'
+import { loreExcerpt } from '../../../../shared/lore'
 import UiIcon from '../ui/UiIcon.js'
 import {
   ROW_H,
@@ -697,6 +707,7 @@ const props = defineProps({
 })
 
 const store = useMainStore()
+const asOf = useAsOf() // trait timeframes: as-of cells while time travelling
 const { t } = useI18n()
 
 /** t(), but `fallback` when the key has no translation (unknown type ids…). */
@@ -800,7 +811,8 @@ const cellClasses = computed(() =>
       frozen: c.frozen,
       'frozen-last': i === frozenCount.value - 1,
       ro: !c.editable && c.kind !== 'groups',
-      fresh: freshCols.value.has(c.key)
+      fresh: freshCols.value.has(c.key),
+      'as-of': c.kind === 'field' && asOf.isAsOf(c.def) // timeframes: value as of the slider
     }
   ])
 )
@@ -833,6 +845,8 @@ const personById = computed(() => new Map(store.persons.map((p) => [p.id, p])))
 function valueOf(id, col) {
   const k = cellKey(id, col.key)
   if (pending.has(k)) return pending.get(k).value
+  // a trait with a history reads as of the Time slider while it's engaged
+  if (col.def && asOf.isAsOf(col.def)) return asOf.valueOf(id, col.def)
   return store.fieldValuesOf.get(id)?.get(col.key)?.value ?? null
 }
 
@@ -916,6 +930,20 @@ function cellView(p, col) {
     case 'number':
     case 'number_range':
       return { t: 'num', text: toCellText(def, v), unit: def.unit, pend }
+    case 'markdown':
+      return { t: 'text', text: loreExcerpt(v, 160), pend } // a lore page: its excerpt
+    case 'date':
+    case 'custom_date':
+    case 'date_range':
+    case 'custom_date_range':
+      // With custom calendars the cell SHOWS the display calendar ("12 Rainmoon
+      // 1180 AF"); its edit/copy text stays the round-trippable toCellText form.
+      if (store.calendars.length || def.type.startsWith('custom_')) {
+        const one = (d) => (d?.year != null ? store.displayDate(d).text : '')
+        const text = def.type.endsWith('range') ? `${one(v.from)}–${one(v.to)}` : one(v)
+        return { t: 'text', text, pend }
+      }
+      return { t: 'text', text: toCellText(def, v), pend }
     default:
       return { t: 'text', text: toCellText(def, v), pend }
   }
@@ -1355,6 +1383,12 @@ function writeCells(cells) {
     pending.set(cellKey(c.id, c.col.key), { value: c.value, token })
     let u = byPerson.get(c.id)
     if (!u) byPerson.set(c.id, (u = { personId: c.id, values: [], removals: [] }))
+    // Time travel on a trait with a history: edit the period in force then
+    // (a gap gains a new one; clearing removes that period) — timeframeOps.
+    if (asOf.isAsOf(c.col.def)) {
+      u.values.push({ field_id: c.col.key, value: c.value, as_of: Math.floor(asOf.year.value) })
+      continue
+    }
     // Clearing an optional (unlocked) trait detaches it; locked traits keep
     // their row (and its display-in-graph flag) with an empty value.
     if (c.value == null && !c.col.def.locked) u.removals.push(c.col.key)
@@ -3443,6 +3477,22 @@ watch(
 }
 
 /* Save feedback on the cell itself */
+/* trait timeframes: a cell showing its value as of the Time slider's year */
+.sh-cell.as-of {
+  background-image: linear-gradient(
+    135deg,
+    transparent 50%,
+    color-mix(in srgb, var(--accent) 70%, transparent) 50%
+  );
+  background-size: 7px 7px;
+  background-position: right bottom;
+  background-repeat: no-repeat;
+}
+.sh-hclock {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent-text);
+}
 .sh-cell.pend::before {
   content: '';
   position: absolute;

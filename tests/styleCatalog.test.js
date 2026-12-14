@@ -9,7 +9,9 @@ import {
   countTuned,
   defaultsPatch,
   chapterDirection,
-  foldText
+  foldText,
+  entryVisible,
+  PHYSICS_CONTROLS
 } from '../src/renderer/src/components/style/styleCatalog'
 import en from '../src/renderer/src/i18n/locales/en.js'
 
@@ -46,9 +48,20 @@ describe('style studio catalogue', () => {
     }
   })
 
-  it('gates Advanced-only chapters on caps.style', () => {
+  it('gates chapters and single controls on caps.style', () => {
+    // Physics: a lighter set from Standard ('basic'), the rest Advanced only
     expect(chaptersFor('graph', 'full').some((c) => c.id === 'physics')).toBe(true)
-    expect(chaptersFor('graph', 'basic').some((c) => c.id === 'physics')).toBe(false)
+    expect(chaptersFor('graph', 'basic').some((c) => c.id === 'physics')).toBe(true)
+    expect(chaptersFor('graph', 'none').some((c) => c.id === 'physics')).toBe(false)
+    const phys = STYLE_ENTRIES.filter((e) => e.chapter === 'physics')
+    const basic = phys.filter((e) => entryVisible(e, 'basic')).map((e) => e.key)
+    expect(basic).toEqual(['centerGravity', 'linkDistance', 'genPull'])
+    expect(phys.filter((e) => entryVisible(e, 'full')).length).toBe(PHYSICS_CONTROLS.length)
+    for (const c of PHYSICS_CONTROLS) {
+      expect(typeof lookup(c.helpKey), c.helpKey).toBe('string')
+      expect(c.def).toBeGreaterThanOrEqual(c.min)
+      expect(c.def).toBeLessThanOrEqual(c.max)
+    }
     expect(chaptersFor('groups').map((c) => c.id)).toEqual(['shapes'])
     expect(chaptersFor('relationships')).toEqual([])
     expect(hasViewStyle('graph')).toBe(true)

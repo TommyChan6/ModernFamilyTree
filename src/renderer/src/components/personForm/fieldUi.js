@@ -24,7 +24,12 @@ export const FIELD_TYPE_META = [
   typeEntry('select', 'list', 'select'),
   typeEntry('slider', 'sliders-horizontal', 'slider'),
   typeEntry('date', 'calendar', 'date'),
-  typeEntry('date_range', 'calendar-range', 'date_range')
+  typeEntry('date_range', 'calendar-range', 'date_range'),
+  // A lore page: rich text with [[links]] (shared/lore.ts, components/lore/).
+  typeEntry('markdown', 'book-open', 'markdown'),
+  // Dates pinned to one of the project's calendars (only offered once it has one).
+  { ...typeEntry('custom_date', 'calendar-days', 'custom_date'), needsCalendar: true },
+  { ...typeEntry('custom_date_range', 'calendar-range', 'custom_date_range'), needsCalendar: true }
 ]
 
 export const typeMeta = (type) =>

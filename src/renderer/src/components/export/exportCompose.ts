@@ -6,6 +6,7 @@
 // exact same code path at different resolutions.
 
 import { INK, INK_FONTS, paperCanvas, sealCanvas } from '../../lib/inkArt'
+import { FRAME_CSS, SURFACE_TILE_CSS, nineSliceOps } from '../../lib/surfaces/backdropMath'
 
 export interface ExportSize {
   width: number
@@ -74,6 +75,66 @@ export interface ComposeOptions extends ExportSize {
   /** 水墨 finish: rice-paper ground, brushed title, a cinnabar seal beside the
    *  stamp. Defaults to whether the app is in the Ink theme. */
   ink?: boolean
+  /** The view's Surface (paper, stone, clay, wood…) as the ground — replaces
+   *  the flat background, the tint and the rice paper. */
+  surface?: ComposeSurface | null
+}
+
+/** A Surface ground for the export (images from lib/surfaces/tiles). */
+export interface ComposeSurface {
+  /** The tone under the grain ('#rrggbb'). */
+  base: string
+  /** Tile opacity 0..1. */
+  grain: number
+  /** The seamless tile (any size; shown as SURFACE_TILE_CSS app px). */
+  tile: HTMLImageElement | HTMLCanvasElement | null
+  /** The 9-slice frame image + its slice, or null for none. */
+  frame?: { image: HTMLImageElement | HTMLCanvasElement; slice: number } | null
+  /** Light variant (light / ink / medieval) — picks the raking light. */
+  light: boolean
+}
+
+/** Paint a Surface ground over the whole canvas (tile, light, frame). */
+export function paintSurfaceGround(
+  g: CanvasRenderingContext2D,
+  W: number,
+  H: number,
+  sf: ComposeSurface
+): void {
+  g.fillStyle = sf.base
+  g.fillRect(0, 0, W, H)
+  // One app "pixel" of the export: big posters keep the grain's scale.
+  const k = Math.max(1, Math.min(W, H) / 1100)
+  if (sf.tile && sf.grain > 0 && sf.tile.width > 0) {
+    const pat = g.createPattern(sf.tile, 'repeat')
+    if (pat) {
+      const s = (SURFACE_TILE_CSS * k) / sf.tile.width
+      pat.setTransform?.(new DOMMatrix().scale(s, s))
+      g.save()
+      g.globalAlpha = Math.min(1, sf.grain)
+      g.fillStyle = pat
+      g.fillRect(0, 0, W, H)
+      g.restore()
+    }
+  }
+  // the raking light from the upper left + a soft fall-off to the edges
+  const r = Math.max(W, H)
+  const lit = g.createRadialGradient(W * 0.12, -H * 0.08, 0, W * 0.12, -H * 0.08, r * 0.9)
+  lit.addColorStop(0, sf.light ? 'rgba(255,250,236,0.16)' : 'rgba(255,255,255,0.05)')
+  lit.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = lit
+  g.fillRect(0, 0, W, H)
+  const vig = g.createRadialGradient(W / 2, H * 0.45, r * 0.35, W / 2, H * 0.45, r * 0.85)
+  vig.addColorStop(0, 'rgba(0,0,0,0)')
+  vig.addColorStop(1, sf.light ? 'rgba(40,28,12,0.16)' : 'rgba(0,0,0,0.38)')
+  g.fillStyle = vig
+  g.fillRect(0, 0, W, H)
+  const fr = sf.frame
+  if (fr && fr.image.width > 0) {
+    const B = Math.min(Math.round(fr.slice * FRAME_CSS * k), Math.round(Math.min(W, H) * 0.07))
+    for (const o of nineSliceOps(W, H, B, fr.image.width, fr.slice))
+      g.drawImage(fr.image, o[0], o[1], o[2], o[3], o[4], o[5], o[6], o[7])
+  }
 }
 
 export interface Rect {
@@ -205,6 +266,22 @@ export function inkSealSize(stampSize: number): number {
   return Math.max(28, Math.round(stampSize * 2.8))
 }
 
+/** A capture may carry a picture to lay under it (the graph's background
+ *  image: `scene.underlay = { canvas, blend }`, same size as the capture). */
+export interface SceneUnderlay {
+  canvas: HTMLCanvasElement
+  blend: string // a CSS mix-blend-mode = canvas composite op
+}
+function drawUnderlay(g: CanvasRenderingContext2D, scene: HTMLCanvasElement, src: Rect, dst: Rect) {
+  const u = (scene as HTMLCanvasElement & { underlay?: SceneUnderlay }).underlay
+  if (!u?.canvas) return
+  g.save()
+  g.globalCompositeOperation =
+    (u.blend || 'source-over') === 'normal' ? 'source-over' : (u.blend as GlobalCompositeOperation)
+  g.drawImage(u.canvas, src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h)
+  g.restore()
+}
+
 // Assemble the final image. `scene` is the captured (transparent-background)
 // view; returns a fresh canvas of opts.width × opts.height.
 export function composeExport(
@@ -220,7 +297,9 @@ export function composeExport(
   const c = opts.colors
   const ink = opts.ink ?? inkThemeOn()
 
-  if (!opts.transparent) {
+  if (!opts.transparent && opts.surface) {
+    paintSurfaceGround(g, opts.width, opts.height, opts.surface)
+  } else if (!opts.transparent) {
     g.fillStyle = c.bg
     g.fillRect(0, 0, opts.width, opts.height)
     if (ink) {
@@ -256,6 +335,7 @@ export function composeExport(
     const dst = fitRectContain(src.w, src.h, L.content)
     if (dst.w >= 1 && dst.h >= 1) {
       g.imageSmoothingQuality = 'high'
+      drawUnderlay(g, scene, src, dst)
       g.drawImage(scene, src.x, src.y, src.w, src.h, dst.x, dst.y, dst.w, dst.h)
     }
   }

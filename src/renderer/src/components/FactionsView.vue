@@ -48,8 +48,12 @@
           show-focus
           :focus="focusOpen"
           :legend="legendOpen"
+          :modes="store.readOnly ? null : groupsRailModes"
+          :active-mode-id="groupMode?.id || null"
           @update:focus="focusOpen = $event"
           @update:legend="legendOpen = $event"
+          @pick-mode="wheel.pickMode($event)"
+          @config-modes="wheel.openConfig()"
         />
       </div>
     </div>
@@ -62,7 +66,8 @@
         panning,
         grabbing: !!dragNode || !!ghost,
         'hover-person': hoverKind === 'person',
-        'hover-zone': hoverKind === 'zone'
+        'hover-zone': hoverKind === 'zone',
+        'wheel-editing': !!groupMode
       }"
       data-click-redundant
       @pointerdown="onStageDown"
@@ -89,6 +94,61 @@
         aria-describedby="fx-alt-summary"
         @keydown="onCanvasKeydown"
       ></canvas>
+
+      <!-- Action wheel (hold W / Tab): the Groups catalog of edit modes, the
+           commit burst, the live-mode HUD and the feedback flash -->
+      <WheelLayer
+        :wheel="wheel"
+        :slots="groupsWheelSlots"
+        :active-id="groupMode?.id || null"
+        :mode="groupMode ? liveGroupMode : null"
+        :hint="groupModeHint"
+        @config="wheel.openConfig()"
+        @exit="exitGroupMode"
+      />
+      <WheelConfigModal
+        view="groups"
+        :open="wheelConfigOpen"
+        :initial-slot="wheelConfigSlot"
+        @close="wheelConfigOpen = false"
+      />
+      <!-- Assign mode: a marching line from the picked person to the cursor -->
+      <svg v-if="modeGhost" class="fx-ghost-layer" aria-hidden="true">
+        <line
+          class="fx-ghost-line"
+          :x1="modeGhost.x1"
+          :y1="modeGhost.y1"
+          :x2="modeGhost.x2"
+          :y2="modeGhost.y2"
+          :style="{ stroke: liveGroupMode?.color || 'var(--accent)' }"
+        />
+      </svg>
+      <!-- Add mode: name the person you just placed -->
+      <div
+        v-if="addBubble"
+        class="fx-name-bubble"
+        role="dialog"
+        :aria-label="t('graph.nameThis', { noun: nounLabel(store.noun).toLowerCase() })"
+        :style="{ left: addBubble.sx + 'px', top: addBubble.sy + 'px', '--mc': addBubble.color }"
+        @pointerdown.stop
+        @click.stop
+        @dblclick.stop
+        @wheel.stop
+      >
+        <input
+          ref="addInputEl"
+          v-model="addBubble.value"
+          class="fx-name-input"
+          :aria-label="t('graph.nameThis', { noun: nounLabel(store.noun).toLowerCase() })"
+          :placeholder="t('graph.nameThis', { noun: nounLabel(store.noun).toLowerCase() })"
+          @keydown.enter.prevent="commitAddBubble(true)"
+        />
+        <div v-if="addBubble.groupId" class="fx-name-joins">
+          <UiIcon name="log-in" :size="12" />{{
+            t('viewWheel.groups.add.joins', { group: groupName(addBubble.groupId) })
+          }}
+        </div>
+      </div>
 
       <!-- Empty state -->
       <div v-if="!activeFactions.length" class="fx-empty">
@@ -216,7 +276,7 @@
               v-for="f in activeFactions"
               :key="f.id"
               class="fx-mrow"
-              :class="{ off: f.visible === false }"
+              :class="{ off: f.visible === false, 'smart-shimmer': shimmering(store, f.id) }"
               @mouseenter="hoverFactionId = f.visible === false ? null : f.id"
               @mouseleave="hoverFactionId = null"
               @focusin="hoverFactionId = f.visible === false ? null : f.id"
@@ -226,6 +286,7 @@
               <span class="fx-mname" :title="defaultNameLabel(f.name)">{{
                 defaultNameLabel(f.name)
               }}</span>
+              <SmartTagMark v-if="smartTagOf(f)" :tag="smartTagOf(f)" :size="12" editable />
               <span class="fx-mcount">{{ (f.member_ids || []).length }}</span>
               <button
                 class="fx-mbtn"
@@ -517,6 +578,8 @@ import TagTraitManager from './factions/TagTraitManager.vue'
 import NewSceneDialog from './factions/NewSceneDialog.vue'
 import { tagsForTypes } from './factions/sceneSeed'
 import UiIcon from './ui/UiIcon.js'
+import SmartTagMark from './smartTags/SmartTagMark.vue'
+import { shimmering } from './smartTags/ruleWords.js'
 import IconPicker from './ui/IconPicker.vue'
 import AppField from './ui/AppField.vue'
 import CanvasAlt from './ui/CanvasAlt.vue'
@@ -529,6 +592,12 @@ import { openContextMenu } from '../lib/contextMenu'
 import { personMenu, docsEntry } from '../lib/menus'
 import { translate as tr, useI18n } from '../i18n'
 import { nounLabel, defaultNameLabel } from '../lib/dataLabels'
+import { hasIcon } from './ui/icons.js'
+import WheelLayer from './wheel/WheelLayer.vue'
+import WheelConfigModal from './wheel/WheelConfigModal.vue'
+import { useActionWheel } from './wheel/useActionWheel'
+import { railModes } from './wheel/wheelCore'
+import { resolveGroupsSlots, groupToLeave } from './wheel/groupsWheel'
 
 const store = useMainStore()
 const { t, locale } = useI18n()
@@ -693,6 +762,11 @@ const sceneTabsRef = ref(null)
 // "Factions" here are the new Groups: tags placed in the active groups scene
 // (identity + members from the tag, position/visibility from the placement).
 const activeFactions = computed(() => store.activeGroups)
+/** The tag behind a legend row when it's a smart tag (gets the wand). */
+function smartTagOf(f) {
+  if (!f.smart) return null
+  return store.tags.find((tg) => tg.id === f.id) || null
+}
 const visibleFactions = computed(() => activeFactions.value.filter((f) => f.visible !== false))
 
 // ── Zone style (Style Studio → Groups, or the toolbar switch) ──────────────
@@ -1071,8 +1145,9 @@ function zonesData(refresh = true) {
       icon: f.icon,
       label,
       count,
+      smart: !!f.smart, // a smart tag's group: the pill wears a wand
       // CJK glyphs are roughly twice as wide as Latin letters at this size.
-      headerW: textUnits(label) * 7.2 + String(count).length * 7 + 44
+      headerW: textUnits(label) * 7.2 + String(count).length * 7 + 44 + (f.smart ? 17 : 0)
     }
   })
 }
@@ -1235,12 +1310,15 @@ function personVisual(id) {
   // The app-wide selection (profile, Directory, search…) rings here too, so
   // switching to Groups shows where the person you were looking at sits.
   const selected = store.selectedPersonId === id
+  // An action-wheel mode's armed / anchored person wears the mode's ring.
+  const ring = modeRing(id)
   return {
     opacity: dimmed ? 0.22 : 1,
-    scale: hovered || grabbed ? 1.12 : lit || selected ? 1.08 : 1,
+    scale: ring ? 1.14 : hovered || grabbed ? 1.12 : lit || selected ? 1.08 : 1,
     grabbed,
     selected,
     lit,
+    ring,
     tetherOp: dimmed ? 0.15 : 1
   }
 }
@@ -1315,6 +1393,8 @@ function clampPopup(x, y, w, h) {
 function onStageDown(e) {
   if (e.button !== 0 || !stageEl.value || !renderer) return
   cancelTween()
+  // A live wheel mode: clicks are its verb (on click), a drag only pans.
+  if (groupMode.value && !store.readOnly) return startPan(e)
   const w = toWorld(e)
   const person = renderer?.pickPerson(w.x, w.y)
   if (person) {
@@ -1333,6 +1413,8 @@ function onStageDown(e) {
 
 function onStageHover(e) {
   if (!stageEl.value || !renderer) return
+  wheelPointer = toScreen(e)
+  if (assignAnchor.value) trackModeGhost(wheelPointer)
   if (panning.value || dragNode.value || zoneDrag || trayDrag) return
   const w = toWorld(e)
   const person = renderer?.pickPerson(w.x, w.y)
@@ -1359,7 +1441,7 @@ function onStageLeave() {
 }
 
 function onStageDblClick(e) {
-  if (!stageEl.value || !renderer) return
+  if (!stageEl.value || !renderer || groupMode.value) return
   const w = toWorld(e)
   const person = renderer?.pickPerson(w.x, w.y)
   if (person) {
@@ -1436,13 +1518,15 @@ function onCanvasKeydown(e) {
   e.preventDefault()
 }
 
-function onStageClick() {
+function onStageClick(e) {
   if (suppressClick) {
     suppressClick = false
     return
   }
+  if (wheel.justClosed()) return // the click that picked a wheel slot
   fEdit.value = null
   pPop.value = null
+  if (groupMode.value) groupModeClick(e)
 }
 
 // ── Right-click menus: person > header pill > zone > empty space ────────────
@@ -1937,6 +2021,7 @@ function onTrayUp(e) {
   const target = dropTargetId.value
   dropTargetId.value = null
   if (!moved) {
+    if (groupMode.value && groupModePerson(p.id)) return // a live wheel mode takes the tap
     store.selectPerson(p.id)
     return
   }
@@ -1992,6 +2077,14 @@ function onSidebarDrop(e) {
   store.addPersonToGroup(pid, target)
   renderer?.inkRipple(w.x, w.y, f.color)
 }
+
+// A smart tag's rule was just saved: its group's pill does one soft shimmer.
+watch(
+  () => store.tagShimmer,
+  (s) => {
+    if (s) renderer?.shimmerZone(s.id)
+  }
+)
 
 // Ghost/highlight must not outlive an aborted sidebar drag (Esc, drop outside)
 watch(
@@ -2105,6 +2198,351 @@ async function autoArrange() {
   )
   await Promise.all(placed.map((p) => store.moveGroup(p.id, Math.round(p.x), Math.round(p.y))))
   fitAll(true)
+}
+
+// ── Action wheel: edit modes (hold W, or Tab on the pointer-focused canvas) ──
+// The graph's radial menu with the Groups catalog (wheel/groupsWheel.ts). A live
+// mode turns plain clicks into its verb (drags pan instead of moving people);
+// the HUD names it, Esc / a quick tap of the key leaves it. Every verb is an
+// existing store action. Layout per project: the `wheelSlots:groups` setting.
+const groupMode = ref(null) // the running resolved slot, or null
+const assignAnchor = ref(null) // assign: the person picked first
+const deleteArm = ref(null) // delete: the person awaiting the confirm click
+const addBubble = ref(null) // add: { sx, sy, wx, wy, groupId, value }
+const addInputEl = ref(null)
+const modeGhost = ref(null) // assign: anchor → cursor line, screen px
+let wheelPointer = null
+let deleteArmTimer = null
+
+const groupsWheelSlots = computed(() =>
+  resolveGroupsSlots(store.wheelSlotsFor('groups'), {
+    t: tr,
+    tagById: new Map(store.tags.map((tg) => [tg.id, tg])),
+    noun: nounLabel(store.noun).toLowerCase(),
+    tagLabel: defaultNameLabel,
+    hasIcon,
+    readOnly: store.readOnly
+  })
+)
+const groupsRailModes = computed(() => railModes(groupsWheelSlots.value))
+// The live resolved slot (labels follow a language switch while the mode runs).
+const liveGroupMode = computed(() => {
+  const m = groupMode.value
+  return (m && groupsWheelSlots.value.find((x) => x.id === m.id)) || m
+})
+const groupModeHint = computed(() => {
+  const m = liveGroupMode.value
+  if (!m) return null
+  if (m.kind === 'assign' && assignAnchor.value)
+    return tr('viewWheel.groups.assign.next', { name: personName(assignAnchor.value) })
+  if (m.kind === 'delete' && deleteArm.value) return tr('graph.hud.deleteConfirm')
+  return m.hint
+})
+
+const wheel = useActionWheel({
+  view: 'groups',
+  slots: () => groupsWheelSlots.value,
+  containerEl: stageEl,
+  tabTarget: () => overlayEl.value,
+  pointer: () => wheelPointer,
+  isActive: () => props.active && store.activeView === 'groups',
+  blocked: () =>
+    !!addBubble.value ||
+    !!fEdit.value ||
+    manageOpen.value ||
+    newSceneOpen.value ||
+    !!document.querySelector('.dh-backdrop'),
+  activeId: () => groupMode.value?.id || null,
+  activate: activateGroupMode,
+  exit: exitGroupMode
+})
+const { wheelConfigOpen, wheelConfigSlot } = wheel
+
+function activateGroupMode(m) {
+  if (groupMode.value?.id === m.id) return exitGroupMode() // the running mode again: off
+  resetModeGesture()
+  groupMode.value = m
+  fEdit.value = null
+  pPop.value = null
+}
+function exitGroupMode() {
+  resetModeGesture()
+  groupMode.value = null
+}
+function resetModeGesture() {
+  assignAnchor.value = null
+  modeGhost.value = null
+  addBubble.value = null
+  disarmDelete()
+}
+function disarmDelete() {
+  if (deleteArmTimer) clearTimeout(deleteArmTimer)
+  deleteArmTimer = null
+  if (deleteArm.value) {
+    deleteArm.value = null
+    renderer?.markStylesDirty()
+  }
+}
+watch([assignAnchor, deleteArm], () => renderer?.markStylesDirty())
+watch(
+  () => props.active,
+  (on) => {
+    if (on) return
+    wheel.dispose()
+    exitGroupMode()
+  }
+)
+// Visiting a tree read-only: no edit mode may stay live.
+watch(
+  () => store.readOnly,
+  (ro) => {
+    if (ro) exitGroupMode()
+  }
+)
+
+function personName(id) {
+  return personById.value.get(id)?.name || tr('graph.flash.node')
+}
+function groupName(id) {
+  return defaultNameLabel(factionById.value.get(id)?.name)
+}
+/** The armed / anchored ring colour for a person (personVisual reads it). */
+function modeRing(id) {
+  if (deleteArm.value === id) return '#ef5350'
+  if (assignAnchor.value === id) return liveGroupMode.value?.color || null
+  return null
+}
+
+/** A plain click while a mode is live (stage). */
+function groupModeClick(e) {
+  const m = groupMode.value
+  if (!m || !renderer || store.readOnly) return
+  const w = toWorld(e)
+  const sp = toScreen(e)
+  const person = renderer.pickPerson(w.x, w.y)
+  const pill = renderer.pillAt(sp.x, sp.y)
+  const zid = pill ? pill.id : zoneAt(w)?.id || null
+  if (addBubble.value) {
+    commitAddBubble(!!addBubble.value.value.trim())
+    return
+  }
+  // Assign's second click lands on a group — even over one of its members.
+  if (m.kind === 'assign' && assignAnchor.value && zid && person?.id !== assignAnchor.value)
+    return assignTo(zid, w)
+  if (person) return groupModePerson(person.id, zid, w)
+  if (m.target === 'person' || (m.kind === 'assign' && !assignAnchor.value)) {
+    disarmDelete()
+    assignAnchor.value = null
+    modeGhost.value = null
+    return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.clickPerson', { noun: nounLower() }))
+  }
+  if (m.target === 'space') {
+    if (zid && m.kind !== 'add')
+      return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.emptySpot'))
+    if (m.kind === 'add') return openAddBubble(sp, w, zid, m)
+    if (m.kind === 'newGroup') return newGroupAt(w, e)
+    if (m.kind === 'place') return placeMenuAt(w, e)
+    return
+  }
+  // group-targeting verbs (and assign's second click)
+  if (!zid) return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.clickGroup'))
+  const f = factionById.value.get(zid)
+  if (!f) return
+  if (m.kind === 'assign') return assignTo(zid, w)
+  if (m.kind === 'paint') {
+    if ((f.color || '').toLowerCase() === (m.color || '').toLowerCase())
+      return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.samePaint'))
+    store.updateGroup({ id: f.id, name: f.name, color: m.color, icon: f.icon })
+    renderer?.inkRipple(w.x, w.y, m.color)
+    return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.painted', { group: groupName(f.id) }))
+  }
+  if (m.kind === 'unplace') {
+    const name = groupName(f.id)
+    hoverFactionId.value = null
+    store.unplaceGroup(f.id)
+    return wheel.showFlash(m.icon, tr('viewWheel.groups.flash.unplaced', { group: name }))
+  }
+  if (m.kind === 'edit') return openFactionEdit(f.id, e)
+}
+
+/** A person was clicked (on the stage, or a tray chip) in a live mode.
+ *  Returns false when the mode has nothing to do with people. */
+function groupModePerson(id, zid = null, w = null) {
+  const m = groupMode.value
+  if (!m || store.readOnly) return false
+  switch (m.kind) {
+    case 'assign':
+      if (assignAnchor.value === id) {
+        assignAnchor.value = null
+        modeGhost.value = null
+      } else assignAnchor.value = id
+      return true
+    case 'remove': {
+      const left = groupToLeave(factionIdsOf(id), zid)
+      if (!left) {
+        const any = factionIdsOf(id).length
+        wheel.showFlash(
+          m.icon,
+          tr(any ? 'viewWheel.groups.flash.clickInside' : 'viewWheel.groups.flash.noGroup', {
+            name: personName(id)
+          })
+        )
+        return true
+      }
+      store.removePersonFromGroup(id, left)
+      wheel.showFlash(
+        m.icon,
+        tr('viewWheel.groups.flash.left', { name: personName(id), group: groupName(left) })
+      )
+      return true
+    }
+    case 'join': {
+      const tagId = m.slot?.tagId
+      if (!tagId) return true
+      const has = (store.tagsOf.get(id) || []).some((tg) => tg.id === tagId)
+      if (has) store.removePersonFromGroup(id, tagId)
+      else {
+        if (w) pendingSpawn = { id, x: w.x, y: w.y }
+        store.addPersonToGroup(id, tagId)
+      }
+      wheel.showFlash(
+        m.icon,
+        tr(has ? 'graph.flash.tagRemoved' : 'graph.flash.tagAdded', { tag: m.label })
+      )
+      return true
+    }
+    case 'delete':
+      if (deleteArm.value === id) {
+        disarmDelete()
+        deletePersonNow(id)
+      } else {
+        disarmDelete()
+        deleteArm.value = id
+        deleteArmTimer = setTimeout(disarmDelete, 2600)
+      }
+      return true
+    default:
+      if (m.target === 'space') wheel.showFlash(m.icon, tr('viewWheel.groups.flash.emptySpot'))
+      else if (m.target === 'group')
+        wheel.showFlash(m.icon, tr('viewWheel.groups.flash.clickGroup'))
+      return true
+  }
+}
+
+async function deletePersonNow(id) {
+  const name = personName(id)
+  const res = await store.deletePerson(id)
+  if (res?.success) wheel.showFlash('trash-2', tr('toasts.deletedPerson', { name }))
+}
+
+function assignTo(zid, w) {
+  const id = assignAnchor.value
+  assignAnchor.value = null
+  modeGhost.value = null
+  if (!id) return
+  if (factionIdsOf(id).includes(zid)) {
+    wheel.showFlash('log-in', tr('viewWheel.groups.flash.already', { name: personName(id) }))
+    return
+  }
+  if (!nodeById.has(id)) pendingSpawn = { id, x: w.x, y: w.y }
+  store.addPersonToGroup(id, zid)
+  renderer?.inkRipple(w.x, w.y, factionById.value.get(zid)?.color)
+  wheel.showFlash(
+    'log-in',
+    tr('viewWheel.groups.flash.joined', { name: personName(id), group: groupName(zid) })
+  )
+}
+
+async function newGroupAt(w, e) {
+  const n = activeFactions.value.length
+  const res = await store.createGroup({
+    name: tr('groups.defaultGroupName', { n: n + 1 }),
+    color: PRESET_COLORS[n % PRESET_COLORS.length],
+    icon: ICON_PRESETS[n % ICON_PRESETS.length],
+    x: Math.round(w.x),
+    y: Math.round(w.y)
+  })
+  if (res?.success) openFactionEdit(res.data.id, e)
+}
+
+function placeMenuAt(w, e) {
+  const placed = new Set(activeFactions.value.map((f) => f.id))
+  const free = store.tags.filter((tg) => !placed.has(tg.id))
+  if (!free.length) return wheel.showFlash('layers', tr('viewWheel.groups.flash.allPlaced'))
+  openContextMenu(
+    e,
+    free.map((tg) => ({
+      id: 'place:' + tg.id,
+      label: defaultNameLabel(tg.label),
+      swatch: tg.color || undefined,
+      run: () => store.placeGroup(tg.id, Math.round(w.x), Math.round(w.y))
+    })),
+    { title: tr('viewWheel.groups.place.label'), icon: 'layers' }
+  )
+}
+
+function nounLower() {
+  return nounLabel(store.noun).toLowerCase()
+}
+function openAddBubble(sp, w, zid, m) {
+  addBubble.value = {
+    sx: Math.min(Math.max(110, sp.x), stageW.value - 110),
+    sy: Math.max(70, sp.y),
+    wx: w.x,
+    wy: w.y,
+    groupId: zid,
+    color: (zid && factionById.value.get(zid)?.color) || m.color,
+    value: ''
+  }
+  nextTick(() => addInputEl.value?.focus())
+}
+async function commitAddBubble(ok) {
+  const b = addBubble.value
+  addBubble.value = null
+  const name = (b?.value || '').trim()
+  if (!ok || !b || !name) return
+  // One write, one undo step: the person is created already in the group.
+  const res = await store.createPerson(
+    { name, ...(b.groupId ? { tag_ids: [b.groupId] } : {}) },
+    { onCreated: (id) => (pendingSpawn = { id, x: b.wx, y: b.wy }) }
+  )
+  if (!res?.success) return
+  if (b.groupId) {
+    renderer?.inkRipple(b.wx, b.wy, b.color)
+    wheel.showFlash(
+      'user-plus',
+      tr('viewWheel.groups.flash.joined', { name, group: groupName(b.groupId) })
+    )
+  } else wheel.showFlash('user-plus', tr('viewWheel.groups.flash.added', { name }))
+}
+
+/** Assign mode's ghost line follows the cursor from the anchor person. */
+function trackModeGhost(sp) {
+  const id = assignAnchor.value
+  const n = id ? nodeById.get(id) : null
+  modeGhost.value = n
+    ? { x1: n.x * k.value + tx.value, y1: n.y * k.value + ty.value, x2: sp.x, y2: sp.y }
+    : null
+}
+
+/** Esc's layers for this view: wheel → bubble → half-done gesture → mode. */
+function onGroupsEscape(e) {
+  if (e.key !== 'Escape' || !props.active || store.activeView !== 'groups') return
+  if (store.modalOpen || store.formOpen) return
+  let consumed = true
+  if (wheel.escape()) {
+    /* the wheel's editor / the open wheel */
+  } else if (addBubble.value) addBubble.value = null
+  else if (assignAnchor.value || deleteArm.value) {
+    assignAnchor.value = null
+    modeGhost.value = null
+    disarmDelete()
+  } else if (groupMode.value && !fEdit.value && !pPop.value) exitGroupMode()
+  else consumed = false
+  if (consumed) {
+    e.preventDefault()
+    e.stopImmediatePropagation()
+  }
 }
 
 // ── Person popup ────────────────────────────────────────────────────────────
@@ -2231,7 +2669,7 @@ function switchScenario(id) {
 const newSceneOpen = ref(false)
 
 async function addScenario(duplicate) {
-  if (!duplicate && store.tags.some((tg) => tg.source !== 'derived')) {
+  if (!duplicate && store.tags.length) {
     newSceneOpen.value = true
     return
   }
@@ -2282,6 +2720,10 @@ async function handleDeleteScenario(s) {
 let ro = null
 let hasFitted = false
 onMounted(() => {
+  window.addEventListener('keydown', onGroupsEscape, true)
+  window.addEventListener('keydown', wheel.onKeyDown)
+  window.addEventListener('keyup', wheel.onKeyUp)
+  window.addEventListener('blur', wheel.cancelWheel)
   const measure = () => {
     stageW.value = stageEl.value?.clientWidth || 0
     stageH.value = stageEl.value?.clientHeight || 0
@@ -2417,6 +2859,12 @@ watch(locale, () => {
 })
 
 onBeforeUnmount(() => {
+  window.removeEventListener('keydown', onGroupsEscape, true)
+  window.removeEventListener('keydown', wheel.onKeyDown)
+  window.removeEventListener('keyup', wheel.onKeyUp)
+  window.removeEventListener('blur', wheel.cancelWheel)
+  wheel.dispose()
+  disarmDelete()
   sim?.stop()
   sim = null
   if (ro) ro.disconnect()
@@ -2516,6 +2964,8 @@ onBeforeUnmount(() => {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  /* the action wheel's HUD rides above the zoom bar (WheelLayer) */
+  --wheel-hud-bottom: 64px;
   /* a pan that starts over a pane mustn't paint a text selection across the stage */
   user-select: none;
 }
@@ -2542,6 +2992,108 @@ onBeforeUnmount(() => {
 }
 .fx-stage.hover-zone:not(.panning):not(.grabbing) {
   cursor: move;
+}
+/* A live action-wheel mode: aim, don't drag. */
+.fx-stage.wheel-editing:not(.panning) {
+  cursor: crosshair;
+}
+.fx-stage.wheel-editing.hover-person:not(.panning),
+.fx-stage.wheel-editing.hover-zone:not(.panning) {
+  cursor: pointer;
+}
+
+/* Assign mode's ghost: picked person → cursor, marching like the graph's link ghost. */
+.fx-ghost-layer {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 6;
+  pointer-events: none;
+  overflow: visible;
+}
+.fx-ghost-line {
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-dasharray: 8 7;
+  opacity: 0.85;
+  animation: fx-ghost-march 0.5s linear infinite;
+}
+@keyframes fx-ghost-march {
+  to {
+    stroke-dashoffset: -15;
+  }
+}
+
+/* Add mode's christening bubble (same language as the graph's). */
+.fx-name-bubble {
+  --mc: var(--accent);
+  position: absolute;
+  z-index: 21;
+  transform: translate(-50%, calc(-100% - 16px));
+  background: var(--glass-strong);
+  backdrop-filter: blur(14px) saturate(1.2);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid color-mix(in srgb, var(--mc) 45%, var(--border));
+  border-radius: 12px;
+  padding: 6px 8px;
+  box-shadow: var(--shadow);
+  animation: fx-bubble-in 0.32s var(--ease-spring) backwards;
+}
+.fx-name-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -5px;
+  width: 9px;
+  height: 9px;
+  transform: translateX(-50%) rotate(45deg);
+  background: inherit;
+  border-right: 1px solid color-mix(in srgb, var(--mc) 45%, var(--border));
+  border-bottom: 1px solid color-mix(in srgb, var(--mc) 45%, var(--border));
+}
+@keyframes fx-bubble-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, calc(-100% - 4px)) scale(0.85);
+  }
+}
+.fx-name-bubble:focus-within {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.fx-name-input {
+  width: 168px;
+  border: none;
+  /* a11y:focus-managed — the .fx-name-bubble wrapper draws the :focus-within ring */
+  outline: none;
+  background: transparent;
+  color: var(--t1);
+  font-family: var(--font);
+  font-size: 13px;
+  font-weight: 600;
+}
+.fx-name-input::placeholder {
+  color: var(--t3);
+  font-weight: 500;
+}
+.fx-name-joins {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--t2);
+}
+.fx-name-joins :deep(svg) {
+  color: var(--mc);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-ghost-line,
+  .fx-name-bubble {
+    animation: none;
+  }
 }
 .fx-canvas {
   position: absolute;

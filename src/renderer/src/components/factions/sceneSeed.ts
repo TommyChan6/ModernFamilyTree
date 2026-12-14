@@ -19,8 +19,8 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensiti
 
 const typeOf = (t: TagLike) => (t.type || '').trim()
 
-/** Manual tags only — derived tags are computed, never placed by hand. */
-const placeable = <T extends TagLike>(tags: T[]) => tags.filter((t) => t.source !== 'derived')
+/** Every tag can be placed — a smart tag's group shows its computed members. */
+const placeable = <T extends TagLike>(tags: T[]) => tags
 
 /**
  * The chips the new-scene dialog offers: each type with its tag count, the

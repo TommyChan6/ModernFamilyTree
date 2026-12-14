@@ -201,6 +201,7 @@ import {
   RAIL_VIEWS,
   STYLE_ENTRIES,
   chaptersFor,
+  entryVisible,
   chapterDirection,
   countTuned,
   defaultsPatch,
@@ -389,6 +390,7 @@ const searching = computed(() => query.value.trim().length > 0)
 const visibleEntries = computed(() =>
   STYLE_ENTRIES.filter((e) => {
     if (e.scope !== 'app' && !store.caps.views.includes(e.scope)) return false
+    if (!entryVisible(e, capsStyle.value)) return false
     return chaptersFor(e.scope, capsStyle.value).some((c) => c.id === e.chapter)
   })
 )

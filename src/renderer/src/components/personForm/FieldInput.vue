@@ -148,6 +148,34 @@
     </button>
   </div>
 
+  <!-- dates in a custom calendar (calendars/), or any date once the project
+       has calendars: [era] year [month] [day] + a converting calendar chip -->
+  <CalendarDateInput
+    v-else-if="calendarDate"
+    class="fi-cal"
+    :model-value="modelValue"
+    :calendar-key="calKey"
+    :switchable="def.type === 'date'"
+    :aria-label="lbl"
+    @update:model-value="emit('update:modelValue', $event)"
+  />
+  <div v-else-if="calendarRange" class="fi-cal-range">
+    <CalendarDateInput
+      :model-value="modelValue?.from ?? null"
+      :calendar-key="rangeKey"
+      :switchable="def.type === 'date_range'"
+      :aria-label="lbl + ' — ' + t('personForm.input.from')"
+      @update:model-value="emitCalRange('from', $event)"
+    />
+    <span class="fi-range-dash">–</span>
+    <CalendarDateInput
+      :model-value="modelValue?.to ?? null"
+      :calendar-key="rangeKey"
+      :aria-label="lbl + ' — ' + t('personForm.input.to')"
+      @update:model-value="emitCalRange('to', $event)"
+    />
+  </div>
+
   <!-- date (year-precision editing for now, like the rest of the app) -->
   <div v-else-if="def.type === 'date'" class="fi-num-wrap">
     <input
@@ -181,6 +209,15 @@
     />
   </div>
 
+  <!-- markdown: a lore page, edited in its own editor (components/lore/) -->
+  <LoreFieldInput
+    v-else-if="def.type === 'markdown'"
+    :def="def"
+    :model-value="modelValue"
+    :aria-label="lbl"
+    @update:model-value="emit('update:modelValue', $event)"
+  />
+
   <!-- reserved types -->
   <div v-else class="fi-reserved">{{ t('personForm.input.reserved') }}</div>
 </template>
@@ -191,6 +228,9 @@ import { yearDate } from '../../../../shared/calendarMath'
 import UiIcon from '../ui/UiIcon.js'
 import { useI18n } from '../../i18n'
 import { fieldLabel, optionLabel } from '../../lib/dataLabels'
+import CalendarDateInput from '../calendars/CalendarDateInput.vue'
+import LoreFieldInput from '../lore/LoreFieldInput.vue'
+import { useMainStore } from '../../store/index.js'
 
 const props = defineProps({
   def: { type: Object, required: true },
@@ -205,6 +245,48 @@ const emit = defineEmits(['update:modelValue'])
 const { t } = useI18n()
 
 const lbl = computed(() => props.ariaLabel || fieldLabel(props.def))
+
+// ── Calendars (shared/calendars.ts) ──────────────────────────────────────────
+// A plain Gregorian project keeps the year box; once the project has custom
+// calendars (or the value / trait is in one) dates get the calendar input.
+const store = useMainStore()
+const isCustomKey = (k) => !!k && k !== 'gregorian'
+const hasCalendars = computed(() => store.calendars.length > 0)
+const calKey = computed(() =>
+  props.def.type === 'custom_date'
+    ? props.def.config.calendar || 'gregorian'
+    : props.modelValue?.calendar || store.displayCalendarKey || 'gregorian'
+)
+const rangeKey = computed(() =>
+  props.def.type === 'custom_date_range'
+    ? props.def.config.calendar || 'gregorian'
+    : props.modelValue?.from?.calendar ||
+      props.modelValue?.to?.calendar ||
+      store.displayCalendarKey ||
+      'gregorian'
+)
+const calendarDate = computed(
+  () =>
+    props.def.type === 'custom_date' ||
+    (props.def.type === 'date' && (hasCalendars.value || isCustomKey(props.modelValue?.calendar)))
+)
+const calendarRange = computed(
+  () =>
+    props.def.type === 'custom_date_range' ||
+    (props.def.type === 'date_range' &&
+      (hasCalendars.value ||
+        isCustomKey(props.modelValue?.from?.calendar) ||
+        isCustomKey(props.modelValue?.to?.calendar)))
+)
+function emitCalRange(side, v) {
+  const cur = props.modelValue || { from: null, to: null }
+  let next = { ...cur, [side]: v }
+  // Switching the "from" calendar moves an empty "to" along with it.
+  if (side === 'from' && v && next.to && next.to.calendar !== v.calendar && next.to.year == null) {
+    next = { ...next, to: null }
+  }
+  emit('update:modelValue', next.from == null && next.to == null ? null : next)
+}
 const sliderText = computed(() =>
   props.modelValue == null
     ? t('personForm.input.notSet')
@@ -290,6 +372,12 @@ function emitDateRange(side, raw) {
 .fi:focus-visible {
   outline: 2px solid var(--focus-color);
   outline-offset: 2px;
+}
+.fi-cal-range {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
 }
 .fi-area {
   resize: vertical;

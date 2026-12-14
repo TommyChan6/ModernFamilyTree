@@ -166,6 +166,79 @@ export default {
             'Høyreklikk en person og velg **Slett**, eller velg flere i grafen og bruk handlingspanelet. Relasjonene og bildene deres forsvinner sammen med dem.',
             'En sletting er ett angresteg: trykk `Ctrl+Z` (eller **Angre** i varselet) for å få dem tilbake akkurat slik de var.'
           ]
+        },
+        folders: {
+          title: 'Ordne personer i mapper',
+          body: [
+            '**Katalog**-fanen i panelet til høyre kan sortere alle i mapper — familier, fraksjoner, kapitler, hva som helst som gjør dem lettere å finne igjen. En person ligger i én mappe om gangen; alle som ikke ligger i noen mappe, står under **Uten mappe**.',
+            'Mapper er bare for å holde orden: å flytte noen mellom mapper endrer aldri relasjonene deres, taggene deres eller hvor de står på lerretene.'
+          ],
+          steps: [
+            'Klikk **Ny mappe**-knappen øverst i Katalog-fanen og gi mappen et navn.',
+            '**Dra** personer til en mappe for å legge dem der. `Ctrl`-klikk eller `Shift`-klikk for å velge flere først, og dra så en av dem.',
+            'Dra en mappe til en annen mappe for å legge den inni, eller til øvre eller nedre kant av en mappe for å endre rekkefølgen.',
+            'Ingen dra-og-slipp nødvendig: høyreklikk en person i en hvilken som helst visning og velg **Flytt til mappe**.'
+          ],
+          tips: [
+            'Et lite øyeikon på en rad betyr at personen er på grafen akkurat nå — tidsreisen tar personer som er født senere, av grafen. Traktknappen øverst viser alle, bare de som er på grafen, eller bare de som ikke er det.',
+            'Høyreklikk en mappe (eller bruk menyknappen dens) for å gi den nytt navn, gi den en farge, legge til en ny person rett i den, velge alle i den eller slette den. Å slette en mappe sletter aldri personer — de flyttes ett nivå opp.',
+            'Et søk i katalogen åpner alle mapper med treff; en mappe der navnet passer, viser alt den inneholder.',
+            'Hver mappeendring er ett angresteg: trykk `Ctrl+Z` for å angre. Hvilke mapper som er åpne, huskes bare på denne enheten.'
+          ],
+          keys: [
+            ['→ · ←', 'Åpne eller lukk mappen som har fokus'],
+            ['F2', 'Gi mappen som har fokus nytt navn'],
+            ['Delete', 'Slett mappen som har fokus'],
+            ['Shift+F10', 'Åpne menyen til personen eller mappen som har fokus']
+          ]
+        }
+      }
+    },
+    media: {
+      title: 'Media: stemmer, filmer og brev',
+      summary:
+        'Legg lydopptak, videoklipp og PDF-dokumenter ved en person, og spill dem av i appen.',
+      sections: {
+        attach: {
+          title: 'Legg ved en fil',
+          body: [
+            'Hver person kan ha **opptak** (mp3, m4a, wav, ogg, flac…), **filmer** (mp4, webm, mov…) og **dokumenter** (PDF — skannede brev, attester, registre).'
+          ],
+          steps: [
+            'Åpne profilen og bruk **Legg ved en stemme, en film eller et brev** i **Media**-delen — eller slipp filer rett på profilen.',
+            'I [[people#form|personskjemaet]] gjør **Vedlegg**-listen under bildene det samme.',
+            'Du kan velge eller slippe flere filer på en gang; hver blir sitt eget vedlegg.'
+          ]
+        },
+        play: {
+          title: 'Spill av og les',
+          body: [
+            'En flis for et opptak viser bølgeformen: trykk på den runde avspillingsknappen, så fylles bølgen med aksentfargen mens den spilles. Klikk på en flis for å åpne **visningen** — en stor bølgeform du kan klikke eller dra i, filmspilleren, eller PDF-en, som brettes ut som et brev i den innebygde leseren.',
+            'Bare én ting spilles av om gangen: starter du et nytt opptak, pauses det forrige.'
+          ],
+          keys: [
+            ['Mellomrom', 'Spill av eller pause'],
+            ['← →', 'Spol 5 sekunder (Shift: 15)'],
+            ['Page Up / Page Down', 'Forrige / neste vedlegg'],
+            ['Esc', 'Lukk visningen']
+          ]
+        },
+        manage: {
+          title: 'Titler, datoer og notater',
+          body: [
+            'I visningen setter **Rediger detaljer** en tittel, året det ble tatt opp eller skrevet, et notat og en valgfri kobling til en [[chronicle|hendelse]]. Vedlegg vises med det eldste først.',
+            'Sletting av et vedlegg kan angres (`Ctrl+Z`) — filen beholdes til ingenting kan hente den tilbake.'
+          ],
+          tips: [
+            'Kan formatet ikke spilles av her, tilbyr skrivebordsappen **Åpne i standardprogram**; på nettet kan du **laste den ned**.'
+          ]
+        },
+        storage: {
+          title: 'Hvor filene lagres',
+          body: [
+            'I skrivebordsappen kopieres filene til appens egen datamappe; i nettleseren lagres de på denne enheten. Hver fil kan være opptil 200 MB, og abonnementet ditt avgjør hvor mange filer og hvor mye plass du kan bruke (se [[account#plans|Abonnementer]]).',
+            'Prosjektfiler og delte trær tar med titler, datoer og notater, men **ikke selve filene** — et vedlegg uten fil på denne enheten vises som **Filen mangler**. Dupliserer du et prosjekt, deler kopien filene.'
+          ]
         }
       }
     },
@@ -316,7 +389,19 @@ export default {
             '**Fødsel** — opp og ned er fødselsåret, med en årslinjal ved siden av.',
             '**Generasjoner** — et ryddig slektstre ovenfra og ned.',
             '**Søkelys** — én hovedperson i midten, alle andre i ringer etter hvor nært de er i slekt.',
+            '**Vifte** — et klassisk viftediagram: én person i midten, anene på buer rundt dem.',
             '**Rom** — grafen i 3D (Avansert + Labs).'
+          ]
+        },
+        fan: {
+          title: 'Viftediagram',
+          body: [
+            'Oppsettet **Vifte** setter én person i midten og brer anene ut på buer: foreldre på første ring, besteforeldre på andre, oldeforeldre på tredje — farssiden til venstre, morssiden til høyre, hver halvdel tonet i sin egen farge. Generasjonsnavnene står langs buene.',
+            'Stripen øverst viser hvem vifta tilhører. Klikk navnet for å velge en annen (eller høyreklikk en person → **Sett i midten av viftediagrammet**), så glir alle rundt det nye midtpunktet. **180°**, **270°** og **360°** åpner vifta mer; gaffelknappen brer etterkommerne ut nedenfor (en sløyfe); bretteknappen veksler mellom kompakte sektorer og klassiske like plasser.'
+          ],
+          tips: [
+            'En stiplet sirkel er en forelder ingen har registrert ennå — klikk den for å legge til en. En ane som forekommer to ganger (søskenbarn som giftet seg) står ett sted; den andre plassen viser et ekko som peker dit.',
+            'Alle som verken er aner eller etterkommere venter, dempet, på de svake banene utenfor vifta.'
           ]
         },
         refresh: {
@@ -331,6 +416,27 @@ export default {
           body: [
             'Trykk `T` (eller roter-knappen i linjen nederst) for å legge grafen ned som et brett sett på skrå; `Q` og `E` snur det, og `Alt`-dra endrer begge deler. Alle oppsett fungerer vippet.'
           ]
+        },
+        lanes: {
+          title: 'Baner',
+          body: [
+            'Baner stiller alle opp i ryddige kolonner, som banene på [[timeline#modes|tidslinjen]]. Slå dem på med `L` eller kolonneknappen i den nederste linjen; de virker i oppsettene Fritt, Fødsel og Generasjoner, og hvert oppsett i hver scene husker sin egen innstilling.',
+            'Personer deler en bane når de ikke overlapper — en besteforelder og et barnebarn kan stå i samme kolonne. Slipp noen på en opptatt plass, så glir den som står der én bane til side; skyvingen stopper ved første ledige bane, så ingen andre flytter seg.'
+          ],
+          steps: [
+            'Trykk `L` (eller åpne kolonneknappen og huk av **Baner**). Alle glir til nærmeste ledige bane og beholder rekkefølgen fra venstre mot høyre.',
+            'Dra en person. Banen under lyser opp, og de som er i veien flytter seg før du slipper.',
+            'Slipp på venstre halvdel av en bane for å skyve personene der mot høyre, på høyre halvdel for å skyve dem mot venstre. Hold `Shift` mens du slipper for å åpne en helt ny bane i stedet — eller huk av **Åpne alltid en ny bane** i kolonnemenyen for å gjøre det til standard (da skyver `Shift`).'
+          ],
+          tips: [
+            'Kolonneknappen stiller også banebredden, og **Lukk hull** fjerner tomme baner. Hver av disse, og det å slå baner av eller på, er ett angresteg.',
+            'Oppdater, Ordne og nye personer havner alle på baner mens de er på.',
+            'Når du slår av baner, går alle tilbake dit de stod før du slo dem på (i Fødsel og Generasjoner er det bare kolonnene som går tilbake). Huk av **Behold plasseringer** i kolonnemenyen for å la alle bli stående i banen sin i stedet.'
+          ],
+          keys: [
+            ['L', 'Baner av / på'],
+            ['Shift', 'Mens du slipper: sett inn en ny bane']
+          ]
         }
       }
     },
@@ -342,7 +448,8 @@ export default {
           title: 'Handlingshjulet',
           body: [
             'Hold `W` (eller `Tab` når grafen har fokus) for å åpne et hjul av redigeringsmoduser rundt pekeren: slett, legg til, koble som en type, tagg, mal, fest og mer. Sveip mot en av dem og slipp for å velge den. Mens en modus er på, utfører klikk den handlingen; `Esc` slår den av.',
-            'Du velger selv hva hjulet skal inneholde — tannhjulet i hjulet åpner oppsettet.'
+            'Du velger selv hva hjulet skal inneholde — tannhjulet i hjulet åpner oppsettet.',
+            'Tidslinjen og Grupper har sitt eget hjul med egne moduser — se [[timeline#wheel|tidslinjens hjul]] og [[groups#wheel|gruppehjulet]].'
           ]
         },
         marquee: {
@@ -355,6 +462,28 @@ export default {
           title: 'Festing og nodestiler',
           body: [
             'I Organisk-oppsettet holder fysikken personene i bevegelse; **Fest** holder en person der den er. Handlingspanelet setter også en nodes størrelse og farge for bare denne scenen — fint for å la hovedpersonene skille seg ut.'
+          ]
+        },
+        shape: {
+          title: 'Form linjer med knekkpunkter',
+          body: [
+            'Hvilken som helst linje i grafen kan bøyes for hånd. Velg **Form linjer** (pennen i Rediger-pillen, eller legg den på handlingshjulet) og hold pekeren over en linje: den lyser opp, og et lite **+** viser hvor et punkt vil havne. Klikk for å legge til et punkt og dra det — linjen går nå gjennom det, uansett hvilken linjetype grafen bruker.',
+            'Et punkt er enten en **jevn** bue eller et **hjørne**. Dobbeltklikk et punkt for å bytte; linjen glir over fra den ene formen til den andre. Hjørner får en liten avrunding, så knekker ser tegnet ut, ikke hakkete.'
+          ],
+          steps: [
+            'Dra et punkt for å flytte det. Det fester seg til vannrette, loddrette og 45°-løp og retter seg inn etter naboene og personene på skjermen — stiplede hjelpelinjer viser hva det festet seg til. Hold `Alt` mens du drar for å plassere det fritt.',
+            'Fjern et punkt med `Alt`-klikk, eller velg det og trykk `Delete`. Høyreklikk et punkt eller en linje for **Gjør til hjørne**, **Gjør jevn**, **Rett ut linjen** og **Tilbakestill formen**.',
+            'Punktene følger begge personene når de flyttes, hører til scenen, og hver bevegelse er ett steg for `Ctrl+Z`. Velg en formet linje utenfor modusen, så kan punktene fortsatt dras.'
+          ],
+          tips: [
+            'En linje kan ha opptil 24 punkter. Formene lagres per scene, så en annen scene kan fortelle den samme historien med rette linjer.'
+          ],
+          keys: [
+            ['Dobbeltklikk', 'Et punkt: hjørne ↔ jevn'],
+            ['Alt+klikk', 'Fjern et punkt'],
+            ['Delete', 'Fjern det valgte punktet'],
+            ['Piltaster', 'Flytt det valgte punktet litt (Shift: 10×)'],
+            ['Alt (mens du drar)', 'Ingen festing']
           ]
         }
       }
@@ -404,6 +533,16 @@ export default {
             'Slå på **Tidsdra** i toppfeltet for å dra liv opp og ned i tid — fødsel og død flyttes sammen, som ett angresteg.'
           ]
         },
+        wheel: {
+          title: 'Tidslinjens handlingshjul',
+          body: [
+            'Hold `W` (eller `Tab` etter at du har klikket på tidslinjen) for å åpne det samme hjulet som i grafen, fylt med tidslinjens verktøy. Sveip mot ett og slipp: velger du **Legg til**, **Barn**, **Koble**, **Hendelse**, **Flytt i tid** eller **Slett**, lyser det samme verktøyet på Rediger-skinnen, så hjulet, skinnen og tastene `1`–`6` alltid er enige.',
+            'Hjulet har også handlinger skinnen ikke har: **Spor** (klikk på to liv for å lyse opp kjeden mellom dem), **Slektskapslinse** (se familien med det valgte livets øyne), **Tidsdrag** og **Velg**. Et raskt trykk på tasten, eller `Esc`, avslutter verktøyet.'
+          ],
+          tips: [
+            'Tannhjulet etter Rediger-skinnen, eller `C` mens hjulet er åpent, lar deg velge hva hver av de åtte retningene gjør. Oppsettet lagres per prosjekt.'
+          ]
+        },
         camera: {
           title: 'Tidsforvrengning og vipp',
           body: [
@@ -433,6 +572,16 @@ export default {
           body: [
             '**Administrer** åpner én liste over alle tagger og egenskapstyper: gi nytt navn, endre farge, plasser i eller fjern fra scenen, lås, endre rekkefølge og legg til effekter. Høyreklikk en gruppe på lerretet for hurtigversjonen.',
             'En ny scene kan starte ferdig fylt: velg taggtypene du vil ha, så plasseres alle tilhørende grupper i en ring.'
+          ]
+        },
+        wheel: {
+          title: 'Gruppenes handlingshjul',
+          body: [
+            'Hold `W` (eller `Tab` etter at du har klikket på lerretet) for å åpne handlingshjulet med Grupper-modusene. Mens en modus er på, gjør klikk jobben og dra panorerer bare: **Legg til** en person (klikk inne i en gruppe, så blir de med), **Legg i gruppe** (klikk på en person, så en gruppe), **Ta ut av gruppe**, **Ny gruppe** der du klikker, **Plasser** eller **Ta av scenen**, **Ny farge**, **Rediger gruppe** og **Slett** (klikk to ganger for å bekrefte).',
+            'En modus kan også veksle én bestemt gruppe: klikk på folk for å legge dem i den eller ta dem ut. De samme modusene ligger på **Rediger**-skinnen i verktøylinjen; `Esc` eller et raskt trykk på tasten avslutter modusen.'
+          ],
+          tips: [
+            'Trykk `C` mens hjulet er åpent, eller tannhjulet på Rediger-skinnen, for å velge de åtte retningene. Oppsettet lagres per prosjekt.'
           ]
         }
       }
@@ -577,8 +726,15 @@ export default {
         how: {
           title: 'Sporing',
           body: [
-            '`Ctrl`-klikk én person og så en annen (eller høyreklikk → **Spor herfra**, og velg den andre). Den korteste kjeden mellom dem lyser opp med flytende linjer, og et kort viser hvert ledd.',
+            '`Ctrl`-klikk én person og så en annen, eller trykk **Spor** i handlingspanelet (høyreklikk → **Spor forbindelse til…**) og velg den andre. Den korteste kjeden mellom dem lyser opp med flytende linjer, og et kort viser hvert ledd.',
             'Det fungerer både i grafen og på tidslinjen.'
+          ]
+        },
+        picker: {
+          title: 'Velge den andre personen',
+          body: [
+            'Etter **Spor** dukker det opp et kort «Fra … til…» med et søkefelt: skriv noen bokstaver, flytt med piltastene og trykk `Enter`. `Esc` avbryter. Kameraet glir slik at hele kjeden synes.',
+            '`Ctrl`-klikk på lerretet virker fortsatt mens kortet er åpent. Fra katalogen eller andre lister åpner **Spor forbindelse til…** grafen med kortet klart.'
           ]
         },
         read: {
@@ -631,6 +787,48 @@ export default {
         }
       }
     },
+    calendars: {
+      title: 'Kalendere',
+      summary: 'Verdenens egen måte å telle tiden på — med måneder, epoker og alt.',
+      sections: {
+        create: {
+          title: 'Lag en kalender',
+          body: [
+            'Åpne **Kalendere…** fra Prosjekt-menyen (eller kommandopaletten). Start fra en ferdig tidsregning — et fantasy-år på 360 dager, et måneår med tretten tidevann, et år med festdager utenfor månedene, en sci-fi-standardsyklus — eller fra en tom.',
+            'Gi enhetene navn (år, måned, dag — eller syklus, fase, rotasjon), list opp månedene med lengden deres, merk festdager som står utenfor månedene, og legg til en skuddårsregel. Almanakkhjulet over legger seg om mens du redigerer.'
+          ]
+        },
+        eras: {
+          title: 'Epoker og forankring',
+          body: [
+            'En epoke gir årene et merke: **304 EG**. En epoke som teller ned, nummererer årene baklengs fra starten, så **1 FL** er året før **1 EL**. Under panseret er år 0 og negative år helt vanlige år.',
+            '**Forankringen** knytter kalenderen til en gregoriansk dag. Den lar prosjekter som blander kalendere sortere, regne alder og stå på linje på én tidslinje — velg hvilken som helst dag som passer historien.'
+          ]
+        },
+        dates: {
+          title: 'Datoer i en kalender',
+          body: [
+            'Når et prosjekt har en kalender, bruker alle datofelt den: velg epoke, skriv året, velg måned etter navn og en dag. Den lille kalenderbrikken på en dato regner den om — samme dag, talt på en annen måte.',
+            'En **Kalenderdato**-egenskap er låst til én kalender. Fødsel og død kan også bruke en.'
+          ],
+          tips: [
+            'Skriv en dato under **Prøv en dato** i redigeringen for å se den i alle de andre kalenderne samtidig.'
+          ]
+        },
+        display: {
+          title: 'Slik vises datoer',
+          body: [
+            'Velg hvilken kalender prosjektet viser datoene i — i redigeringen eller med kalenderbrikken på tidslinjen. Tidslinjens årsakse merkes om (ingenting flytter seg), og profiler, livsetiketter og tidsglideren følger med.'
+          ]
+        },
+        delete: {
+          title: 'Slette en kalender',
+          body: [
+            'En kalender ingen bruker, slettes rett og slett. Hvis datoer fortsatt bruker den, regnes de først om til gregoriansk — de samme dagene — i ett steg du kan angre. En dato der kalenderen mangler, viser de rå tallene med en liten advarsel.'
+          ]
+        }
+      }
+    },
     dynamics: {
       title: 'Relasjonsdynamikk',
       summary: 'Hvor varmt eller kaldt hvert bånd føles — og hvor sterkt.',
@@ -649,6 +847,49 @@ export default {
         }
       }
     },
+    sources: {
+      title: 'Kilder og sikkerhet',
+      summary: 'Si hvor hvert faktum kommer fra, og hvor sikker du er på det.',
+      sections: {
+        cite: {
+          title: 'Henvise til en kilde',
+          body: [
+            'Hver egenskapsverdi og hver relasjon har en liten **sitattegn**-knapp ved siden av seg — i personskjemaet, på profilen og i [[relationships]]-visningen. Åpne den for å krysse av kildene et faktum kommer fra, eller skriv en tittel for å opprette en ny kilde og henvise til den med én gang.',
+            'Fakta med kilder får små nummererte merker. Hold pekeren over et merke for å se kildekortet; klikk for å åpne kilden i biblioteket. Nederst på profilen står alle kildene den henviser til, nummerert som fotnoter.'
+          ],
+          tips: [
+            'Et faktum kan ha en sikkerhet uten kilde, eller kilder uten sikkerhet — bruk det du vet.'
+          ]
+        },
+        confidence: {
+          title: 'Hvor sikker er du?',
+          body: [
+            'Den samme lille dialogen setter sikkerheten i fire trinn: **Sikker**, **Sannsynlig**, **Mulig** og **Spekulativ**. Sikker er standard og tegnes ikke annerledes.',
+            'Usikre verdier får et lite ≈ på profilen; usikre bånd tegnes **prikket** i grafen — glissere og svakere jo mindre sikkert. Avsluttede bånd er fortsatt stiplet, så de to ser aldri like ut.'
+          ]
+        },
+        library: {
+          title: 'Kildebiblioteket',
+          body: [
+            'Biblioteket samler prosjektets kilder: tittel, type (folketelling, kirkebok, brev, intervju, nettsted, bok …), forfatter, dato, hvor den oppbevares, en lenke, et notat og hvor pålitelig den er (**primær**, **sekundær** eller **avledet**). Hver kilde viser hvor ofte den er henvist til og hvem som henviser til den.',
+            'Åpne det fra en profil, fra personskjemaet eller med `Ctrl+K` og «Kilder». Når du sletter en kilde, fjernes henvisningene overalt i ett steg som kan angres; selve faktaene blir stående.'
+          ]
+        },
+        lens: {
+          title: 'Sikkerhetslinsen',
+          body: [
+            'Slå på **Sikkerhet** i grafens Relasjoner-panel (eller fra kommandopaletten). Sikre fakta står skarpt; usikre bånd løses opp i prikker i trinnets farge, og personer med et usikkert faktum får en ring. Endringen brer seg utover fra den valgte personen.',
+            'En liten tegnforklaring viser de fire trinnene og hvor mange bånd som hører til hvert.'
+          ]
+        },
+        timeline: {
+          title: 'På tidslinjen',
+          body: [
+            'En usikker fødsels- eller dødsdato får den enden av livslinjen til å **fjære ut** i falmende perler. Usikre ekteskap gjør tauet prikket, og usikkert foreldreskap gjør barnets gren prikket.'
+          ]
+        }
+      }
+    },
     loops: {
       title: 'Familiesløyfer',
       summary: 'Myke omriss rundt en forelder eller et par og etterkommerne deres.',
@@ -656,7 +897,133 @@ export default {
         what: {
           title: 'Tegn sløyfer',
           body: [
-            'I grafens **Fokus**-panel tegner **Familiesløyfer** et flytende omriss rundt en mor, en far eller et par og barna deres, opptil fire generasjoner ned. Filtrer på døtre eller sønner for å følge én linje, og velg en stil: glorie, lasso, marsj, nordlys, boble eller komet.'
+            'I grafens **Fokus**-panel tegner **Familiesløyfer** et flytende omriss rundt en mor, en far eller et par og barna deres, opptil fire generasjoner ned. Filtrer på døtre eller sønner for å følge én linje, og velg en stil: glorie, dis, akvarell, lasso, marsj, prikket, nordlys, boble eller komet.'
+          ]
+        },
+        look: {
+          title: 'Former og finjustering',
+          body: [
+            '**Form** bestemmer selve omrisset, uansett stil: **Rund** er en myk klatt, **Firkantet** pakker alle inn i bokser koblet som et slektstre, og **Sky** gir kanten små buede bølger.',
+            'Under **Finjuster** viser en forhåndsvisning en forelder og to barn mens du drar. **Strek** styrer hvor tykk løyfen tegnes (for Dis hvor myk den er, for Prikket perlestørrelsen), **Luft** avstanden mellom hver person og løyfen, og **Midje** hvor tynn eller tykk løyfen er mellom to personer. **Tilbakestill** setter alle tre tilbake.'
+          ]
+        }
+      }
+    },
+    anomalies: {
+      title: 'Anomalier',
+      summary:
+        'Spesielle tilstander som bøyer et liv: delte sjeler, tidsreiser, besettelse, gjenfødsel.',
+      sections: {
+        what: {
+          title: 'Hva en anomali er',
+          body: [
+            'En **anomali** gir én eller flere personer en spesiell tilstand som vanlige relasjoner ikke kan beskrive. Den tegnes som levende effekter rundt dem i [[graph]] og [[timeline]], vises som et merke i personlisten og står i hver profil under **Spesiell tilstand**.',
+            'En anomali endrer aldri personene selv: slett den, og de forblir akkurat som før.'
+          ]
+        },
+        kinds: {
+          title: 'De åtte typene',
+          body: [
+            '**Én sjel, to kropper** (2–6 personer): en pustende hinne forbinder kroppene, og to gnister farer langs et åttetall mellom dem.',
+            '**Tidsreisende** (1 person, med hopp): en klokkering sveiper rundt dem. Hvert hopp har et år det forlater og et år det lander, og kan gå bakover.',
+            '**Sjel i en annens kropp** (2 personer, sjelen først): en spøkelsesaktig strøm flyter fra sjelen inn i verten, som bærer en spøkelsesdobbeltgjenger. Valgfrie år forteller når sjelen gikk inn og ut.',
+            '**Gjenfødt** (2–12 personer, i rekkefølge): en tråd av glør går fra liv til liv, hvert merket med en lotus og et romertall.',
+            '**Alternative selv** (2–6 personer): en knitrende revne og en speilrute står mellom versjonene.',
+            '**Vendt tilbake fra døden** (1 person): spøkelsesflammer og en brutt ring, med årene de kom tilbake og ble lagt til hvile igjen.',
+            '**Udødelig** (1 person): en glorie og en langsomt roterende ouroboros.',
+            '**Endret aldring** (1 person): en frossen urskive med rim og stoppede visere. Se [[anomalies#age|Fysisk alder]].'
+          ]
+        },
+        age: {
+          title: 'Fysisk alder',
+          body: [
+            'En kropp kan gå etter sin egen klokke. En **tidsreisende** som dro som 30-åring i 2020 og landet i 1850, er fortsatt 30 der; en som sov i stase i femti år, våkner ikke eldre; de **udødelige** slutter å eldes ved 25. Overalt der appen viser en alder (profilen, katalogen, Alder-kolonnen i arket, grafens aldersetiketter, [[timeline|tidslinjen]] og folketellingen) viser den denne **fysiske alderen**.',
+            'Det meste kommer fra selve anomalien: hoppene til en tidsreisende tar alderen med seg, og de udødelige stopper ved 25. For alt annet bruker du typen **Endret aldring**: strekk der kroppen er frosset, saktere eller raskere.'
+          ],
+          steps: [
+            'Åpne en anomali med én person (tidsreisende, vendt tilbake fra døden, udødelig eller endret aldring). Redigeringsvinduet viser en **Aldring**-del med personens aldringsgraf: kalenderår bortover, fysisk alder oppover.',
+            'Legg til et strekk og gi det år og en fart (Frosset, ×0,5, ×2 …). La et år stå tomt for «fra fødselen» eller «for godt».',
+            'Eller dra i selve grafen: kantene flytter et strekk, midten opp eller ned setter farten, stopplinjen setter alderen de stopper ved, og endene av et hopp flytter årene.'
+          ],
+          tips: [
+            'Profilen viser begge klokkene (kroppens alder og kalenderårene siden fødselen) og, for de gjenfødte, forrige og neste liv med sjelens samlede alder.',
+            'På tidslinjen holder livslinjene seg i kalenderår, men får et merke for hvert tiende fysiske år: ingen langs et frosset strekk, og et brudd med alderen ved hvert hopp. Hold pekeren over livet for å lese alderen i et hvilket som helst år.',
+            'Bryteren **Fysisk** i folketellingen teller alder etter hver kropps egen klokke; slå den av for kalenderalder.'
+          ]
+        },
+        create: {
+          title: 'Gi noen en spesiell tilstand',
+          steps: [
+            'Høyreklikk en person (eller et utvalg) og velg **Gi en spesiell tilstand …**, deretter en type. Du kan også bruke **Ny anomali** i grafens Fokus-panel eller i kommandopaletten (`Ctrl+K`).',
+            'Velg personene. For typer der rekkefølgen betyr noe (sjel så vert, de gjenfødtes liv) bruker du pilene til å endre rekkefølgen.',
+            'Legg til datoene typen bruker, en valgfri tittel, en farge og et notat, og velg **Opprett**.'
+          ],
+          tips: [
+            'Hver type trenger et minste antall personer. Sletter du noen så en anomali får for få, forsvinner den også.',
+            'Å opprette og redigere anomalier kan angres som alle andre endringer.'
+          ]
+        },
+        graph: {
+          title: 'I grafen',
+          body: [
+            'Hold over en effekt for å løfte den fram og dempe de andre. Klikk for å velge personene; dobbeltklikk for å redigere. Nye anomalier tennes med et smell.',
+            'Delen **Anomalier** i Fokus-panelet viser alle anomaliene. Slå effektene av eller på, bytt **Bevegelse** mellom Full og Rolig, og vis eller skjul rolleetiketter. Samle-knappen ved hver av dem glir personene inn i typens formasjon (sjelen svever over verten, livene på en bue, de alternative jegene speilet) som ett trinn som kan angres.',
+            'I **Fødsel**-oppsettet åpner en tidsreisendes hopp seg som ormehull mellom årene de forlater og lander i.'
+          ],
+          tips: ['Samling fungerer i alle 2D-oppsett unntatt Rampelys.']
+        },
+        timeline: {
+          title: 'På tidslinjen',
+          body: [
+            'Tidslinjen tegner anomaliene gjennom årene: ormehull for hvert hopp, en passasje mellom sjel og vert i årene besettelsen varer, romertall som binder sammen de gjenføddes liv, en flette mellom tvillingsjeler, en søm mellom alternative jeg, en spøkelsesstrekning for de som vendte tilbake og en forgylt livslinje for de udødelige.'
+          ]
+        }
+      }
+    },
+    'tag-clusters': {
+      title: 'Taggklynger',
+      summary: 'Samle folk i nabolag på grafen etter taggene deres.',
+      sections: {
+        strip: {
+          title: 'Taggstripen',
+          body: [
+            'Slå på magneten i grafens topplinje for å åpne **taggstripen**. Fanene er taggtypene dine (tagger uten type ligger under **Uten type**); hver fane viser typens tagger som brikker i sine egne farger, med hvor mange som bærer dem.',
+            'Klikk en brikke, så glir medlemmene sammen til et nabolag, pakket inn i en myk hinne i taggens farge med navnet øverst. Klikk igjen, så driver de tilbake. **Klynge alle** gir hver tagg av typen sitt eget nabolag på én gang, i størrelse etter hvor mange den har.'
+          ],
+          tips: [
+            'Den som er med i to klyngede tagger, havner der de to nabolagene møtes.',
+            'Familielinjene trekker fortsatt, så de strekker seg mellom klyngene – en rask måte å se hvordan hus, fraksjoner eller krefter henger sammen.',
+            '**Trekk** styrer hvor tett klyngene samles (samme innstilling som [[physics|Klyngetrekk]] i stilstudioet). Viskelæret fjerner alle klynger.'
+          ]
+        },
+        layouts: {
+          title: 'Klynger i hvert oppsett',
+          body: [
+            'I **Organisk** er klyngene en levende kraft: oppsettet puster videre rundt dem. I **Fri** glir folk til nabolaget sitt og blir festet der. I **Fødsel** og **Generasjoner** flytter folk seg bare sidelengs, så årstall og generasjonsrader forblir riktige.',
+            'Hver scene husker sine egne klynger for hvert oppsett. Klynging endrer bare visningen – aldri dataene dine. Det virker også når du besøker andres tre, og når du fjerner klyngene, går alle tilbake dit de var (unntatt folk du har flyttet for hånd i mellomtiden). Spotlight og Rom har ikke klynger.'
+          ]
+        }
+      }
+    },
+    physics: {
+      title: 'Fysikk',
+      summary: 'Kreftene som ordner det organiske oppsettet, hver med et bilde av hva den gjør.',
+      sections: {
+        forces: {
+          title: 'Kreftene',
+          body: [
+            'Åpne **Stil** og grafens kapittel **Fysikk**. **Sentrumstyngde** holder et vidstrakt tre samlet, **Linkavstand** bestemmer hvor lange relasjonslinjene vil være, og **Generasjonstrekk** trekker folk inn i rader etter generasjon, med stamforeldrene øverst.',
+            'I avansert modus får du også **Linjestyrke** (hvor elastiske linjene er), **Frastøting** (hvor hardt folk skyver hverandre unna), **Kollisjonsavstand** (rommet rundt hver person) og **Klyngetrekk** (hvor tett [[tag-clusters|taggklynger]] samles).'
+          ],
+          tips: [
+            'Oppsettet legger seg på nytt et øyeblikk etter at du slipper glidebryteren, ikke for hvert steg.',
+            'Tilbakestill kapittelet for å gå tilbake til standardverdiene.'
+          ]
+        },
+        help: {
+          title: 'Hva gjør denne glidebryteren?',
+          body: [
+            'Hver fysikkglidebryter har en rund **?**-knapp. Den åpner en kort forklaring med et lite animert bilde av kraften – prikker som samles, fjærer som strekkes, rader som formes – så du ser hva det gjør før du prøver. Trykk `Esc` eller klikk et annet sted for å lukke.'
           ]
         }
       }
@@ -681,6 +1048,48 @@ export default {
     },
 
     // ── Gjør det til ditt ──────────────────────────────────────────────────
+    lore: {
+      title: 'Sagasider',
+      summary:
+        'Skriv en persons historie som en ekte side — overskrifter, utheving, sitater og lister — med lenker til personene, hendelsene og epokene i den.',
+      sections: {
+        write: {
+          title: 'Skriv en sagaside',
+          body: [
+            'En sagaside er en egenskap av typen **Sagaside**. Legg den til fra [[traits|egenskapslisten]] i personskjemaet, eller åpne en profil og klikk **Skriv en sagaside** i **Saga**-delen — den første siden oppretter egenskapen for hele prosjektet.',
+            'Redigeringen er en rolig skriveflate med forhåndsvisning ved siden av (eller en Skriv / Forhåndsvis-bryter på smale skjermer). Den bruker enkel Markdown: en linje som starter med `#` er en overskrift, `-` starter en liste, `>` et sitat, og verktøylinjen legger inn fet, kursiv, lenker og skillelinjer for deg.'
+          ],
+          keys: [
+            ['Ctrl+B', 'Fet'],
+            ['Ctrl+I', 'Kursiv'],
+            ['Ctrl+K', 'Nettlenke'],
+            ['Ctrl+S', 'Lagre siden'],
+            ['Esc', 'Lukk (spør før endringer forkastes)']
+          ],
+          tips: [
+            'Å lagre en side er ett steg du kan angre med `Ctrl+Z`. En side kan romme opptil 100 000 tegn.'
+          ]
+        },
+        links: {
+          title: 'Lenk til personer, hendelser og epoker',
+          body: [
+            'Skriv `[[` hvor som helst på en side, så åpnes en liste over personer, [[chronicle|hendelser og epoker]]. Velg med piltastene og `Enter`: lenken husker hvem den peker på, så den stemmer selv om personen får nytt navn.',
+            'Du kan også skrive et navn mellom doble hakeparenteser selv; det matches på navn når siden leses.'
+          ],
+          tips: [
+            'En lenke til noen som er slettet vises gjennomstreket; angre slettingen, så våkner den til live igjen.',
+            'Nettlenker må starte med http eller https — alt annet beholder teksten, men mister lenken.'
+          ]
+        },
+        read: {
+          title: 'Å lese en side',
+          body: [
+            'I profilen setter **Saga**-delen siden i boktypografi, med en stor forbokstav på lange sider (en illuminert initial i middelaldertemaet, en penseltegnet i 水墨-blekk).',
+            'Lenker er små brikker: hold pekeren over én for å se hvem eller hva det er, klikk for å gå dit — følger du en person, flyr bildet deres inn i deres egen profil. Under siden viser **Nevnt i** hver sagaside og krønikeoppføring som lenker til personen, med setningen som nevner dem.'
+          ]
+        }
+      }
+    },
     traits: {
       title: 'Egenskaper',
       summary: 'Bestem nøyaktig hva du registrerer om hver person.',
@@ -708,6 +1117,32 @@ export default {
           body: [
             'Gi egenskaper en **type** (en fritekstetikett som «Utseende» eller «Karriere») for å organisere lange lister. Gruppeadministrasjonen og filtrene i Katalog deles inn etter type.'
           ]
+        },
+        timeframes: {
+          title: 'Egenskaper som endrer seg over tid',
+          body: [
+            'Noe endrer seg i et liv: et yrke, et hjem, en tittel. Slå på **Angi tidsrom** i egenskapens ⋯-meny (Avansert modus), så får egenskapen en **historikk** – flere perioder, hver med sin verdi og sine år. Åpne ender går fint («fra 1886»), og en periode uten år gjelder «alltid».',
+            'Overalt der tid betyr noe, viser Kith verdien **per** året på tidsglideren: navn i grafen endrer seg (og tones over), profilens **Gjennom årene** blar til året, og regnearket viser det årets verdi med en klokke i kolonneoverskriften. Med glideren av ser du den nåværende verdien – den åpne eller siste perioden.'
+          ],
+          steps: [
+            'Åpne skjemaet til en person. Under egenskapen klikker du **historikk**-brikken for å åpne den lille tidslinjen.',
+            'Klikk **Legg til periode**, velg verdien og skriv inn årene. Perioden før avsluttes der den nye starter.',
+            'Dra i kantene på en periode på linjen for å flytte den i tid, eller velg en kant og bruk piltastene.'
+          ],
+          tips: [
+            'Der to perioder overlapper, gjelder den som starter senest; redigeringen markerer overlappet. År uten periode vises som «—».',
+            'I regnearket redigerer du perioden som gjaldt det året når tidsglideren er i bruk ([[sheet|regnearket]]).',
+            'Slår du av tidsrom, beholder hver person sin nåværende verdi og resten forsvinner – angre henter det tilbake.',
+            'På tidslinjen markerer en liten rute på livslinjen hver endring i et trekk som vises i grafen – hold pekeren over for året og den nye verdien. Mens tidsglideren er i bruk, står det «Etiketter slik de var i …» ved siden av glideren.'
+          ]
+        },
+        reshape: {
+          title: 'Endre type, standardverdi, navnerekkefølge',
+          body: [
+            '**Endre type…** i en egenskaps ⋯-meny konverterer den — tekst ↔ valg, tekst ↔ sagaside, tall ↔ glidebryter ↔ tallområde, dato ↔ datoområde, og tekst → tall der teksten er et tall. Før noe endres ser du alle verdier som ville endres eller gå tapt; konverteringen er ett steg, så Angre setter alt tilbake. En egenskap i en plass tilbyr bare typer plassen godtar.',
+            '**Standardverdi…** (låste egenskaper) forhåndsutfyller hver ny person. Skjemaet merker den «standard»; endre eller behold den. Personer som allerede finnes, berøres ikke.',
+            'Flere navneegenskaper (fornavn, etternavn…) kan settes i rekkefølge: dra håndtaket på et navnekort i Navn-plassen, eller fokuser håndtaket og bruk piltastene.'
+          ]
         }
       }
     },
@@ -731,6 +1166,23 @@ export default {
           title: 'Tagger overalt',
           body: [
             'Tagger filtrerer Katalog, farger riker på kartet og kan bære en spesialeffekt ([[auras]]) som vises på alle som har taggen.'
+          ]
+        },
+        smart: {
+          title: 'Smarte merkelapper',
+          body: [
+            'En **smart merkelapp** har en regel i stedet for en medlemsliste: «Yrke er en av Smed, Gruvearbeider», «Fødselstiår er 1880-tallet», «I live året 1914», «Generasjon er 3», «Relasjoner omfatter Ektefelle», «Merkelapper omfatter Huset Stark». Knytt vilkårene sammen med **alle** eller **minst ett**. Alle som passer er medlemmer, og medlemskapet oppdateres av seg selv når dataene endres.',
+            'Smarte merkelapper virker overalt der merkelapper gjør det — brikker, Gruppe-filteret i Katalogen, Grupper-scener, merkelappklynger og spesialeffekter. De bærer en liten tryllestav; hold over den for å lese regelen i ord. Siden regelen bestemmer, kan en smart merkelapp ikke legges til eller fjernes for hånd.'
+          ],
+          steps: [
+            'Klikk **Smart merkelapp…** under merkelappene i et personskjema, eller i **Administrer**-panelet i Grupper-visningen.',
+            'Gi den et navn og legg til vilkår. Stripen viser hvem som passer mens du skriver.',
+            'Klikk **Opprett smart merkelapp**. Klikk tryllestaven på en av brikkene for å endre regelen senere.'
+          ],
+          tips: [
+            'Slå på **Følg tidslinjeglideren**, så endrer merkelappen seg med glideren: egenskaper som endrer seg over tid ([[traits#timeframes|tidsrom]]) leses slik de var i gliderens år, og «I live» uten år betyr i live det året.',
+            'Hvis en egenskap eller et alternativ et vilkår bruker blir slettet, sier vilkåret fra og passer ingen til du retter det.',
+            '**Gjør til vanlig merkelapp** fryser dagens medlemmer til en vanlig merkelapp du redigerer for hånd.'
           ]
         }
       }
@@ -773,6 +1225,50 @@ export default {
           title: 'Kapitler og forhåndsvalg',
           body: [
             'Hvert lag er delt inn i kapitler — noder, linjer, etiketter, bakgrunn, effekter … En prikk markerer kapitler du har endret, og hvert kapittel kan tilbakestilles for seg. Ferdige utseender legger på en hel stil med ett klikk.'
+          ]
+        },
+        surfaces: {
+          title: 'Underlag: papir, stein, leire, tre',
+          body: [
+            'Kapitlet **Underlag** i lagene for Graf og Tidslinje legger treet ditt på et materiale: papir, papyrus, silke, bambusstrimler, stein, marmor, skifer, bronse, leire eller tre. Hvert finnes i en lys og en mørk utgave som følger temaet, og de fleste har sin egen kant — en flosset papirkant, et meanderbånd, en utskåret ramme.',
+            '**Tekstur** bestemmer hvor tydelig mønsteret er. **Utskjæring** legger noder og linjer inn i underlaget, som om de var hugget eller presset inn. **Ramme** viser eller skjuler kanten. **Temaets standard** gir deg temaets egen bakgrunn tilbake.'
+          ],
+          tips: [
+            'Prøv utseendene **Stele**, **Leirtavle**, **Treskjæring** og **Rull**: hvert velger et underlag med noder, linjer og farger som passer.',
+            'Bildeeksport trykkes på det samme underlaget. Ytelsesmodus slår av utskjæring for å holde panoreringen jevn.'
+          ]
+        },
+        picture: {
+          title: 'Et bilde under grafen',
+          body: [
+            'Hver grafscene kan ligge på et eget bilde — et kart, et våpenskjold, et gammelt fotografi. Åpne kapittelet **Underlag** i graflaget og trykk **Velg et bilde…**, eller slipp en bildefil rett på grafen og svar **Bruk som bakgrunn**. Bildet fremkalles som et fotografi og panorerer, zoomer og vippes deretter sammen med treet.',
+            '**Dekkevne** og **Blanding** avgjør hvordan det møter grunnen: **Normal** viser det som det er, **Multipliser** mørkner inn i grunnen som blekk på papir, **Mykt lys** legger et mildt lag over, og **Toning** omfarger det så det passer i gjeldende tema. **Lås plasseringen** hindrer at det flyttes ved et uhell.'
+          ],
+          steps: [
+            'Trykk **Tilpass til treet** for å dekke alle i scenen med bildet.',
+            'Trykk **Plasser…** for å plassere det for hånd: dra inne i rammen for å flytte, dra et hjørne for å endre størrelse (hold `Shift` for fritt sideforhold), og dra det runde håndtaket for å rotere (hold `Shift` for trinn). Kantene trekkes mot treet mens du flytter; hold `Alt` for å slå det av.',
+            'Trykk **Ferdig** eller `Esc` når det sitter.'
+          ],
+          tips: [
+            'Å velge, bytte ut og fjerne bildet er ett angresteg hver, og det samme er hver flytting, størrelsesendring og rotasjon — `Ctrl+Z` setter det tilbake.',
+            'Hver scene har sitt eget bilde. Store bilder skaleres ned til 4096 piksler på den lengste siden, og bildeeksport trykker bildet under treet.'
+          ]
+        },
+        sides: {
+          title: 'Foreldrelinjer etter side',
+          body: [
+            'I laget **Hele appen** kan kapittelet **Palett** farge hver linje fra forelder til barn etter forelderens side: farens linjer i én farge, morens i en annen. Som standard følger de to fargene kjønnsfargene i paletten; velg egne farger for å overstyre dem.',
+            '**Bleknes mot barnet** lar hver linje gli fra forelderens farge mot den vanlige linjefargen der den når barnet, så du ser en families to sider med ett blikk. Adoptivlinjer får en mykere utgave av samme farge.'
+          ],
+          tips: [
+            'Fokuset **Slektslinje** og grafens tegnforklaring bruker de samme to fargene. Dynamikk-linsen, tidsreiser og tuskpenselen fungerer som før oppå dem.'
+          ]
+        },
+        breath: {
+          title: 'Pustende uthevinger',
+          body: [
+            'En person som er merket som uthevet, har en ring på grafen. Med **Uthevede personer puster** (graflaget, kapittelet **Noder**) sveller ringen og legger seg sakte, med noen sekunders mellomrom, så de du bryr deg om skiller seg ut uten å rope.',
+            'Pustingen stanser med redusert bevegelse, i ytelsesmodus og i bildeeksport, og koster ingenting når ingen er uthevet.'
           ]
         },
         search: {

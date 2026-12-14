@@ -342,6 +342,7 @@ import BillingPanel from './billing/BillingPanel.vue'
 import FingerprintMandala from './fingerprint/FingerprintMandala.vue'
 import InkBackdrop from './ui/InkBackdrop.vue'
 import UiIcon from './ui/UiIcon.js'
+import { formatBytes } from '../../../shared/media'
 import { useMainStore } from '../store/index.js'
 import { useI18n } from '../i18n'
 import { defaultNameLabel, userNameLabel } from '../lib/dataLabels'
@@ -468,7 +469,18 @@ const usageRows = computed(() => {
       used: u.images,
       max: u.maxImages,
       ratio: u.images / u.maxImages
-    }
+    },
+    // Media attachments (shared/media.ts) — shown as space used.
+    ...(u.maxMediaBytes
+      ? [
+          {
+            label: t('account.usage.media'),
+            used: formatBytes(u.mediaBytes),
+            max: formatBytes(u.maxMediaBytes),
+            ratio: (u.mediaBytes || 0) / u.maxMediaBytes
+          }
+        ]
+      : [])
   ]
 })
 

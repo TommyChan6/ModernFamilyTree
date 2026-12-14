@@ -256,6 +256,7 @@ import { isDeceased, ageOf } from './peopleLayout.js'
 import UiIcon from '../ui/UiIcon.js'
 import { useThumbnail } from './useThumbnail.js'
 import { personLabel } from './personLabel'
+import { yearText } from '../../lib/yearText'
 import { useI18n } from '../../i18n'
 import { genderLabel, defaultNameLabel } from '../../lib/dataLabels'
 import {
@@ -408,8 +409,8 @@ function genderText(g) {
 }
 // "1901 – 1975" / "b. 1901" / "d. 1975" — rosterLayout's lifeLine(), localized.
 function lifeText(p) {
-  const b = p?.birth?.year
-  const d = p?.death?.year
+  const b = p?.birth?.year != null ? yearText(p.birth) : null
+  const d = p?.death?.year != null ? yearText(p.death) : null
   if (b != null && d != null) return t('directory.roster.life.span', { b, d })
   if (b != null) return t('directory.roster.life.born', { y: b })
   if (d != null) return t('directory.roster.life.died', { y: d })

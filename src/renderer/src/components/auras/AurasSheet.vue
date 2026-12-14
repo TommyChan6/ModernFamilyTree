@@ -418,7 +418,6 @@ function closeAdd() {
 const q = computed(() => addQuery.value.trim().toLowerCase())
 const tagChoices = computed(() =>
   store.tags
-    .filter((tg) => tg.source !== 'derived')
     .filter((tg) => !q.value || defaultNameLabel(tg.label).toLowerCase().includes(q.value))
     .sort((a, b) => Number(hasTagAura(a)) - Number(hasTagAura(b)))
 )

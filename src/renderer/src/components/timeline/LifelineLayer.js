@@ -198,19 +198,42 @@ function createMaterial(shadow) {
       ${FX_NOISE_GLSL}
       ${FX_GLSL}
 
+      // An uncertain birth / death date FEATHERS its end of the life: over the
+      // last stretch the line breaks into beads that thin out toward the tip
+      // (sources.ts confidence; lv 1 probable … 3 speculative).
+      float feather(float dist, float lv, float aa) {
+        if (lv < 0.5) return 1.0;
+        float F = min(vLen * 0.45, 26.0 + 34.0 * lv);
+        float k = clamp(dist / max(F, 1.0), 0.0, 1.0);
+        float P = max(vHalfW * (2.6 + 0.6 * lv), 6.0) * mix(1.7, 1.0, k);
+        float u = (fract(dist / P) - 0.5) * P;
+        float r = vHalfW * mix(0.7, 1.0, k);
+        float bead = 1.0 - smoothstep(r - aa, r + aa, length(vec2(u, vPerp)));
+        float solid = smoothstep(0.55, 1.0, k);
+        return mix(bead * (0.3 + 0.7 * k), 1.0, solid);
+      }
+
       void main() {
         float d = length(vec2(vAlong - clamp(vAlong, 0.0, vLen), vPerp));
         float aa = fwidth(d) * 1.5 + 0.0012;
         float body = 1.0 - smoothstep(vHalfW - aa, vHalfW + aa, d);
+        // iLook.x = style + 100·(birth feather + 4·death feather) — packed so
+        // the feather costs no attribute.
+        float fcode = floor((vLook.x + 0.5) / 100.0);
+        float fS = mod(fcode, 4.0);
+        float fE = floor(fcode / 4.0);
+        float fth = fcode > 0.5
+          ? feather(max(vAlong, 0.0), fS, aa) * feather(max(vLen - vAlong, 0.0), fE, aa)
+          : 1.0;
 
         if (uShadow > 0.5) {
-          float a = (1.0 - smoothstep(vHalfW * 0.15, vHalfW * 2.0, d)) * vOpacity * (uFxLight > 0.5 ? 0.16 : 0.38);
+          float a = (1.0 - smoothstep(vHalfW * 0.15, vHalfW * 2.0, d)) * vOpacity * (uFxLight > 0.5 ? 0.16 : 0.38) * fth;
           if (a < 0.003) discard;
           fragColor = vec4(0.0, 0.0, 0.02, a);
           return;
         }
 
-        int style = int(vLook.x + 0.5);
+        int style = int(vLook.x - fcode * 100.0 + 0.5);
         float glowSel = vLook.w;
         vec3 col = vColor;
         float alpha = body;
@@ -256,7 +279,7 @@ function createMaterial(shadow) {
           alpha = max(alpha, halo * 0.65);
         }
 
-        float a = alpha * vOpacity;
+        float a = alpha * vOpacity * fth;
         if (a < 0.003) discard;
         fragColor = vec4(col, a);
       }

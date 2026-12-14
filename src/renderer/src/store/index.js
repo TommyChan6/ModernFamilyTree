@@ -1,6 +1,9 @@
 import { defineStore } from 'pinia'
 import { ref, computed, watch, nextTick, toRaw } from 'vue'
 import { reconcileRows } from './reconcile'
+import { createMediaSlice } from './mediaSlice'
+import { createSourcesSlice } from './sourcesSlice'
+import { createCalendarsSlice } from './calendarsSlice'
 import { api, onUndoableMutation, onReadOnlyRefusal } from '../api'
 import { beginVisit, endVisit } from '../api/visit'
 import { planHasFeature } from '../../../shared/auth'
@@ -17,9 +20,16 @@ import { installInkAssets } from '../lib/inkArt'
 import { installMedievalAssets } from '../lib/medievalArt'
 import { toast } from '../lib/dialogs.js'
 import { resolveAuras } from '../../../shared/auras'
+import { SmartContext, followsTime, membershipIndex } from '../../../shared/smartTags'
 import { computeFingerprintFeatures } from '../../../shared/fingerprint'
+import { folderIndex } from '../../../shared/folders'
+import { anomalyIndex } from '../../../shared/anomalies'
+import { moreCurrent } from '../../../shared/timeframes'
+import { worldlineIndex } from '../../../shared/physicalAge'
+import { publishWorldlines } from '../lib/physicalAges'
 import { dynamicsPalette as resolveDynamicsPalette } from '../../../shared/sentiment'
 import { sanitizeLineLooks } from '../components/graph/lineLooks'
+import { parseWheelSlots, wheelSettingKey } from '../components/wheel/wheelCore'
 
 /** Validate the saved Sheet layout JSON: widths are clamped positive numbers,
  *  hidden is a string list, sort is { key, dir: ±1 } or null. Anything else
@@ -81,6 +91,15 @@ export const useMainStore = defineStore('main', () => {
   const maps = ref([]) // MapDocs (the Map view)
   const eras = ref([]) // the chronicle: named stretches of time (shared/chronicle.ts)
   const events = ref([]) // the chronicle: story events with their cast
+  const folders = ref([]) // the Directory roster's folder tree (shared/folders.ts)
+  const anomalies = ref([]) // special statuses binding people (shared/anomalies.ts)
+  // Sources & citations + confidence + the Certainty lens (store/sourcesSlice.js)
+  const sourcesSlice = createSourcesSlice({ api, adoptRows, fieldValues, relationships, persons })
+  // Custom calendars + the display calendar (store/calendarsSlice.js)
+  const calendarsSlice = createCalendarsSlice({ api, adoptRows, persons })
+  // Graph scene background pictures: [{ id, file_path }] (shared/sceneBackdrop.ts;
+  // each scene's placement lives in its layouts bag, pointing here by id)
+  const backdropImages = ref([])
   // The era / event editor dialog (ChronicleEditor.vue, mounted once in App):
   // { kind: 'era' | 'event', data: {…draft} } or null.
   const chronicleEditor = ref(null)
@@ -143,6 +162,8 @@ export const useMainStore = defineStore('main', () => {
   const visiting = ref(null)
   /** True while visiting: every edit affordance hides and data writes are refused. */
   const readOnly = computed(() => visiting.value !== null)
+  // Media attachments (audio / video / PDF) — store/mediaSlice.js
+  const mediaSlice = createMediaSlice({ adoptRows, refreshUsage, readOnly })
   // Monetization (src/shared/billing.ts, docs/MONETIZATION.md): the pricing /
   // checkout dialog, plus the server's view of the account's subscription.
   const pricingOpen = ref(false)
@@ -193,6 +214,9 @@ export const useMainStore = defineStore('main', () => {
   // The graph's Tab-hold action wheel: the user's 8 slot descriptors, or null
   // for the built-in defaults (see components/graph/wheelModes.js). Per project.
   const wheelSlots = ref(null)
+  // The timeline / groups wheels' layouts (components/wheel/timelineWheel.ts,
+  // groupsWheel.ts) — settings `wheelSlots:timeline` / `wheelSlots:groups`.
+  const viewWheelSlots = ref({ timeline: null, groups: null })
   // The Directory Sheet's column layout: { widths: { colKey: px }, hidden:
   // [colKey], sort: { key, dir: 1|-1 } | null }. Per project; colKeys are
   // field-def ids or the sheet's derived columns (see people/sheetModel.ts).
@@ -248,6 +272,12 @@ export const useMainStore = defineStore('main', () => {
     unknownColor: '#5c6bc0',
     linkDistance: 160,
     chargeStrength: -380,
+    // ── Physics chapter (Organic; components/graph/tagClusters.ts forces) ────
+    linkStrength: 1, // spring stiffness × (0.2 stretchy … 2 stiff)
+    centerGravity: 0, // pull toward the middle (0 = off, forceCenter only)
+    collidePad: 30, // clearance around each node beyond its radius
+    genPull: 0, // pull into rows by generation depth (0 = off)
+    clusterStrength: 0.5, // how hard the tag strip's clusters pull (0..1)
     labelSize: 10,
     showLabels: true,
     showAge: false,
@@ -282,7 +312,19 @@ export const useMainStore = defineStore('main', () => {
     tiltYaw: 0, // degrees the board is turned (-180–180), tilted view only
     // ── Relationship dynamics (the Dynamics lens; src/shared/sentiment.ts) ──
     dynamicsWarm: '', // '' = the theme's default warm
-    dynamicsCold: '' // '' = the theme's default cold
+    dynamicsCold: '', // '' = the theme's default cold
+    // ── Parent sides: parent → child lines in the parent's side colour ──────
+    parentSides: false, // (components/graph/parentSides.ts)
+    fatherColor: '', // '' = the male colour
+    motherColor: '', // '' = the female colour
+    parentSideFade: true, // the side colour fades toward the child's end
+    // ── The highlight slot's ring slowly breathes (NodeMaterial) ─────────
+    highlightBreath: true,
+    // ── Surface: the material the graph is drawn on (lib/surfaces) ──────────
+    backdrop: 'theme', // 'theme' (the theme's own backdrop) | a surface id: paper|stone|clay|wood…
+    backdropGrain: 1, // texture strength 0..1 (0 = the flat tone)
+    backdropRelief: 0, // 0..1: how deeply nodes and lines look carved into it
+    backdropFrame: true // the surface's border around the view
   }
   const graphSettings = ref({ ...GRAPH_SETTING_DEFAULTS })
   // The Dynamics lens's warm↔cold ramp: the theme's defaults (muted ink-wash
@@ -325,7 +367,12 @@ export const useMainStore = defineStore('main', () => {
     tiltYaw: 0,
     arcLift: 1,
     // Household rivers mode: unmarried adults get their own channel at this age
-    leaveHomeAge: 25
+    leaveHomeAge: 25,
+    // Surface: the material the timeline is drawn on (lib/surfaces)
+    backdrop: 'theme',
+    backdropGrain: 1,
+    backdropRelief: 0,
+    backdropFrame: true
   }
   const timelineSettings = ref({ ...TIMELINE_SETTING_DEFAULTS })
 
@@ -362,24 +409,80 @@ export const useMainStore = defineStore('main', () => {
   // O(1) membership lookups in both directions, rebuilt when the join changes:
   // tagsOf.get(entityId) → Tag[]; membersOf.get(tagId) → entityId[]
   const tagById = computed(() => new Map(tags.value.map((t) => [t.id, t])))
-  const tagsOf = computed(() => {
-    const m = new Map()
-    for (const row of entityTags.value) {
-      const tag = tagById.value.get(row.tag_id)
-      if (!tag) continue
-      if (!m.has(row.entity_id)) m.set(row.entity_id, [])
-      m.get(row.entity_id).push(tag)
-    }
-    return m
+  // Smart tags (src/shared/smartTags.ts): members computed from each rule on
+  // read, never stored. Only re-evaluated when a smart tag exists and its
+  // inputs change; tagsOf / membersOf / the aura rows include them.
+  // One context per data change (lazy indexes, shared with every as-of year).
+  const smartBase = computed(() => {
+    if (!tags.value.some((tg) => tg.source === 'derived')) return null
+    return new SmartContext({
+      persons: persons.value,
+      defs: fieldDefs.value,
+      values: fieldValues.value,
+      relationships: relationships.value,
+      relTypeRoles: relTypeRoles.value,
+      entityTags: entityTags.value,
+      tags: tags.value
+    })
   })
-  const membersOf = computed(() => {
-    const m = new Map()
-    for (const row of entityTags.value) {
-      if (!m.has(row.tag_id)) m.set(row.tag_id, [])
-      m.get(row.tag_id).push(row.entity_id)
-    }
-    return m
+  const smartMembers = computed(() => {
+    const base = smartBase.value
+    const out = new Map()
+    if (!base) return out
+    for (const tg of tags.value)
+      if (tg.source === 'derived') out.set(tg.id, [...base.membersOfTag(tg.id)])
+    return out
   })
+  // Smart tags that follow the Time slider (rule.asOf): re-read as of the
+  // scrubbed WHOLE year (smartAsOfYear, fed from useAsOf by
+  // smartTags/useSmartTagTime.js; null = time travel off). Cached per year
+  // until the data changes, and the merged map keeps its identity while a
+  // scrub doesn't change anyone's membership — so nothing downstream
+  // (tagsOf / membersOf / auras / views) recomputes for nothing.
+  const smartAsOfYear = ref(null)
+  let smartYearCache = { base: null, byYear: new Map() }
+  const smartTimed = computed(() => {
+    const y = smartAsOfYear.value
+    const base = smartBase.value
+    if (y == null || !base) return null
+    const timed = tags.value.filter(followsTime)
+    if (!timed.length) return null
+    if (smartYearCache.base !== base) smartYearCache = { base, byYear: new Map() }
+    let hit = smartYearCache.byYear.get(y)
+    if (!hit) {
+      const ctx = base.atYear(y)
+      hit = new Map(timed.map((tg) => [tg.id, [...ctx.membersOfTag(tg.id)]]))
+      if (smartYearCache.byYear.size >= 600) smartYearCache.byYear.clear()
+      smartYearCache.byYear.set(y, hit)
+    }
+    return hit
+  })
+  let smartMerged = { base: null, timed: null, out: null }
+  const sameLists = (a, b) => {
+    if (a.size !== b.size) return false
+    for (const [k, v] of a) {
+      const w = b.get(k)
+      if (!w || w.length !== v.length) return false
+      for (let i = 0; i < v.length; i++) if (v[i] !== w[i]) return false
+    }
+    return true
+  }
+  const smartEffective = computed(() => {
+    const base = smartMembers.value
+    const timed = smartTimed.value
+    if (!timed) return base
+    const m = smartMerged
+    if (m.base === base && m.timed && sameLists(m.timed, timed)) return m.out
+    const out = new Map(base)
+    for (const [k, v] of timed) out.set(k, v)
+    smartMerged = { base, timed, out }
+    return out
+  })
+  const membership = computed(() =>
+    membershipIndex(tags.value, entityTags.value, smartEffective.value)
+  )
+  const tagsOf = computed(() => membership.value.tagsOf)
+  const membersOf = computed(() => membership.value.membersOf)
   // Relationship-type lookup: relTypeByKey.get(rel.type) → RelationshipTypeDef.
   // Layout/render code reads def.weight and def.symmetryRole through this —
   // never type literals.
@@ -389,11 +492,16 @@ export const useMainStore = defineStore('main', () => {
   // Trait lookups: fieldDefById.get(id) → FieldDef;
   // fieldValuesOf.get(personId) → Map(fieldId → FieldValue)
   const fieldDefById = computed(() => new Map(fieldDefs.value.map((d) => [d.id, d])))
+  // A trait with a history (timeframes) has several rows: this map holds its
+  // CURRENT row (timeframes.ts moreCurrent) — the as-of reads go through
+  // components/timeframes/useAsOf.ts.
   const fieldValuesOf = computed(() => {
     const m = new Map()
     for (const v of fieldValues.value) {
-      if (!m.has(v.person_id)) m.set(v.person_id, new Map())
-      m.get(v.person_id).set(v.field_id, v)
+      let pm = m.get(v.person_id)
+      if (!pm) m.set(v.person_id, (pm = new Map()))
+      const prev = pm.get(v.field_id)
+      pm.set(v.field_id, prev ? moreCurrent(prev, v) : v)
     }
     return m
   })
@@ -403,7 +511,7 @@ export const useMainStore = defineStore('main', () => {
   const auraResolution = computed(() =>
     resolveAuras({
       tags: tags.value,
-      entityTags: entityTags.value,
+      entityTags: membership.value.rows,
       defs: fieldDefs.value,
       values: fieldValues.value,
       personIds: persons.value.map((p) => p.id)
@@ -563,6 +671,7 @@ export const useMainStore = defineStore('main', () => {
         name: tag.label,
         color: tag.color,
         icon: tag.icon,
+        smart: tag.source === 'derived',
         member_ids: membersOf.value.get(tag.id) || [],
         x: st.x,
         y: st.y,
@@ -1043,7 +1152,10 @@ export const useMainStore = defineStore('main', () => {
       mapsRes,
       erasRes,
       eventsRes,
-      settingsRes
+      foldersRes,
+      anomaliesRes,
+      settingsRes,
+      calendarsRes
     ] = await Promise.all([
       api.invoke('persons:getAll'),
       api.invoke('fields:list'),
@@ -1057,8 +1169,13 @@ export const useMainStore = defineStore('main', () => {
       api.invoke('maps:getAll'),
       api.invoke('eras:getAll'),
       api.invoke('events:getAll'),
-      api.invoke('settings:getAll')
+      api.invoke('folders:getAll'),
+      api.invoke('anomalies:getAll'),
+      api.invoke('settings:getAll'),
+      api.invoke('calendars:getAll')
     ])
+    // Calendars first: people dated in them read their ordinals on assignment.
+    calendarsSlice.loadCalendars(calendarsRes, settingsRes.success ? settingsRes.data : {})
     if (personsRes.success) persons.value = personsRes.data
     if (fieldsRes.success) {
       fieldDefs.value = fieldsRes.data.defs
@@ -1075,6 +1192,13 @@ export const useMainStore = defineStore('main', () => {
     // (A backend without the chronicle channels simply shows none.)
     eras.value = erasRes.success ? erasRes.data : []
     events.value = eventsRes.success ? eventsRes.data : []
+    // (Likewise a backend without folders shows a plain roster.)
+    folders.value = foldersRes.success ? foldersRes.data : []
+    // (…and one without anomalies shows nobody special.)
+    anomalies.value = anomaliesRes.success ? anomaliesRes.data : []
+    void mediaSlice.loadMedia() // (…and one without media shows no attachments)
+    refreshBackdrops() // (a backend without them shows no backgrounds)
+    sourcesSlice.refreshSources() // (…nor without sources: none cited)
     // Restore each view's active scene (the legacy activeScenarioId key still
     // works for groups because scenes kept the scenario ids), falling back to
     // the view's first scene.
@@ -1106,6 +1230,10 @@ export const useMainStore = defineStore('main', () => {
       wheelSlots.value = Array.isArray(ws) ? ws : null
     } catch {
       wheelSlots.value = null
+    }
+    viewWheelSlots.value = {
+      timeline: parseWheelSlots(saved[wheelSettingKey('timeline')]),
+      groups: parseWheelSlots(saved[wheelSettingKey('groups')])
     }
     // Restore the Sheet's column layout (garbage → defaults)
     sheetPrefs.value = parseSheetPrefs(saved.sheetPrefs)
@@ -1302,7 +1430,9 @@ export const useMainStore = defineStore('main', () => {
       sceneTagsRes,
       charactersRes,
       erasRes,
-      eventsRes
+      eventsRes,
+      foldersRes,
+      anomaliesRes
     ] = await Promise.all([
       api.invoke('persons:getAll'),
       api.invoke('fields:list'),
@@ -1313,7 +1443,9 @@ export const useMainStore = defineStore('main', () => {
       api.invoke('scene_tags:getAll'),
       api.invoke('characters:getAll'),
       api.invoke('eras:getAll'),
-      api.invoke('events:getAll')
+      api.invoke('events:getAll'),
+      api.invoke('folders:getAll'),
+      api.invoke('anomalies:getAll')
     ])
     // adoptRows: only the slices the step actually changed are re-assigned, so
     // undoing a rename doesn't make every view rebuild its links, groups, …
@@ -1330,6 +1462,10 @@ export const useMainStore = defineStore('main', () => {
     if (charactersRes.success) adoptRows(characters, charactersRes.data)
     if (erasRes.success) adoptRows(eras, erasRes.data)
     if (eventsRes.success) adoptRows(events, eventsRes.data)
+    if (foldersRes.success) adoptRows(folders, foldersRes.data)
+    if (anomaliesRes.success) adoptRows(anomalies, anomaliesRes.data)
+    await mediaSlice.reloadMedia()
+    await calendarsSlice.refreshCalendars() // an undone calendar edit / delete
     const alive = new Set(persons.value.map((p) => p.id))
     selectedPersonIds.value = selectedPersonIds.value.filter((id) => alive.has(id))
     if (selectedPersonId.value && !alive.has(selectedPersonId.value)) {
@@ -1341,6 +1477,8 @@ export const useMainStore = defineStore('main', () => {
     // relPopup holds { rel } — the bond stays selected if it survived.
     if (relPopup.value && !relAlive.has(relPopup.value.rel?.id)) relPopup.value = null
     refreshUsage()
+    refreshBackdrops() // an undone pick / replace / removal of a scene background
+    sourcesSlice.refreshSources() // an undone source edit / delete
   }
 
   /** Undo/redo the newest step (data or arrangement). Resolves to the
@@ -1414,12 +1552,23 @@ export const useMainStore = defineStore('main', () => {
     return res
   }
 
-  async function createPerson(data) {
+  /** `data.tag_ids` tags the newcomer in the same write (one undo step);
+   *  `onCreated(id)` runs before the views see the new person (e.g. to say
+   *  where its node should appear). */
+  async function createPerson(data, { onCreated } = {}) {
     const res = await api.invoke('persons:create', data)
     if (res.success) {
-      persons.value.push(res.data)
+      const { entity_tags: tagRows, ...person } = res.data
+      res.data = person
+      onCreated?.(person.id)
+      if (tagRows?.length) entityTags.value = entityTags.value.concat(tagRows)
+      // Replace the array, never push: views watch it at depth 1 (inside a
+      // multi-source watch that depth is spent on the outer list, so an
+      // in-place push went unseen — the graph missed the newcomer).
+      persons.value = [...persons.value, person]
       refreshFields() // the payload was adopted into trait values server-side
       refreshUsage()
+      if (data?.folder_id) refreshFolders() // filed into a folder in the same step
     } else if (res.error?.includes('limit')) {
       toast(res.error, { tone: 'warning' })
     }
@@ -1446,6 +1595,9 @@ export const useMainStore = defineStore('main', () => {
       )
       entityTags.value = entityTags.value.filter((row) => row.entity_id !== id)
       dropFromCasts(new Set([id]))
+      dropFromFolders(new Set([id]))
+      dropFromAnomalies(new Set([id]))
+      mediaSlice.dropMediaOf(new Set([id]))
       selectedPersonIds.value = selectedPersonIds.value.filter((x) => x !== id)
       if (selectedPersonId.value === id) {
         selectedPersonId.value = selectedPersonIds.value.at(-1) ?? null
@@ -1492,6 +1644,9 @@ export const useMainStore = defineStore('main', () => {
       selectedRelationshipIds.value = selectedRelationshipIds.value.filter((id) => !relGone.has(id))
       entityTags.value = entityTags.value.filter((row) => !gone.has(row.entity_id))
       dropFromCasts(gone)
+      dropFromFolders(gone)
+      dropFromAnomalies(gone)
+      mediaSlice.dropMediaOf(gone)
       selectedPersonIds.value = selectedPersonIds.value.filter((x) => !gone.has(x))
       if (gone.has(selectedPersonId.value)) {
         selectedPersonId.value = selectedPersonIds.value.at(-1) ?? null
@@ -1520,6 +1675,12 @@ export const useMainStore = defineStore('main', () => {
   }
 
   async function createFieldDef(data) {
+    // A calendar-pinned date trait defaults to the display (else first) calendar.
+    if (/^custom_date/.test(data?.type || '') && !data.config?.calendar) {
+      const key =
+        calendarsSlice.displayCalendar.value?.key || calendarsSlice.calendars.value[0]?.key
+      data = { ...data, config: { ...(data.config || {}), calendar: key || 'gregorian' } }
+    }
     const res = await api.invoke('fields:createDef', data)
     if (res.success) {
       fieldDefs.value.push(res.data.def)
@@ -1562,6 +1723,39 @@ export const useMainStore = defineStore('main', () => {
     return res
   }
 
+  /** Trait menu → Change type: the preview (no write). */
+  function previewFieldTypeChange(fieldId, to) {
+    return api.invoke('fields:getTypeChangePlan', { fieldId, to })
+  }
+  /** Commit a type change — def, every value, default and effects as ONE
+   *  undo step; snapshots (names, dates…) are re-read with the people. */
+  async function changeFieldType(fieldId, to) {
+    const res = await api.invoke('fields:changeType', { fieldId, to })
+    if (res.success) await refreshFields({ withPersons: true })
+    return res
+  }
+  /** Trait menu → Default value (null clears it). One undo step. */
+  function setFieldDefault(fieldId, value) {
+    return updateFieldDef({
+      id: fieldId,
+      default_value: value == null ? null : JSON.parse(JSON.stringify(value))
+    })
+  }
+  /** Name-slot word order from a chip drag — one write, one undo step. */
+  async function reorderNameSlot(orderedIds) {
+    // Optimistic: the dropped chip stays where it landed while the write runs.
+    const before = fieldDefs.value
+    const pos = new Map(orderedIds.map((id, i) => [id, i]))
+    fieldDefs.value = before.map((d) => (pos.has(d.id) ? { ...d, slot_order: pos.get(d.id) } : d))
+    const res = await api.invoke('fields:reorderSlot', { orderedIds: [...orderedIds] })
+    if (!res.success) fieldDefs.value = before
+    if (res.success) {
+      fieldDefs.value = res.data
+      refreshFields({ withPersons: true })
+    }
+    return res
+  }
+
   async function setFieldSlot(fieldId, slot, slotOrder) {
     const res = await api.invoke('fields:setSlot', { fieldId, slot, slotOrder })
     if (res.success) {
@@ -1578,12 +1772,22 @@ export const useMainStore = defineStore('main', () => {
     const res = await api.invoke('fields:setValues', { personId, values, removals })
     if (res.success) {
       const idx = persons.value.findIndex((p) => p.id === personId)
+      const renamed = idx !== -1 && persons.value[idx].name !== res.data.person?.name
       if (idx !== -1) persons.value[idx] = res.data.person
       fieldValues.value = fieldValues.value
         .filter((v) => v.person_id !== personId)
         .concat(res.data.values)
+      refreshAfterRename(renamed)
     }
     return res
+  }
+
+  /** A rename also rewrote the link labels in OTHER people's lore pages
+   *  server-side (lore.ts renameLinksInDb, same undo step): re-read the values
+   *  — only when a name really changed and the project has lore pages. */
+  function refreshAfterRename(renamed) {
+    if (!renamed || !fieldDefs.value.some((d) => d.type === 'markdown')) return
+    refreshFields({ withPersons: true })
   }
 
   /** Batch-save several people's trait values as ONE atomic write and one
@@ -1601,12 +1805,35 @@ export const useMainStore = defineStore('main', () => {
       // its identity — views watching it don't rebuild for a cell edit.
       const byId = new Map(res.data.persons.map((p) => [p.id, p]))
       const list = persons.value
+      let renamed = false
       for (let i = 0; i < list.length; i++) {
         const next = byId.get(list[i].id)
-        if (next) list[i] = next
+        if (!next) continue
+        if (next.name !== list[i].name) renamed = true
+        list[i] = next
       }
       fieldValues.value = fieldValues.value
         .filter((v) => !byId.has(v.person_id))
+        .concat(res.data.values)
+      refreshAfterRename(renamed)
+    }
+    return res
+  }
+
+  /** Replace one person's history of one trait (timeframes) — entries:
+   *  [{ id?, value, timeframe }]. One undo step. */
+  async function setFieldHistory(personId, fieldId, entries, displayInGraph) {
+    const res = await api.invoke('fields:setHistory', {
+      personId,
+      fieldId,
+      entries: JSON.parse(JSON.stringify(entries || [])),
+      ...(displayInGraph === undefined ? {} : { display_in_graph: !!displayInGraph })
+    })
+    if (res.success) {
+      const idx = persons.value.findIndex((p) => p.id === personId)
+      if (idx !== -1) persons.value[idx] = res.data.person
+      fieldValues.value = fieldValues.value
+        .filter((v) => v.person_id !== personId)
         .concat(res.data.values)
     }
     return res
@@ -1678,8 +1905,50 @@ export const useMainStore = defineStore('main', () => {
     if (res.success) {
       const idx = tags.value.findIndex((t) => t.id === data.id)
       if (idx !== -1) tags.value[idx] = res.data
+      // Becoming a smart tag drops the hand-picked members (server did too).
+      if (res.data.source === 'derived' && entityTags.value.some((r) => r.tag_id === data.id)) {
+        entityTags.value = entityTags.value.filter((r) => r.tag_id !== data.id)
+      }
     }
     return res
+  }
+
+  // ── Smart tags ──────────────────────────────────────────────────────────────
+  // The rule editor (SmartTagEditor.vue, mounted in App.vue): null = closed,
+  // else { tagId } (edit) or { tagId: null, seed } (create).
+  const smartTagEditor = ref(null)
+  function openSmartTagEditor(tagId = null, seed = null) {
+    if (readOnly.value) return
+    smartTagEditor.value = { tagId, seed }
+  }
+  function closeSmartTagEditor() {
+    smartTagEditor.value = null
+  }
+  // One soft shimmer on a smart tag's chips after its rule is saved:
+  // { id, at } — chips compare `id` and replay on a new `at`.
+  const tagShimmer = ref(null)
+  /** Create or update a smart tag (one undo step). */
+  async function saveSmartTag({ id = null, label, color, icon, type, rule }) {
+    const payload = JSON.parse(JSON.stringify({ label, color, icon, type, rule }))
+    const res = id ? await updateTag({ id, ...payload }) : await createTag(payload)
+    if (res.success) {
+      const at = Date.now()
+      tagShimmer.value = { id: res.data.id, at }
+      setTimeout(() => {
+        if (tagShimmer.value?.at === at) tagShimmer.value = null
+      }, 1400)
+    }
+    return res
+  }
+  /** A smart tag's membership follows its rule — explain instead of writing. */
+  function refuseSmartTagEdit(tagId) {
+    const tag = tagById.value.get(tagId)
+    if (tag?.source !== 'derived') return false
+    toast(translate('smartTags.refused', { name: defaultNameLabel(tag.label) }), {
+      tone: 'info',
+      icon: 'wand-sparkles'
+    })
+    return true
   }
 
   /** Give a tag a special effect (null removes it). One undo step. */
@@ -1698,6 +1967,7 @@ export const useMainStore = defineStore('main', () => {
   }
 
   async function addEntityTag(entityId, tagId) {
+    if (refuseSmartTagEdit(tagId)) return { success: false, error: 'smart' }
     if (entityTags.value.some((row) => row.entity_id === entityId && row.tag_id === tagId))
       return null
     const res = await api.invoke('entity_tags:add', { entity_id: entityId, tag_id: tagId })
@@ -1708,6 +1978,7 @@ export const useMainStore = defineStore('main', () => {
   }
 
   async function removeEntityTag(entityId, tagId) {
+    if (refuseSmartTagEdit(tagId)) return { success: false, error: 'smart' }
     const res = await api.invoke('entity_tags:remove', { entity_id: entityId, tag_id: tagId })
     if (res.success) {
       entityTags.value = entityTags.value.filter(
@@ -2006,6 +2277,190 @@ export const useMainStore = defineStore('main', () => {
     chronicleEditor.value = null
   }
 
+  // ── Directory folders (shared/folders.ts; the right dock's roster) ─────────
+  // Each is one undoable step. Every folders:* write answers with the
+  // project's whole folder list, adopted row by row (unchanged folders keep
+  // their objects, so the roster only redraws what moved).
+  function adoptFolders(res) {
+    if (res.success) adoptRows(folders, res.data.folders)
+    return res
+  }
+  /** New folder (under `parentId`, or top level); `personIds` are filed into
+   *  it in the same step. Resolves to the api result ({ id, folders }). */
+  async function createFolder({ name = '', parentId = null, color = '', personIds = [] } = {}) {
+    const res = await api.invoke('folders:create', {
+      name,
+      parent_id: parentId,
+      color,
+      person_ids: [...personIds]
+    })
+    return adoptFolders(res)
+  }
+  /** Rename / recolour: patch = { name?, color? }. */
+  async function updateFolder(id, patch) {
+    return adoptFolders(await api.invoke('folders:update', { id, ...plain(patch) }))
+  }
+  /** Nest under `parentId` (null = top level), before sibling `beforeId` (null = last). */
+  async function moveFolder(id, parentId, beforeId = null) {
+    return adoptFolders(
+      await api.invoke('folders:move', { id, parent_id: parentId, before_id: beforeId })
+    )
+  }
+  /** Delete a folder; its people and subfolders move up a level. */
+  async function deleteFolder(id) {
+    return adoptFolders(await api.invoke('folders:delete', { id }))
+  }
+  /** File people into a folder (null = out of every folder), one step. */
+  async function fileIntoFolder(personIds, folderId) {
+    const ids = [...personIds]
+    if (!ids.length) return { success: true, data: { folders: folders.value } }
+    return adoptFolders(
+      await api.invoke('folders:assign', { person_ids: ids, folder_id: folderId || null })
+    )
+  }
+  /** Mirror the server: deleted people leave their folders. */
+  function dropFromFolders(gone) {
+    if (!folders.value.some((f) => f.person_ids.some((p) => gone.has(p)))) return
+    folders.value = folders.value.map((f) =>
+      f.person_ids.some((p) => gone.has(p))
+        ? { ...f, person_ids: f.person_ids.filter((p) => !gone.has(p)) }
+        : f
+    )
+  }
+  async function refreshFolders() {
+    const res = await api.invoke('folders:getAll')
+    if (res.success) adoptRows(folders, res.data)
+  }
+  /** person id → the folder they're filed in. */
+  const folderOfPerson = computed(() => folderIndex(folders.value))
+
+  // ── Anomalies (shared/anomalies.ts; drawn by components/anomalies/) ────────
+  // Each write is one undoable step answering with the project's whole list.
+  /** person id → the anomalies they belong to. */
+  const anomaliesOf = computed(() => anomalyIndex(anomalies.value))
+  /** person id → worldline, for everyone whose physical age is bent by an
+   *  anomaly (shared/physicalAge.ts); every age reader asks lib/physicalAges. */
+  const worldlines = computed(() => {
+    if (!anomalies.value.length) return new Map()
+    const byId = new Map(persons.value.map((p) => [p.id, p]))
+    return worldlineIndex((id) => byId.get(id), anomalies.value)
+  })
+  publishWorldlines(worldlines)
+  /** The editor dialog: null | { data } (a draft or a copy of a saved one). */
+  const anomalyEditor = ref(null)
+  /** The anomaly the pointer is on in a list (the graph lifts it). */
+  const anomalyFocusId = ref(null)
+  /** The last anomaly created or re-cast: { id, at } — the views play its
+   *  ignition (a shockwave + burst) once. */
+  const anomalyIgnite = ref(null)
+  // Per-viewer display choices (like the family loops): on/off, motion level
+  // ('full' | 'calm'), and the role pills next to people.
+  const ANOMALY_PREFS_KEY = 'familytree.anomalies'
+  function loadAnomalyPrefs() {
+    const d = { on: true, motion: 'full', labels: true }
+    try {
+      const v = JSON.parse(localStorage.getItem(ANOMALY_PREFS_KEY) || 'null')
+      if (!v || typeof v !== 'object') return d
+      return {
+        on: v.on !== false,
+        motion: v.motion === 'calm' ? 'calm' : 'full',
+        labels: v.labels !== false
+      }
+    } catch {
+      return d
+    }
+  }
+  const anomalyPrefs = ref(loadAnomalyPrefs())
+  function setAnomalyPrefs(patch) {
+    anomalyPrefs.value = { ...anomalyPrefs.value, ...patch }
+    try {
+      localStorage.setItem(ANOMALY_PREFS_KEY, JSON.stringify(anomalyPrefs.value))
+    } catch {
+      /* storage blocked: the choice just won't persist */
+    }
+  }
+  function adoptAnomalies(res) {
+    if (res.success) adoptRows(anomalies, res.data.anomalies)
+    return res
+  }
+  /** Create (no id) or update an anomaly. Resolves to the api result
+   *  ({ id, anomalies }). */
+  async function saveAnomaly(data) {
+    const before = data?.id ? anomalies.value.find((a) => a.id === data.id) : null
+    const res = adoptAnomalies(await api.invoke('anomalies:save', plain(data)))
+    if (res.success) {
+      const after = anomalies.value.find((a) => a.id === res.data.id)
+      const recast =
+        !before ||
+        before.kind !== after?.kind ||
+        before.person_ids.join() !== after?.person_ids.join()
+      if (recast) anomalyIgnite.value = { id: res.data.id, at: performance.now() }
+    }
+    return res
+  }
+  // ── Graph scene backgrounds (GraphCanvas places them; this owns the bytes) ──
+  async function refreshBackdrops() {
+    const res = await api.invoke('images:getBackdrops')
+    const list = res.success && Array.isArray(res.data) ? res.data : []
+    const same =
+      list.length === backdropImages.value.length &&
+      list.every(
+        (r, i) =>
+          backdropImages.value[i]?.id === r.id && backdropImages.value[i]?.file_path === r.file_path
+      )
+    if (!same) backdropImages.value = list
+  }
+  /** Store a (renderer-downscaled) picture; `replaceId` swaps an existing
+   *  background's picture in place. One undo step either way. */
+  async function addBackdropImage(dataUrl, replaceId = null) {
+    const res = await api.invoke('images:addBackdrop', { dataUrl, replaceId })
+    if (res.success) {
+      const rest = backdropImages.value.filter((r) => r.id !== res.data.id)
+      backdropImages.value = [...rest, res.data]
+      refreshUsage()
+    } else if (res.error?.includes('limit')) {
+      toast(res.error, { tone: 'warning' })
+    }
+    return res
+  }
+  async function deleteBackdropImage(id) {
+    const res = await api.invoke('images:delete', { imageId: id })
+    if (res.success) {
+      backdropImages.value = backdropImages.value.filter((r) => r.id !== id)
+      refreshUsage()
+    }
+    return res
+  }
+
+  async function deleteAnomaly(id) {
+    return adoptAnomalies(await api.invoke('anomalies:delete', { id }))
+  }
+  /** Mirror the server after people are deleted (members leave; anomalies
+   *  left too small are gone) — re-read only when one was touched. */
+  function dropFromAnomalies(gone) {
+    if (anomalies.value.some((a) => a.person_ids.some((p) => gone.has(p)))) refreshAnomalies()
+  }
+  async function refreshAnomalies() {
+    const res = await api.invoke('anomalies:getAll')
+    if (res.success) adoptRows(anomalies, res.data)
+  }
+  /** Open the editor on a saved anomaly (by id) or a fresh draft
+   *  (e.g. { kind: 'time_traveler', person_ids: [id] }). */
+  function openAnomalyEditor(seed = {}) {
+    const existing = seed.id ? anomalies.value.find((a) => a.id === seed.id) : null
+    anomalyEditor.value = { data: plain(existing || seed) }
+  }
+  function closeAnomalyEditor() {
+    anomalyEditor.value = null
+  }
+  /** Ask the graph to draw an anomaly's people into its formation (twin
+   *  souls side by side, a rebirth chain on an arc, selves mirrored…) —
+   *  GraphCanvas answers it as one undoable arrangement step. */
+  const anomalyGatherReq = ref(null)
+  function gatherAnomaly(id) {
+    anomalyGatherReq.value = { id, at: Date.now() }
+  }
+
   // ── Character actions (experimental Character view) ────────────────────────
   /** Upsert a CharacterDoc (create without an id; patch with one). */
   async function saveCharacter(data) {
@@ -2042,6 +2497,16 @@ export const useMainStore = defineStore('main', () => {
     selectedRelationshipIds.value = []
     marqueeActive.value = false
     if (modal) modalOpen.value = !!id
+  }
+
+  // Set the multi-selection outright (the roster's Shift-click range); the
+  // primary selection is the last id. No modal.
+  function selectPeople(ids) {
+    const list = [...new Set(ids)]
+    selectedPersonIds.value = list
+    selectedPersonId.value = list.length ? list[list.length - 1] : null
+    selectedRelationshipIds.value = []
+    marqueeActive.value = false
   }
 
   // Shift-click on the graph canvas: add/remove a person from the multi-selection
@@ -2090,12 +2555,16 @@ export const useMainStore = defineStore('main', () => {
   // person takes (PersonForm's intent semantics: 'a' = role_a, 'b' = role_b,
   // 'sym'). PersonForm consumes it when it populates.
   const formPreset = ref(null)
-  function openForm(person = null, { links = null } = {}) {
+  // The Directory folder a NEW person's form files them into ("Add a person
+  // here" on a folder); PersonForm passes it as persons:create's folder_id.
+  const formFolderId = ref(null)
+  function openForm(person = null, { links = null, folderId = null } = {}) {
     if (readOnly.value) {
       notifyReadOnly()
       return
     }
     formPreset.value = !person && Array.isArray(links) && links.length ? links : null
+    formFolderId.value = !person && folderId ? folderId : null
     editingPerson.value = person || null
     formOpen.value = true
   }
@@ -2106,6 +2575,7 @@ export const useMainStore = defineStore('main', () => {
   function closeForm() {
     formOpen.value = false
     editingPerson.value = null
+    formFolderId.value = null
   }
 
   // `animate` grows the new theme out of the clicked control as a circle
@@ -2452,10 +2922,17 @@ export const useMainStore = defineStore('main', () => {
     api.invoke('settings:set', { key: 'sheetPrefs', value: JSON.stringify(sheetPrefs.value) })
   }
 
-  /** Save the action wheel's slot layout (null reverts to the defaults). */
-  function setWheelSlots(slots) {
-    wheelSlots.value = slots ? JSON.parse(JSON.stringify(slots)) : null
-    api.invoke('settings:set', { key: 'wheelSlots', value: JSON.stringify(wheelSlots.value) })
+  /** Save a view's action-wheel slot layout (null reverts to the defaults).
+   *  The graph keeps the original `wheelSlots` key; see wheelSettingKey. */
+  function setWheelSlots(slots, view = 'graph') {
+    const next = slots ? JSON.parse(JSON.stringify(slots)) : null
+    if (view === 'graph') wheelSlots.value = next
+    else viewWheelSlots.value = { ...viewWheelSlots.value, [view]: next }
+    api.invoke('settings:set', { key: wheelSettingKey(view), value: JSON.stringify(next) })
+  }
+  /** A view's stored wheel layout (null = its catalog's defaults). */
+  function wheelSlotsFor(view = 'graph') {
+    return view === 'graph' ? wheelSlots.value : viewWheelSlots.value[view] || null
   }
 
   // Style controls fire on every input tick, and each settings:set rewrites
@@ -2550,6 +3027,12 @@ export const useMainStore = defineStore('main', () => {
   }
 
   return {
+    // media attachments (store/mediaSlice.js)
+    ...mediaSlice,
+    // sources & citations + confidence (store/sourcesSlice.js)
+    ...sourcesSlice,
+    // custom calendars + display calendar (store/calendarsSlice.js)
+    ...calendarsSlice,
     // account
     authUser,
     authUsage,
@@ -2610,6 +3093,34 @@ export const useMainStore = defineStore('main', () => {
     maps,
     eras,
     events,
+    folders,
+    folderOfPerson,
+    anomalies,
+    backdropImages,
+    refreshBackdrops,
+    addBackdropImage,
+    deleteBackdropImage,
+    anomaliesOf,
+    worldlines,
+    anomalyEditor,
+    anomalyFocusId,
+    anomalyIgnite,
+    anomalyPrefs,
+    setAnomalyPrefs,
+    saveAnomaly,
+    deleteAnomaly,
+    refreshAnomalies,
+    openAnomalyEditor,
+    closeAnomalyEditor,
+    anomalyGatherReq,
+    gatherAnomaly,
+    createFolder,
+    updateFolder,
+    moveFolder,
+    deleteFolder,
+    fileIntoFolder,
+    formFolderId,
+    selectPeople,
     chronicleEditor,
     saveEra,
     saveEras,
@@ -2712,6 +3223,8 @@ export const useMainStore = defineStore('main', () => {
     markSpaceHintSeen,
     wheelSlots,
     setWheelSlots,
+    viewWheelSlots,
+    wheelSlotsFor,
     cardStyle,
     setCardStyle,
     profileStyle,
@@ -2737,6 +3250,17 @@ export const useMainStore = defineStore('main', () => {
     activeGroups,
     tagsOf,
     membersOf,
+    smartMembers,
+    smartAsOfYear,
+    smartTagEditor,
+    openSmartTagEditor,
+    closeSmartTagEditor,
+    saveSmartTag,
+    tagShimmer,
+    previewFieldTypeChange,
+    changeFieldType,
+    setFieldDefault,
+    reorderNameSlot,
     // actions
     loadAll,
     createPerson,
@@ -2754,6 +3278,7 @@ export const useMainStore = defineStore('main', () => {
     setFieldValues,
     setFieldValuesBatch,
     applyFieldDisplayAll,
+    setFieldHistory,
     createRelationship,
     updateRelationship,
     deleteRelationship,

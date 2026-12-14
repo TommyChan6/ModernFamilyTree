@@ -95,6 +95,7 @@ import {
   ChevronsLeft,
   ChevronsRight,
   ChevronsUp,
+  ChevronsDownUp,
   ChevronsUpDown,
   ChevronUp,
   Church,
@@ -188,6 +189,7 @@ import {
   Folder,
   FolderHeart,
   FolderOpen,
+  FolderInput,
   FolderPlus,
   FolderTree,
   FoldHorizontal,
@@ -513,7 +515,10 @@ import {
   Equal,
   LineSquiggle,
   Signature,
-  Underline
+  Underline,
+  AudioLines,
+  FileX,
+  Volume2
 } from 'lucide'
 
 export const LUCIDE = {
@@ -611,6 +616,7 @@ export const LUCIDE = {
   'chevrons-right': ChevronsRight,
   'chevrons-up': ChevronsUp,
   'chevrons-up-down': ChevronsUpDown,
+  'chevrons-down-up': ChevronsDownUp,
   church: Church,
   circle: Circle,
   'circle-alert': CircleAlert,
@@ -704,6 +710,7 @@ export const LUCIDE = {
   folder: Folder,
   'folder-heart': FolderHeart,
   'folder-open': FolderOpen,
+  'folder-input': FolderInput,
   'folder-plus': FolderPlus,
   'folder-tree': FolderTree,
   footprints: Footprints,
@@ -1027,5 +1034,8 @@ export const LUCIDE = {
   equal: Equal,
   'line-squiggle': LineSquiggle,
   signature: Signature,
-  underline: Underline
+  underline: Underline,
+  'audio-lines': AudioLines,
+  'file-x': FileX,
+  'volume-2': Volume2
 }

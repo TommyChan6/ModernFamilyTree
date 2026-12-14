@@ -1,5 +1,5 @@
 // Undo/redo over the project's DATA (people, traits, relationships, types,
-// tags, memberships, placements, images, characters). Arrangement state
+// tags, memberships, placements, images, characters, chronicle, folders, anomalies). Arrangement state
 // (scenes, positions, settings) stays outside — the checkpoint system owns it.
 //
 // How it works: dbCore wraps every channel in UNDOABLE_CHANNELS with
@@ -16,20 +16,25 @@
 // the live DB nor any snapshot still sitting in an undo/redo stack.
 
 import type {
+  Anomaly,
   AuthCtx,
+  CalendarDef,
   CharacterDoc,
   Era,
   StoryEvent,
   DB,
+  Folder,
   EntityTag,
   Env,
   FieldDef,
   FieldValue,
   ImageRecord,
+  MediaRecord,
   Person,
   Relationship,
   RelationshipTypeDef,
   SceneTag,
+  Source,
   Tag
 } from './types'
 
@@ -56,6 +61,9 @@ export const UNDOABLE_CHANNELS = new Set([
   'fields:setValuesBatch',
   'fields:removeValue',
   'fields:applyDisplayAll',
+  'fields:changeType',
+  'fields:reorderSlot',
+  'fields:setHistory',
   'relationships:create',
   'relationships:update',
   'relationships:delete',
@@ -74,6 +82,7 @@ export const UNDOABLE_CHANNELS = new Set([
   'images:setRole',
   'images:setPrimary',
   'images:delete',
+  'images:addBackdrop',
   'characters:save',
   'characters:delete',
   'characters:setPortrait',
@@ -81,7 +90,21 @@ export const UNDOABLE_CHANNELS = new Set([
   'eras:saveMany',
   'eras:delete',
   'events:save',
-  'events:delete'
+  'events:delete',
+  'folders:create',
+  'folders:update',
+  'folders:move',
+  'folders:delete',
+  'folders:assign',
+  'anomalies:save',
+  'anomalies:delete',
+  'media:add',
+  'media:update',
+  'media:delete',
+  'sources:save',
+  'sources:delete',
+  'calendars:save',
+  'calendars:delete'
 ])
 
 /** Undo steps kept per project. Snapshots are full copies of the project's
@@ -102,6 +125,27 @@ interface HistorySnapshot {
   characters: Record<string, CharacterDoc>
   eras: Record<string, Era>
   events: Record<string, StoryEvent>
+  folders: Record<string, Folder>
+  anomalies: Record<string, Anomaly>
+  media?: Record<string, MediaRecord>
+  sources?: Record<string, Source>
+  calendars?: Record<string, CalendarDef>
+  /** Per-project settings a step also owns (see SETTINGS_OF): key → value,
+   *  null = unset. Only steps listed there carry it, so undoing an unrelated
+   *  edit never reverts a setting the user changed since. */
+  settings?: Record<string, unknown>
+}
+
+/** Settings that travel with a channel's undo step: deleting the display
+ *  calendar resets the `calendar` setting to Gregorian in the same step. */
+const SETTINGS_OF: Record<string, readonly string[]> = {
+  'calendars:delete': ['calendar']
+}
+
+function captureSettings(db: DB, pid: string, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {}
+  for (const k of keys) out[k] = db.settings[`${pid}:${k}`] ?? null
+  return out
 }
 
 interface HistoryEntry {
@@ -184,7 +228,12 @@ function captureSnapshot(db: DB, pid: string): HistorySnapshot {
     ),
     characters: pick(db.characters || {}, (r) => r.project_id === pid),
     eras: pick(db.eras || {}, (r) => r.project_id === pid),
-    events: pick(db.events || {}, (r) => r.project_id === pid)
+    events: pick(db.events || {}, (r) => r.project_id === pid),
+    folders: pick(db.folders || {}, (r) => r.project_id === pid),
+    anomalies: pick(db.anomalies || {}, (r) => r.project_id === pid),
+    media: pick(db.media || {}, (r) => r.project_id === pid),
+    sources: pick(db.sources || {}, (r) => r.project_id === pid),
+    calendars: pick(db.calendars || {}, (r) => r.project_id === pid)
   }
 }
 
@@ -228,16 +277,37 @@ function restoreSnapshot(db: DB, pid: string, snap: HistorySnapshot): void {
   // Snapshots taken before the chronicle existed carry no eras/events.
   swap(db.eras, (r) => r.project_id === pid, snap.eras || {})
   swap(db.events, (r) => r.project_id === pid, snap.events || {})
+  // …nor do ones from before the Directory had folders.
+  db.folders = db.folders || {}
+  swap(db.folders, (r) => r.project_id === pid, snap.folders || {})
+  db.anomalies = db.anomalies || {}
+  swap(db.anomalies, (r) => r.project_id === pid, snap.anomalies || {})
+  db.media = db.media || {}
+  swap(db.media, (r) => r.project_id === pid, snap.media || {})
+  db.sources = db.sources || {}
+  swap(db.sources, (r) => r.project_id === pid, snap.sources || {})
+  db.calendars = db.calendars || {}
+  swap(db.calendars, (r) => r.project_id === pid, snap.calendars || {})
+  for (const [k, v] of Object.entries(snap.settings || {})) {
+    if (v == null) delete db.settings[`${pid}:${k}`]
+    else db.settings[`${pid}:${k}`] = v
+  }
 }
 
 // ── Deferred image-file GC ───────────────────────────────────────────────────
 
 /** Real files a snapshot references (data: URLs have no file to manage). */
 function snapshotFilePaths(snap: HistorySnapshot): string[] {
-  return Object.values(snap.images)
+  const out = Object.values(snap.images)
     .map((img) => img.file_path)
     .filter((p) => p && !p.startsWith('data:'))
+  // Media files (media.ts) are tracked as MEDIA_KEY + ref in the same sets.
+  for (const m of Object.values(snap.media || {})) if (m.file) out.push(MEDIA_KEY + m.file)
+  return out
 }
+
+/** Prefix that marks a deferred MEDIA file (a ref, not an image path). */
+const MEDIA_KEY = 'media:'
 
 /** Fold discarded entries' deferred removals + snapshot references into the
  *  GC candidate set. Call whenever a HistoryEntry leaves both stacks. */
@@ -254,6 +324,7 @@ function gcFiles(db: DB, h: ProjectHistory, env: Env): void {
   if (!h.managedFiles.size) return
   const keep = new Set<string>()
   for (const img of Object.values(db.images)) keep.add(img.file_path)
+  for (const m of Object.values(db.media || {})) if (m.file) keep.add(MEDIA_KEY + m.file)
   for (const stack of [h.undo, h.redo]) {
     for (const e of stack) {
       for (const p of e.files) keep.add(p)
@@ -262,7 +333,8 @@ function gcFiles(db: DB, h: ProjectHistory, env: Env): void {
   }
   for (const p of [...h.managedFiles]) {
     if (!keep.has(p)) {
-      env.removeImageFile(p)
+      if (p.startsWith(MEDIA_KEY)) env.removeMediaFile?.(p.slice(MEDIA_KEY.length))
+      else env.removeImageFile(p)
       h.managedFiles.delete(p)
     }
   }
@@ -292,8 +364,13 @@ export function withHistory(channel: string, handler: Handler): Handler {
     const pid = db.activeProjectId
     if (!pid) return handler(db, data, env, ctx)
     const snapshot = captureSnapshot(db, pid)
+    if (SETTINGS_OF[channel]) snapshot.settings = captureSettings(db, pid, SETTINGS_OF[channel])
     const files: string[] = []
-    const deferringEnv: Env = { ...env, removeImageFile: (p: string) => files.push(p) }
+    const deferringEnv: Env = {
+      ...env,
+      removeImageFile: (p: string) => files.push(p),
+      removeMediaFile: (ref: string) => files.push(MEDIA_KEY + ref)
+    }
     const commit = <T>(result: T): T => {
       pushEntry(db, pid, env, { channel, snapshot, files })
       return result
@@ -344,7 +421,11 @@ function shift(db: DB, env: Env, dir: 'undo' | 'redo') {
   const entry = from.pop()
   if (!entry) throw new Error(dir === 'undo' ? 'Nothing to undo' : 'Nothing to redo')
   // The inverse step: where the project stands right now.
-  to.push({ channel: entry.channel, snapshot: captureSnapshot(db, pid), files: [] })
+  const inverse = captureSnapshot(db, pid)
+  if (entry.snapshot.settings) {
+    inverse.settings = captureSettings(db, pid, Object.keys(entry.snapshot.settings))
+  }
+  to.push({ channel: entry.channel, snapshot: inverse, files: [] })
   restoreSnapshot(db, pid, entry.snapshot)
   markDiscarded(h, [entry])
   gcFiles(db, h, env)

@@ -16,13 +16,38 @@ import type { KinIndex, Sex } from '../kinship/kinshipGraph'
 
 export type LoopAnchor = 'mother' | 'father' | 'parents'
 export type LoopKids = 'all' | 'daughters' | 'sons'
-export type LoopStyle = 'halo' | 'lasso' | 'ants' | 'aurora' | 'bubble' | 'comet'
+export type LoopStyle =
+  'halo' | 'haze' | 'watercolor' | 'lasso' | 'ants' | 'dotted' | 'aurora' | 'bubble' | 'comet'
 export type LoopColor = 'spectrum' | 'lineage' | 'accent'
+/** The outline's geometry: soft blob, squared-off box, or scalloped cloud. */
+export type LoopShape = 'round' | 'square' | 'cloud'
 
 export const LOOP_ANCHORS: LoopAnchor[] = ['mother', 'father', 'parents']
 export const LOOP_KIDS: LoopKids[] = ['all', 'daughters', 'sons']
-export const LOOP_STYLES: LoopStyle[] = ['halo', 'lasso', 'ants', 'aurora', 'bubble', 'comet']
+export const LOOP_STYLES: LoopStyle[] = [
+  'halo',
+  'haze',
+  'watercolor',
+  'lasso',
+  'ants',
+  'dotted',
+  'aurora',
+  'bubble',
+  'comet'
+]
 export const LOOP_COLORS: LoopColor[] = ['spectrum', 'lineage', 'accent']
+export const LOOP_SHAPES: LoopShape[] = ['round', 'square', 'cloud']
+/**
+ * The tuning sliders: `line` = stroke thickness (×), `room` = clearance around
+ * each person (×), `waist` = how thick the loop runs between two people
+ * (0 = a thread, 1 = as thick as around a person).
+ */
+export const LOOP_TUNING = {
+  line: { min: 0.5, max: 3, step: 0.1, def: 1 },
+  room: { min: 0.5, max: 2, step: 0.05, def: 1 },
+  waist: { min: 0, max: 1, step: 0.05, def: 0.45 }
+} as const
+export type LoopTuningKey = keyof typeof LOOP_TUNING
 /** Styles that move on their own (keep a frame loop alive while shown). */
 export const ANIMATED_STYLES = new Set<LoopStyle>(['ants', 'aurora', 'bubble', 'comet'])
 export const MAX_GENERATIONS = 4
@@ -58,6 +83,10 @@ export interface LoopPrefs {
   scope: 'all' | 'selection'
   style: LoopStyle
   color: LoopColor
+  shape: LoopShape
+  line: number
+  room: number
+  waist: number
 }
 
 export const DEFAULT_LOOP_PREFS: LoopPrefs = {
@@ -67,7 +96,11 @@ export const DEFAULT_LOOP_PREFS: LoopPrefs = {
   generations: 1,
   scope: 'all',
   style: 'halo',
-  color: 'spectrum'
+  color: 'spectrum',
+  shape: 'round',
+  line: LOOP_TUNING.line.def,
+  room: LOOP_TUNING.room.def,
+  waist: LOOP_TUNING.waist.def
 }
 
 /** Coerce stored / foreign prefs onto the known values. */
@@ -76,6 +109,11 @@ export function sanitizeLoopPrefs(raw: unknown): LoopPrefs {
   const pick = <T>(v: unknown, list: readonly T[], d: T): T =>
     list.includes(v as T) ? (v as T) : d
   const g = Math.round(Number(r.generations))
+  const tune = (key: LoopTuningKey): number => {
+    const spec = LOOP_TUNING[key]
+    const v = Number(r[key])
+    return Number.isFinite(v) ? Math.min(spec.max, Math.max(spec.min, v)) : spec.def
+  }
   return {
     on: r.on === true,
     anchor: pick(r.anchor, LOOP_ANCHORS, DEFAULT_LOOP_PREFS.anchor),
@@ -83,7 +121,11 @@ export function sanitizeLoopPrefs(raw: unknown): LoopPrefs {
     generations: Number.isFinite(g) ? Math.min(MAX_GENERATIONS, Math.max(1, g)) : 1,
     scope: r.scope === 'selection' ? 'selection' : 'all',
     style: pick(r.style, LOOP_STYLES, DEFAULT_LOOP_PREFS.style),
-    color: pick(r.color, LOOP_COLORS, DEFAULT_LOOP_PREFS.color)
+    color: pick(r.color, LOOP_COLORS, DEFAULT_LOOP_PREFS.color),
+    shape: pick(r.shape, LOOP_SHAPES, DEFAULT_LOOP_PREFS.shape),
+    line: tune('line'),
+    room: tune('room'),
+    waist: tune('waist')
   }
 }
 
@@ -262,6 +304,16 @@ export interface OutlineOptions {
   smooth?: number
   /** max grid cells per side (detail vs. cost) */
   maxCells?: number
+  /**
+   * Waist between two members, 0 (a thread) … 1 (as thick as the clearance
+   * around a member). Overrides `bridge` when set.
+   */
+  waist?: number
+  /**
+   * 'square': members become rounded boxes joined by family-tree style
+   * elbow connectors (down, across, down), for a squared-off outline.
+   */
+  shape?: 'round' | 'square'
 }
 
 /** Minimum spanning tree over points (Prim, O(n²)) → edges as index pairs. */
@@ -290,6 +342,13 @@ export function spanningTree(pts: { x: number; y: number }[]): [number, number][
   return edges
 }
 
+/** Signed distance to an axis-aligned box (half sizes hx, hy, corner radius rc). */
+function roundBox(px: number, py: number, hx: number, hy: number, rc: number): number {
+  const qx = Math.abs(px) - (hx - rc),
+    qy = Math.abs(py) - (hy - rc)
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - rc
+}
+
 /** Polynomial smooth-min (k = blend width). */
 function smin(a: number, b: number, k: number): number {
   if (k <= 0) return Math.min(a, b)
@@ -310,6 +369,8 @@ export function loopOutline(points: LoopPoint[], opts: OutlineOptions): number[]
   const k = opts.smooth ?? pad
   const bridgeK = Math.min(1, Math.max(0.15, opts.bridge ?? 0.55))
   const maxCells = opts.maxCells ?? 96
+  const waist = opts.waist == null ? null : Math.min(1, Math.max(0, opts.waist))
+  const square = opts.shape === 'square'
 
   let minR = Infinity,
     x0 = Infinity,
@@ -325,7 +386,7 @@ export function loopOutline(points: LoopPoint[], opts: OutlineOptions): number[]
     if (p.y + R > y1) y1 = p.y + R
   }
   // Lone member: a plain circle (no grid needed).
-  if (n === 1) {
+  if (n === 1 && !square) {
     const p = points[0]
     const R = p.r + pad
     const ring: number[] = []
@@ -342,7 +403,13 @@ export function loopOutline(points: LoopPoint[], opts: OutlineOptions): number[]
   y0 -= margin
   x1 += margin
   y1 += margin
-  const cell = Math.max(minR * 0.45, Math.max(x1 - x0, y1 - y0) / maxCells, 0.5)
+  // Thin waists need a finer grid or the marching squares lose the thread.
+  const thinnest = waist == null ? minR : Math.max(minR * 0.1, minR * 1.1 * waist)
+  const cell = Math.max(
+    Math.min(minR * (square ? 0.25 : 0.45), thinnest * 0.8),
+    Math.max(x1 - x0, y1 - y0) / maxCells,
+    0.5
+  )
   const nx = Math.ceil((x1 - x0) / cell) + 2
   const ny = Math.ceil((y1 - y0) / cell) + 2
   const field = new Float32Array(nx * ny).fill(1e9)
@@ -372,12 +439,33 @@ export function loopOutline(points: LoopPoint[], opts: OutlineOptions): number[]
 
   for (const p of points) {
     const R = p.r + pad
-    splat(p.x - R, p.y - R, p.x + R, p.y + R, (x, y) => Math.hypot(x - p.x, y - p.y) - R)
+    if (square) {
+      const rc = R * 0.3 // corner rounding of each member's box
+      splat(p.x - R, p.y - R, p.x + R, p.y + R, (x, y) => roundBox(x - p.x, y - p.y, R, R, rc))
+    } else splat(p.x - R, p.y - R, p.x + R, p.y + R, (x, y) => Math.hypot(x - p.x, y - p.y) - R)
   }
   for (const [a, b] of spanningTree(points)) {
     const A = points[a],
       B = points[b]
-    const rb = Math.min(A.r, B.r) * 0.5 + pad * bridgeK
+    const rb =
+      waist == null
+        ? Math.min(A.r, B.r) * 0.5 + pad * bridgeK
+        : Math.max(cell * 0.7, (Math.min(A.r, B.r) + pad) * 1.1 * waist)
+    if (square) {
+      // elbow connector: down from A to the midline, across, down to B
+      const my = (A.y + B.y) / 2
+      const bar = (ax: number, ay: number, bx: number, by: number) => {
+        const cx = (ax + bx) / 2,
+          cy = (ay + by) / 2
+        const hx = Math.abs(bx - ax) / 2 + rb,
+          hy = Math.abs(by - ay) / 2 + rb
+        splat(cx - hx, cy - hy, cx + hx, cy + hy, (x, y) => roundBox(x - cx, y - cy, hx, hy, 0))
+      }
+      bar(A.x, A.y, A.x, my)
+      bar(A.x, my, B.x, my)
+      bar(B.x, my, B.x, B.y)
+      continue
+    }
     const dx = B.x - A.x,
       dy = B.y - A.y
     const L2 = dx * dx + dy * dy || 1

@@ -14,7 +14,12 @@ import { defaultNameLabel } from '../../../lib/dataLabels'
 import { RING_LABELS, OUTSIDERS_LABEL } from '../spotlightLayout'
 import { popRing } from './popAnim.js'
 import { FamilyLoopsDrawer } from './familyLoopsDraw.js'
+import { TagClusterDrawer } from './tagClusterDraw.js'
 import { drawUnderline } from '../../auras/underlineDraw.js'
+import { AnomalyDrawer } from '../../anomalies/anomalyDraw.js'
+import { FanGuidesDrawer } from './fanGuidesDraw.js'
+import { LinkShapeDrawer } from './linkShapeDraw.js'
+import { LabelFader, fadeShift } from './labelFade.js'
 
 // The pure layout modules (familyTreeLayout, guideLines, layout3D, spotlight)
 // emit stable English guide labels ('Gen 3', 'New Gen', 'Now · 1990', ring
@@ -68,7 +73,22 @@ export class TextGuideOverlay {
     // Focus pane → Family loops (see familyLoopsDraw.js); `wantsFrame` asks the
     // renderer for another frame while loops animate / fade.
     this.loops = new FamilyLoopsDrawer()
+    // Tag-strip clusters: a membrane per active tag (tagClusterDraw.js).
+    this.clusters = new TagClusterDrawer()
+    // Anomalies (special statuses) around their people — anomalyDraw.js.
+    this.anomalies = new AnomalyDrawer()
+    // Break points on links (Shape mode) — linkShapeDraw.js.
+    this.shapes = new LinkShapeDrawer()
+    // The Fan layout's plate (arcs, wedges, generation names) — fanGuidesDraw.js.
+    this.fan = new FanGuidesDrawer()
+    // Trait timeframes: as-of names (opts.labelOf) cross-fade — labelFade.js.
+    this.labelFade = new LabelFader()
     this.wantsFrame = false
+  }
+
+  /** The anomaly under a screen point (last frame's shapes), or null. */
+  anomalyAt(x, y) {
+    return this.anomalies.anomalyAt(x, y)
   }
 
   /** The family loop under a screen point (smallest wins), or null. */
@@ -178,6 +198,9 @@ export class TextGuideOverlay {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.clearRect(0, 0, this.w, this.h)
 
+    // ---- graph lanes: column stripes + the lane a drop lands in (bottom) ----
+    if (opts.lanes) this._drawLanes(opts.lanes)
+
     // ---- the chronicle on the Birth layout: era bands + event markers ----
     if (opts.chronicle) this._drawChronicle(opts.chronicle)
 
@@ -230,13 +253,17 @@ export class TextGuideOverlay {
       }
       ctx.restore()
     }
+    // A year label within a line-height of the "Now" label would print over it —
+    // the Now line wins and the guide keeps only its line.
+    const nowSy = this.currentYear ? worldToScreen(x1, this.currentYear.y, t).y : null
     for (const g of this.guides) {
       const isYear = g.kind === 'year'
       // Adaptive subdivisions (minor year lines) sit back behind the majors.
       ctx.globalAlpha = (g.opacity ?? 1) * (g.minor ? 0.55 : 1)
+      const crowded = isYear && nowSy != null && Math.abs(worldToScreen(x1, g.y, t).y - nowSy) < 14
       drawGuide(
         g.y,
-        g.label,
+        crowded ? null : g.label,
         isYear ? c.yearStroke : c.genStroke,
         isYear ? c.yearFill : c.genFill,
         isYear ? (g.minor ? [3, 5] : [6, 4]) : [8, 5],
@@ -257,7 +284,16 @@ export class TextGuideOverlay {
     }
 
     // ---- family loops (under names, pops and pills) ----
+    // ---- tag-cluster membranes (under the family loops) ----
+    const clustersBusy = this.clusters.draw(ctx, opts.tagClusters || null, t, this.w, this.h)
     this.wantsFrame = this.loops.draw(ctx, opts.familyLoops || null, t, this.w, this.h)
+    if (clustersBusy) this.wantsFrame = true
+
+    // ---- anomalies: special statuses (under names, over the loops) ----
+    if (this.anomalies.draw(ctx, opts.anomalies || null, this.w, this.h)) this.wantsFrame = true
+
+    // ---- Fan layout: the genealogy plate under everything else ----
+    if (opts.fan && this.fan.draw(ctx, opts.fan, t, this.w, this.h)) this.wantsFrame = true
 
     // ---- node labels (screen space, culled + LOD) ----
     // ---- Spotlight layout: the stage light, ring guides, the lead's halo ----
@@ -266,7 +302,9 @@ export class TextGuideOverlay {
     // ---- newcomers: a ripple ring as each one pops in (under the names) ----
     if (opts.pops?.length) this._drawPops(opts, c)
 
+    this.labelFade.begin()
     if (opts.showLabels) this._drawLabels(opts, c)
+    if (this.labelFade.busy) this.wantsFrame = true
     if (opts.peek?.length) this._drawPeek(opts, c)
 
     // ---- kinship lens: the reveal ripple + kin-name pills above nodes ----
@@ -274,6 +312,9 @@ export class TextGuideOverlay {
 
     // ---- bezier edit handles (on top of everything) ----
     if (opts.curveHandles) this._drawCurveHandles(opts.curveHandles, c)
+    // ---- link break points: handles, snap guides, the ghost "+" (on top) ----
+    if (opts.linkShape && this.shapes.draw(ctx, opts.linkShape, t, c, this.ink))
+      this.wantsFrame = true
   }
 
   // opts.pops: [{ n, k }] — k = ring progress 0..1 (popAnim.popRing). The ring
@@ -360,6 +401,21 @@ export class TextGuideOverlay {
       : `600 ${fontPx}px system-ui, sans-serif`
     const spaced = chart && 'letterSpacing' in ctx
     if (spaced) ctx.letterSpacing = `${(fontPx * 0.06).toFixed(2)}px`
+    // Over a background picture (graph/background) names get a theme halo and
+    // a firmer ink, so they read on any photo or map. Drawn with the labels on
+    // the renderer's on-demand frames — no loop of its own.
+    const halo = this.labelHalo
+      ? this.light
+        ? 'rgba(255,255,255,0.9)'
+        : 'rgba(10,12,18,0.86)'
+      : null
+    const nameInk = halo ? (this.light ? '#232838' : '#f3f4fb') : c.name
+    const ageInk = halo ? (this.light ? '#4a5068' : 'rgba(214,218,236,0.95)') : c.age
+    if (halo) {
+      ctx.lineJoin = 'round'
+      ctx.lineWidth = Math.max(2.5, fontPx * 0.36)
+      ctx.strokeStyle = halo
+    }
     const occ = this._occluder(opts)
     for (const n of opts.nodes) {
       const s = worldToScreen(n.x, n.y, t)
@@ -379,58 +435,79 @@ export class TextGuideOverlay {
         : s.y + shapeLabelDrop(gs.nodeShape, r) * t.k * ps
       // The trait system composes the full node label (name-slot words + any
       // "show in graph" values); pre-trait nodes fall back to the first name.
-      const first = n.graph_label ?? (n.name ? n.name.split(' ')[0] : '')
-      if (occ) {
-        ctx.font = nameFont
-        op *= this._labelVisibility(occ, first, s, y, fontPx, ps)
-      }
-      if (ps !== 1) {
-        ctx.save()
-        ctx.translate(s.x, y)
-        ctx.scale(ps, ps)
-        ctx.translate(-s.x, -y)
-      }
-      ctx.globalAlpha = op
-      ctx.font = nameFont
-      ctx.fillStyle = opts.selectedId === n.id ? c.sel : c.name
-      const age = opts.showAge && opts.ageOf ? opts.ageOf(n) : null
-      // An aura's name underline sits under the name (not the age), drawn
-      // first so the letters' descenders stay on top of it.
-      const ul = opts.underlineOf ? opts.underlineOf(n) : null
-      if (age != null) {
-        // Center the name + age pair as one unit under the node.
-        const nameW = ctx.measureText(first).width
-        ctx.font = ageFont
-        const ageW = ctx.measureText(String(age)).width
-        const gap = 4 * t.k
-        const x0 = s.x - (nameW + gap + ageW) / 2
-        if (ul) drawUnderline(ctx, ul, x0, x0 + nameW, y, fontPx, opts.auraTime || 0, op)
-        ctx.globalAlpha = op
-        ctx.textAlign = 'left'
-        ctx.font = nameFont
-        ctx.fillText(first, x0, y)
-        ctx.font = ageFont
-        ctx.fillStyle = c.age
-        ctx.fillText(String(age), x0 + nameW + gap, y)
-        ctx.textAlign = 'center'
-      } else {
-        if (ul) {
-          const nameW = ctx.measureText(first).width
-          drawUnderline(
-            ctx,
-            ul,
-            s.x - nameW / 2,
-            s.x + nameW / 2,
-            y,
-            fontPx,
-            opts.auraTime || 0,
-            op
-          )
-          ctx.globalAlpha = op
+      // Under time travel a temporal trait gives the as-of label (labelOf),
+      // cross-fading from the old one: two passes while it fades.
+      const lab = this.labelFade.resolve(
+        n.id,
+        n.graph_label ?? (n.name ? n.name.split(' ')[0] : ''),
+        opts.labelOf ? opts.labelOf(n) : null
+      )
+      const op0 = op
+      const sx0 = s.x
+      for (let pass = typeof lab === 'string' ? 1 : 0; pass < 2; pass++) {
+        const first = typeof lab === 'string' ? lab : pass ? lab.text : lab.prev
+        op = typeof lab === 'string' ? op0 : op0 * (pass ? lab.k : 1 - lab.k)
+        if (typeof lab !== 'string') {
+          // both texts share a left edge, so "Name · " stays put while the
+          // changed words cross-fade
+          ctx.font = nameFont
+          s.x = sx0 + fadeShift(ctx, lab, pass) * ps
         }
-        ctx.fillText(first, s.x, y)
+        if (occ) {
+          ctx.font = nameFont
+          op *= this._labelVisibility(occ, first, s, y, fontPx, ps)
+        }
+        if (ps !== 1) {
+          ctx.save()
+          ctx.translate(s.x, y)
+          ctx.scale(ps, ps)
+          ctx.translate(-s.x, -y)
+        }
+        ctx.globalAlpha = op
+        ctx.font = nameFont
+        ctx.fillStyle = opts.selectedId === n.id ? c.sel : nameInk
+        const age = opts.showAge && opts.ageOf ? opts.ageOf(n) : null
+        // An aura's name underline sits under the name (not the age), drawn
+        // first so the letters' descenders stay on top of it.
+        const ul = opts.underlineOf ? opts.underlineOf(n) : null
+        if (age != null) {
+          // Center the name + age pair as one unit under the node.
+          const nameW = ctx.measureText(first).width
+          ctx.font = ageFont
+          const ageW = ctx.measureText(String(age)).width
+          const gap = 4 * t.k
+          const x0 = s.x - (nameW + gap + ageW) / 2
+          if (ul) drawUnderline(ctx, ul, x0, x0 + nameW, y, fontPx, opts.auraTime || 0, op)
+          ctx.globalAlpha = op
+          ctx.textAlign = 'left'
+          ctx.font = nameFont
+          if (halo) ctx.strokeText(first, x0, y)
+          ctx.fillText(first, x0, y)
+          ctx.font = ageFont
+          ctx.fillStyle = ageInk
+          if (halo) ctx.strokeText(String(age), x0 + nameW + gap, y)
+          ctx.fillText(String(age), x0 + nameW + gap, y)
+          ctx.textAlign = 'center'
+        } else {
+          if (ul) {
+            const nameW = ctx.measureText(first).width
+            drawUnderline(
+              ctx,
+              ul,
+              s.x - nameW / 2,
+              s.x + nameW / 2,
+              y,
+              fontPx,
+              opts.auraTime || 0,
+              op
+            )
+            ctx.globalAlpha = op
+          }
+          if (halo) ctx.strokeText(first, s.x, y)
+          ctx.fillText(first, s.x, y)
+        }
+        if (ps !== 1) ctx.restore()
       }
-      if (ps !== 1) ctx.restore()
     }
     ctx.globalAlpha = 1
     if (spaced) ctx.letterSpacing = '0px'
@@ -503,38 +580,52 @@ export class TextGuideOverlay {
       const y = shapeLabelAbove(gs.nodeShape)
         ? s.y - (shapeLabelRise(gs.nodeShape, r) * t.k + fontPx * 0.12) * ps
         : s.y + ((shapeLabelDrop(gs.nodeShape, r) - 2) * t.k + fontPx * 0.7) * ps
-      const first = n.graph_label ?? (n.name ? n.name.split(' ')[0] : '')
-      const age = opts.showAge && opts.ageOf ? opts.ageOf(n) : null
-      const devPx = fontPx * ps * dpr
-      const sp = this._inkSprite(first, age, devPx, opts.selectedId === n.id, c, gapRatio)
-      if (!sp) {
-        // Very large text (deep zoom, a handful of labels): draw it directly.
-        if (occ) op *= this._coveredFactor(occ, null, first, s, y, fontPx, ps)
-        const ulD = opts.underlineOf ? opts.underlineOf(n) : null
-        this._drawInkLabelDirect(
-          first,
-          age,
-          s.x,
-          y,
-          fontPx,
-          ps,
-          op,
-          opts.selectedId === n.id,
-          c,
-          ulD,
-          opts.auraTime || 0
-        )
-        continue
+      const lab = this.labelFade.resolve(
+        n.id,
+        n.graph_label ?? (n.name ? n.name.split(' ')[0] : ''),
+        opts.labelOf ? opts.labelOf(n) : null
+      )
+      const op0 = op
+      const sx0 = s.x
+      for (let pass = typeof lab === 'string' ? 1 : 0; pass < 2; pass++) {
+        const first = typeof lab === 'string' ? lab : pass ? lab.text : lab.prev
+        op = typeof lab === 'string' ? op0 : op0 * (pass ? lab.k : 1 - lab.k)
+        if (typeof lab !== 'string') {
+          ctx.font = `${fontPx.toFixed(1)}px ${INK_FONTS.kai}`
+          s.x = sx0 + fadeShift(ctx, lab, pass) * ps
+        }
+        const age = opts.showAge && opts.ageOf ? opts.ageOf(n) : null
+        const devPx = fontPx * ps * dpr
+        const sp = this._inkSprite(first, age, devPx, opts.selectedId === n.id, c, gapRatio)
+        if (!sp) {
+          // Very large text (deep zoom, a handful of labels): draw it directly.
+          if (occ) op *= this._coveredFactor(occ, null, first, s, y, fontPx, ps)
+          const ulD = opts.underlineOf ? opts.underlineOf(n) : null
+          this._drawInkLabelDirect(
+            first,
+            age,
+            s.x,
+            y,
+            fontPx,
+            ps,
+            op,
+            opts.selectedId === n.id,
+            c,
+            ulD,
+            opts.auraTime || 0
+          )
+          continue
+        }
+        const k = devPx / sp.B / dpr // sprite device px -> CSS px at this label's size
+        if (occ) op *= this._coveredFactor(occ, sp.nameW * k, first, s, y, fontPx, ps)
+        const ul = opts.underlineOf ? opts.underlineOf(n) : null
+        if (ul) {
+          const nx = s.x + (sp.pad - sp.ax) * k
+          drawUnderline(ctx, ul, nx, nx + sp.nameW * k, y, fontPx * ps, opts.auraTime || 0, op)
+        }
+        ctx.globalAlpha = op
+        ctx.drawImage(sp.canvas, s.x - sp.ax * k, y - sp.ay * k, sp.w * k, sp.h * k)
       }
-      const k = devPx / sp.B / dpr // sprite device px -> CSS px at this label's size
-      if (occ) op *= this._coveredFactor(occ, sp.nameW * k, first, s, y, fontPx, ps)
-      const ul = opts.underlineOf ? opts.underlineOf(n) : null
-      if (ul) {
-        const nx = s.x + (sp.pad - sp.ax) * k
-        drawUnderline(ctx, ul, nx, nx + sp.nameW * k, y, fontPx * ps, opts.auraTime || 0, op)
-      }
-      ctx.globalAlpha = op
-      ctx.drawImage(sp.canvas, s.x - sp.ax * k, y - sp.ay * k, sp.w * k, sp.h * k)
     }
     ctx.globalAlpha = 1
   }
@@ -830,6 +921,67 @@ export class TextGuideOverlay {
       if (i === 0) ctx.moveTo(p.x, p.y)
       else ctx.lineTo(p.x, p.y)
     }
+  }
+
+  // Graph lanes (useGraphLanes.overlay): faint alternating column bands in
+  // world space — projected corner by corner, so they lie on the board under
+  // the tilt — brighter while a drag is on, the target lane lit in the accent
+  // with a caret on the side that opens (insert = a bold full-height bar).
+  _drawLanes(l) {
+    const ctx = this.ctx,
+      t = this.transform
+    const ink = this.light ? '0,0,0' : '255,255,255'
+    const acc = this._acc?.rgb || '108, 142, 245'
+    const half = l.w / 2
+    const quad = (x0, x1) => {
+      const a = worldToScreen(x0, l.y0, t),
+        b = worldToScreen(x1, l.y0, t),
+        c = worldToScreen(x1, l.y1, t),
+        d = worldToScreen(x0, l.y1, t)
+      const minX = Math.min(a.x, b.x, c.x, d.x),
+        maxX = Math.max(a.x, b.x, c.x, d.x)
+      if (maxX < -4 || minX > this.w + 4) return null
+      return [a, b, c, d]
+    }
+    const fill = (q) => {
+      ctx.beginPath()
+      ctx.moveTo(q[0].x, q[0].y)
+      for (let i = 1; i < 4; i++) ctx.lineTo(q[i].x, q[i].y)
+      ctx.closePath()
+      ctx.fill()
+    }
+    ctx.save()
+    // Too thin on screen to read as columns: skip the stripes (keep the target).
+    const shown = Math.abs(worldToScreen(l.w, l.y0, t).x - worldToScreen(0, l.y0, t).x) >= 6
+    if (shown && l.hi - l.lo < 4000) {
+      ctx.fillStyle = `rgba(${ink},${l.dragging ? (this.light ? 0.05 : 0.045) : this.light ? 0.03 : 0.028})`
+      for (let k = l.lo; k <= l.hi; k++) {
+        if (k & 1) continue // every other lane: the gaps read as the rest
+        const q = quad(k * l.w - half, k * l.w + half)
+        if (q) fill(q)
+      }
+    }
+    if (l.target) {
+      const k = l.target.lane
+      const q = quad(k * l.w - half, k * l.w + half)
+      if (q) {
+        ctx.fillStyle = `rgba(${acc},${this.light ? 0.12 : 0.14})`
+        fill(q)
+        // The caret: the edge the incoming person slides in at.
+        const edge = l.target.dir > 0 ? k * l.w - half : k * l.w + half
+        const s0 = worldToScreen(edge, l.y0, t),
+          s1 = worldToScreen(edge, l.y1, t)
+        ctx.strokeStyle = `rgba(${acc},${l.target.insert ? 0.95 : 0.6})`
+        ctx.lineWidth = l.target.insert ? 3 : 1.5
+        ctx.setLineDash(l.target.insert ? [] : [6, 5])
+        ctx.beginPath()
+        ctx.moveTo(s0.x, s0.y)
+        ctx.lineTo(s1.x, s1.y)
+        ctx.stroke()
+        ctx.setLineDash([])
+      }
+    }
+    ctx.restore()
   }
 
   _drawSpotlight(sp, opts = {}) {

@@ -61,7 +61,7 @@ export function drawCurrentYearLine(ctx, ageInfo, year, animate = true) {
 
   const { minYear, maxYear, padding, usableHeight } = ageInfo
   const y = padding + ((year - minYear) / (maxYear - minYear || 1)) * usableHeight
-  const label = `Now · ${year}`
+  const label = `Now · ${guideCal ? guideCal.label(year) : year}`
 
   if (ctx.currentYearTimer) {
     ctx.currentYearTimer.stop()
@@ -146,6 +146,19 @@ export function removeGuides(ctx) {
 const YEAR_STEPS = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000]
 const MIN_GUIDE_SPACING_PX = 44
 
+// The project's display calendar (store.axisCalendar: { key, rev, ticks, label })
+// or null = Gregorian years. With one set, the guides sit on that calendar's
+// year multiples and read "1200 AF" — the layout itself never moves (births
+// already sit on the shared ordinal axis).
+let guideCal = null
+/** Swap the labeller; true when it changed (callers then re-derive the guides). */
+export function setGuideCalendar(ac) {
+  const next = ac || null
+  const same = (guideCal?.key ?? null) === (next?.key ?? null) && guideCal?.rev === next?.rev
+  guideCal = next
+  return !same
+}
+
 /** Smallest nice interval whose on-screen spacing clears MIN_GUIDE_SPACING_PX. */
 export function pickYearInterval(info, transform) {
   const k = transform?.k ?? 1
@@ -169,6 +182,10 @@ export function updateAdaptiveYearGuides(ctx, force = false) {
   const ov = overlay(ctx)
   const info = ctx.yearGuideCtx
   if (!ov || !info) return
+  if (guideCal) {
+    calendarGuides(ctx, ov, info, force)
+    return
+  }
   const interval = pickYearInterval(info, ctx.transform)
   if (!force && interval === info.interval) return
   info.interval = interval
@@ -191,6 +208,28 @@ export function updateAdaptiveYearGuides(ctx, force = false) {
   }
   ov.guides = guides
   fadeInGuides(ctx, guides)
+}
+
+/** The Birth axis in a custom display calendar: its own year multiples. */
+function calendarGuides(ctx, ov, info, force) {
+  const k = ctx.transform?.k ?? 1
+  const sy = ctx.transform?.sy ?? 1
+  const range = Math.max(1e-6, info.maxYear - info.minYear)
+  const pxPerYear = (info.usableHeight / range) * k * sy
+  const res = guideCal.ticks(info.minYear, info.maxYear, pxPerYear, MIN_GUIDE_SPACING_PX)
+  const sig = `${guideCal.key}:${guideCal.rev}:${res.step}`
+  if (!force && sig === info.interval) return
+  info.interval = sig
+  const keep = new Map((ov.guides || []).map((g) => [g.label, g.opacity ?? 0]))
+  const major = res.step * (/^5/.test(String(res.step)) ? 4 : 5)
+  ov.guides = res.ords.map((o, i) => ({
+    y: info.padding + ((o - info.minYear) / range) * info.usableHeight,
+    label: res.labels[i],
+    kind: 'year',
+    minor: Math.abs(Math.round(res.years[i])) % major !== 0,
+    opacity: force ? 0 : (keep.get(res.labels[i]) ?? 0)
+  }))
+  fadeInGuides(ctx, ov.guides)
 }
 
 export function drawGenGuides(ctx, genInfo) {

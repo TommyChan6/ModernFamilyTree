@@ -16,6 +16,14 @@ import {
   nowStr
 } from '../../../../shared/dbCore'
 import { PUBLIC_CHANNELS, resolveSession, unwrapRequest } from '../../../../shared/auth'
+import {
+  mediaObjectUrl,
+  pickMediaFiles,
+  releaseObjectUrl,
+  removeMediaFile,
+  stageFile,
+  storeMediaFile
+} from './mediaStore'
 
 // Browser-local backend: the same shared data core the Electron main process
 // runs (src/shared/dbCore.ts), persisted to IndexedDB instead of a file on
@@ -62,6 +70,9 @@ const env: Env = {
   nowStr,
   storeImageFile: (srcPath) => srcPath, // already a data: URL — store as-is
   removeImageFile: () => {}, // nothing external to delete
+  // Media attachments: Blobs in their own IndexedDB store (mediaStore.ts).
+  storeMediaFile,
+  removeMediaFile,
   // Simulated checkout in dev (`npm run dev:web`) or when explicitly opted in;
   // a production build refuses checkout until a real provider is wired
   // (docs/MONETIZATION.md).
@@ -240,6 +251,9 @@ export const localBackend: ApiBackend = {
       if (channel === 'images:openDialog') {
         return { success: true, data: await pickImageAsDataUrl() }
       }
+      if (channel === 'media:openDialog') {
+        return { success: true, data: await pickMediaFiles() }
+      }
       if (channel === 'images:bytes') {
         const { filePath } = (data || {}) as { filePath?: string }
         if (!filePath) return { success: false, error: 'missing' }
@@ -265,5 +279,8 @@ export const localBackend: ApiBackend = {
       return { success: false, error: err instanceof Error ? err.message : String(err) }
     }
   },
-  getImageUrl: (ref) => ref || null
+  getImageUrl: (ref) => ref || null,
+  getMediaUrl: (ref) => mediaObjectUrl(ref),
+  releaseMediaUrl: (ref) => releaseObjectUrl(ref),
+  stageMediaFile: (file) => stageFile(file)
 }

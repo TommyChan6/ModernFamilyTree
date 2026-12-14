@@ -6,6 +6,7 @@
 // math and the CSS grid can never disagree about card size or spacing.
 
 import { toOrdinal } from '../../../../shared/calendarMath'
+import { physicalAgeFor } from '../../lib/physicalAges'
 
 export const CARD_W = 210 // card width (px) — A4 short edge (210mm) at 1px/mm
 export const CARD_H = 297 // card height (px) — A4 long edge (297mm): portrait A4 aspect
@@ -104,6 +105,9 @@ export function isDeceased(p, refYear) {
 // Age at the reference year, capped at the death date; null when unknown or
 // nonsensical (birth after the reference year).
 export function ageOf(p, refYear) {
+  // A body on its own clock (time travel, stasis, the undying): physical age.
+  const phys = physicalAgeFor(p.id, refYear)
+  if (phys !== undefined) return phys
   const birth = toOrdinal(p.birth)
   if (birth == null) return null
   const death = toOrdinal(p.death)

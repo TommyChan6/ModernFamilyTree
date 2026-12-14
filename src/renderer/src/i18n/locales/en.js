@@ -3,6 +3,440 @@ import docs from './docs/en.js'
 
 export default {
   docs,
+  // Custom calendars (shared/calendars.ts, components/calendars/)
+  calendars: {
+    gregorian: 'Gregorian',
+    menu: 'Calendars…',
+    menuHint: 'Your world’s own calendars, and which one dates are shown in',
+    palette: {
+      keywords: 'calendar months eras year reckoning fantasy lunar'
+    },
+    plural: '{unit}s',
+    units: {
+      year: 'year',
+      month: 'month',
+      day: 'day'
+    },
+    input: {
+      calendar: 'Calendar',
+      year: 'Year ({unit})',
+      era: 'Era',
+      month: 'Month ({unit})',
+      day: 'Day ({unit})',
+      unknown: 'This date uses a calendar that no longer exists — shown as raw numbers',
+      calendarIs: 'Calendar: {name}',
+      gregShort: 'Greg.'
+    },
+    switch: {
+      label: 'Show dates in'
+    },
+    editor: {
+      title: 'Calendars',
+      tagline: 'Give your world its own way of counting time.',
+      close: 'Close calendars',
+      list: 'Calendars in this project',
+      displayBadge: 'Shown',
+      new: 'New calendar',
+      presetLead: 'Start from a ready-made reckoning or a blank one — everything stays editable.',
+      gregNote:
+        'The everyday calendar, built in. Every other calendar is anchored to it, so dates in different calendars still sort, age and line up on the Timeline.',
+      useForDisplay: 'Show this project’s dates in this calendar',
+      todayInWorld: 'Today in your world',
+      todayFromEarth: 'Converted from today’s date — set your story’s present below',
+      tryDate: 'Try a date',
+      yearBegins: '{year} begins on',
+      delete: 'Delete',
+      revert: 'Revert',
+      save: 'Save',
+      discardTitle: 'Discard your changes?',
+      discardBody: 'The calendar keeps its last saved shape.',
+      discard: 'Discard',
+      created: 'Created “{name}”',
+      saved: 'Calendar saved',
+      saveFailed: 'Couldn’t save the calendar'
+    },
+    field: {
+      name: 'Name',
+      unit: {
+        year: 'A year is called',
+        month: 'A month is called',
+        day: 'A day is called'
+      },
+      months: '{unit} of the year',
+      yearLength: '{n} {unit} a year',
+      monthName: 'Name of month {n}',
+      monthDays: 'Days in month {n}',
+      intercalary: 'Festival days outside the months',
+      moveUp: 'Move up',
+      remove: 'Remove',
+      addMonth: 'Add a {unit}',
+      leap: 'Leap years',
+      leapEvery: 'Every',
+      leapEveryLabel: 'Leap year every N years',
+      leapYears: '{unit},',
+      leapMonth: 'Which month grows',
+      leapGains: 'gains',
+      leapDays: 'Extra days',
+      eras: 'Eras',
+      erasHint:
+        'A counting-down era numbers years backwards from its start (1 BL is the year before 1 AL).',
+      eraLabel: 'Mark',
+      eraName: 'Era name',
+      eraStart: 'Year 1 is',
+      eraDirection: 'Direction',
+      countsUp: 'Counts up',
+      countsDown: 'Counts down',
+      addEra: 'Add an era',
+      eraLabelDefault: 'E',
+      anchor: 'Anchor to the Gregorian calendar',
+      anchorYear: '{unit}',
+      anchorYearLabel: 'Anchored year',
+      anchorBegan: 'began on',
+      gYear: 'Gregorian year',
+      gMonth: 'Gregorian month',
+      gDay: 'Gregorian day',
+      anchorHint:
+        'The anchor lets mixed projects convert between calendars. Any date works — pick one that fits your story.',
+      format: 'How dates read',
+      order: 'Order',
+      orders: {
+        dmy: 'Day Month Year',
+        mdy: 'Month Day, Year',
+        ymd: 'Year, Month Day'
+      },
+      monthStyle: 'Months as',
+      monthStyles: {
+        name: 'Names',
+        number: 'Numbers'
+      },
+      today: 'Today in your world',
+      clearToday: 'Use today’s date'
+    },
+    delete: {
+      title: 'Delete “{name}”?',
+      body: 'No date uses this calendar.',
+      inUse:
+        '{n} dates or traits still use it. They’ll be converted to Gregorian — the same days, just counted differently.',
+      convert: 'Convert and delete',
+      confirm: 'Delete',
+      done: 'Deleted “{name}”',
+      doneConverted: 'Deleted “{name}” — {n} dates converted to Gregorian'
+    },
+    presets: {
+      'twelve-moons': {
+        name: 'Twelve-Moon Reckoning',
+        desc: '360 days: twelve moons of thirty. Counts from the Founding (AF), backwards before it (BF).',
+        units: {
+          year: 'year',
+          month: 'moon',
+          day: 'day'
+        },
+        months: [
+          'Deepfrost',
+          'Thawing',
+          'Seedtide',
+          'Rainmoon',
+          'Blossom',
+          'Highsun',
+          'Haymoon',
+          'Harvest',
+          'Mistfall',
+          'Leafdrop',
+          'Embermoon',
+          'Longnight'
+        ],
+        eras: [
+          {
+            label: 'AF',
+            name: 'After the Founding'
+          },
+          {
+            label: 'BF',
+            name: 'Before the Founding'
+          }
+        ]
+      },
+      'thirteen-tides': {
+        name: 'Thirteen Tides',
+        desc: 'A lunar year of thirteen 28-night tides and a Still Day; a second Still Day every fourth year.',
+        units: {
+          year: 'year',
+          month: 'tide',
+          day: 'night'
+        },
+        months: [
+          'Wolf Tide',
+          'Snow Tide',
+          'Hollow Tide',
+          'Seed Tide',
+          'Hare Tide',
+          'Bloom Tide',
+          'Honey Tide',
+          'Hay Tide',
+          'Grain Tide',
+          'Fruit Tide',
+          'Hunter Tide',
+          'Frost Tide',
+          'Cold Tide',
+          'Still Day'
+        ],
+        eras: []
+      },
+      'hearth-reckoning': {
+        name: 'Hearth Reckoning',
+        desc: 'Twelve 30-day months with five festival days outside them; Midyear gains a day every fourth year.',
+        units: {
+          year: 'year',
+          month: 'month',
+          day: 'day'
+        },
+        months: [
+          'Firstyule',
+          'Morrowfrost',
+          'Sleetmonth',
+          'Greening',
+          'Sowing',
+          'Brightleaf',
+          'Fairing',
+          'Midyear Days',
+          'Haysel',
+          'Sheafing',
+          'Applefall',
+          'Smokemonth',
+          'Gloaming',
+          'Hearthfast',
+          'Lastyule'
+        ],
+        eras: [
+          {
+            label: 'HR',
+            name: 'Hearth Reckoning'
+          }
+        ]
+      },
+      'standard-cycle': {
+        name: 'Standard Cycle',
+        desc: 'Sci-fi: 400-rotation cycles in ten phases, counted from Landfall (AL), backwards before it (BL).',
+        units: {
+          year: 'cycle',
+          month: 'phase',
+          day: 'rotation'
+        },
+        months: [
+          'Ignis',
+          'Aqua',
+          'Terra',
+          'Ventus',
+          'Lux',
+          'Umbra',
+          'Ferrum',
+          'Vitrum',
+          'Sal',
+          'Nox'
+        ],
+        eras: [
+          {
+            label: 'AL',
+            name: 'After Landfall'
+          },
+          {
+            label: 'BL',
+            name: 'Before Landfall'
+          }
+        ]
+      },
+      blank: {
+        name: 'New calendar',
+        desc: 'Twelve months of thirty days — shape it from scratch.',
+        month: 'Month {n}'
+      }
+    }
+  },
+  // Sources & confidence — citations on traits and bonds, the Sources library,
+  // the graph's Certainty lens
+  sources: {
+    kind: {
+      document: 'Document',
+      census: 'Census',
+      church: 'Church record',
+      civil: 'Civil record',
+      letter: 'Letter',
+      interview: 'Interview',
+      website: 'Website',
+      book: 'Book',
+      photo: 'Photograph',
+      oral: 'Oral history',
+      canon: 'Canon',
+      other: 'Other'
+    },
+    conf: {
+      certain: 'Certain',
+      certainHint: 'Proven or simply not in doubt — drawn solid',
+      probable: 'Probable',
+      probableHint: 'Most likely true — drawn finely dotted',
+      possible: 'Possible',
+      possibleHint: 'Could be true — drawn with wider dots',
+      speculative: 'Speculative',
+      speculativeHint: 'A guess or a family legend — drawn as a faint stipple'
+    },
+    rel: {
+      primary: 'Primary',
+      secondary: 'Secondary',
+      derivative: 'Derivative',
+      none: 'Not rated',
+      primaryHint: 'Made at the time by someone who was there',
+      secondaryHint: 'Written later, or by someone told about it',
+      derivativeHint: 'A copy, index or transcription of another source'
+    },
+    field: {
+      title: 'Title',
+      titlePh: 'e.g. 1881 census, Bergen',
+      kind: 'Kind',
+      author: 'Author',
+      date: 'Date',
+      datePh: 'e.g. 1881 or 3 April 1881',
+      repository: 'Held at',
+      repositoryPh: 'Archive, library or collection',
+      url: 'Link',
+      reliability: 'Reliability',
+      note: 'Note',
+      notePh: 'What it says, page or folio, how you found it…'
+    },
+    control: {
+      aria: 'Sources and confidence for {what}',
+      thisValue: 'this value',
+      title: 'Sources and confidence',
+      confidence: 'How sure?',
+      sources: 'Cited sources',
+      search: 'Find a source',
+      noMatch: 'No source matches',
+      none: 'No sources yet — add one below',
+      newPh: 'New source title',
+      add: 'Add and cite',
+      new: 'New source',
+      citedN: 'Cited by {n} source(s)',
+      cite: 'Cite a source'
+    },
+    library: {
+      title: 'Sources',
+      tagline: 'Where every fact came from',
+      open: 'Open the Sources library',
+      close: 'Close the Sources library',
+      search: 'Search sources',
+      new: 'New source',
+      noMatch: 'No source matches your search',
+      empty: 'No sources yet. Add the documents, records and stories your facts come from.',
+      delete: 'Delete source',
+      visit: 'Open link',
+      revert: 'Revert',
+      save: 'Save',
+      create: 'Create source',
+      citedBy: 'Cited by',
+      citedNone: 'Nothing cites this source yet.',
+      andMore: 'and {n} more',
+      pick: 'Pick a source to see where it is cited.',
+      why: 'Cite sources from any trait or relationship: the quote-mark button beside it.',
+      deleteTitle: 'Delete “{title}”?',
+      deleteUsed: 'It is cited {n} time(s). Those citations are removed; the facts stay.',
+      deleteUnused: 'Nothing cites it.',
+      deleted: 'Deleted “{title}”'
+    },
+    profile: {
+      title: 'Sources'
+    },
+    lens: {
+      name: 'Certainty',
+      on: 'Show the Certainty lens',
+      off: 'Hide the Certainty lens',
+      hint: 'Solid facts stay crisp; uncertain bonds dissolve into dots',
+      legendTitle: 'Certainty',
+      close: 'Turn the Certainty lens off',
+      ripple: 'Replay the ripple',
+      note: 'Sparser, fainter dots mean less sure. Ended bonds stay dashed.',
+      people: '{n} people have an uncertain fact (ringed)'
+    },
+    palette: {
+      keywords: 'citations references evidence records archive footnotes',
+      lensKeywords: 'confidence uncertain doubt dotted evidence'
+    },
+    confAria: 'Confidence: {step}',
+    citeAria: 'Source {n}: {title}',
+    openHint: 'Click to open in the Sources library',
+    usedTimes: 'Cited {n}×',
+    footnoteN: 'Note {n}'
+  },
+  lore: {
+    section: 'Lore',
+    inPage: 'In this page',
+    railMore: '+{n} more',
+    defaultLabel: 'Lore',
+    edit: 'Edit',
+    editHint: 'Edit {label}',
+    write: 'Write a lore page',
+    invite: 'Tell {name}’s story — and link the people, events and eras in it.',
+    mentionedIn: 'Mentioned in',
+    mentionCount: 'mentioned in {n}',
+    moreMentions: '{n} more',
+    more: 'Continue reading',
+    less: 'Show less',
+    dead: 'This link points to something that no longer exists',
+    missing: 'missing',
+    saveFailed: 'Could not save the lore page',
+    backlink: {
+      person: '{name} · {page}',
+      event: 'The event “{name}”',
+      era: 'The era “{name}”'
+    },
+    card: {
+      cast: 'Cast of {n}'
+    },
+    field: {
+      open: 'Open editor',
+      openLabel: 'Open the editor for {label}',
+      empty: 'No lore yet — write their story'
+    },
+    editor: {
+      title: 'Lore page',
+      layout: 'Layout',
+      write: 'Write',
+      split: 'Side by side',
+      preview: 'Preview',
+      toolbar: 'Formatting',
+      source: 'Lore page text',
+      placeholder: 'Write their story… Type [[ to link a person, event or era.',
+      bold: 'Bold (Ctrl+B)',
+      boldPh: 'bold text',
+      italic: 'Italic (Ctrl+I)',
+      italicPh: 'italic text',
+      heading: 'Heading',
+      list: 'Bulleted list',
+      numbered: 'Numbered list',
+      quote: 'Quote',
+      rule: 'Divider',
+      link: 'Web link (Ctrl+K)',
+      linkPh: 'link text',
+      mention: 'Link a person, event or era',
+      mentionHint: 'Type [[ to link someone',
+      acTitle: 'Link to',
+      acNone: 'Nothing matches “{q}”',
+      acHint: 'Arrow keys to choose · Enter to link · Esc to close',
+      ac: {
+        person: 'People',
+        event: 'Events',
+        era: 'Eras'
+      },
+      words: '{n} words',
+      tooLong: 'over the {max}-character limit',
+      help: '**bold**  *italic*  # heading  - list  > quote',
+      empty: 'Nothing written yet — the preview fills in as you type.',
+      save: 'Save',
+      cancel: 'Cancel',
+      discardTitle: 'Discard your changes?',
+      discardText: 'This lore page has edits that are not saved.',
+      discard: 'Discard',
+      keep: 'Keep writing'
+    }
+  },
   // Relationship dynamics — the sentiment layer + the graph's Dynamics lens
   sentiment: {
     lens: 'Dynamics',
@@ -115,7 +549,12 @@ export default {
       pro: { name: 'Pro', tagline: 'For dynasties, researchers and worldbuilders.' },
       guest: { name: 'Guest', tagline: '' }
     },
-    limits: { maxProjects: 'projects', maxPersons: 'people', maxImages: 'photos' },
+    limits: {
+      maxProjects: 'projects',
+      maxPersons: 'people',
+      maxImages: 'photos',
+      maxMedia: 'media files'
+    },
     perks: {
       adFree: 'No ads, anywhere',
       moreProjects: 'More projects',
@@ -571,7 +1010,9 @@ export default {
       layout_curve: 'a line reshape',
       layout_style: 'a node style',
       layout_layout: 'a layout refresh',
-      layout_arrange: 'a rearrangement'
+      layout_arrange: 'a rearrangement',
+      layout_background: 'a background picture change',
+      layout_lanes: 'a lanes change'
     }
   },
   dialog: {
@@ -619,6 +1060,8 @@ export default {
       traceTo: 'Trace to {name}',
       kinship: 'Kinship lens',
       spotlight: 'Make the main character',
+      fan: 'Centre the fan chart here',
+      traceConn: 'Trace connection to…',
       pin: 'Pin in place',
       unpin: 'Unpin',
       size: 'Node size',
@@ -1517,7 +1960,8 @@ export default {
       desc: 'What your current plan includes and how much of it you’re using.',
       people: 'People',
       projects: 'Projects',
-      photos: 'Photos'
+      photos: 'Photos',
+      media: 'Media'
     },
     projects: {
       title: 'Your projects',
@@ -2359,6 +2803,40 @@ export default {
     nameThis: 'Name this {noun}…',
     newNoun: 'New {noun}',
     unnamed: 'Unnamed',
+    fan: {
+      toolbar: 'Fan chart',
+      of: 'Fan of',
+      choose: 'Choose who holds the fan',
+      put: 'Put {name} at the hub',
+      span: 'Fan span',
+      spanTitle: 'Open the fan to {n}°',
+      descendants: 'Descendants',
+      descendantsTitle: 'Fan the descendants out below (a bow-tie)',
+      descendantsFull: 'A full circle leaves no room for descendants',
+      compact: 'Compact wedges',
+      compactOnTitle: 'Compact — empty branches shrink (click for classic equal slots)',
+      compactOffTitle: 'Classic — every parent slot gets an equal share (click for compact)',
+      pickerPh: 'Who holds the fan?',
+      takes: '{name} holds the fan',
+      gallery: 'Everyone else · {n}',
+      echo: '{name} again — this ancestor appears twice',
+      unknown: 'Unknown parent',
+      addParent: 'Add a parent for {name}',
+      gen: {
+        parents: 'Parents',
+        grandparents: 'Grandparents',
+        greatGrandparents: 'Great-grandparents',
+        gen4Up: '2× great-grandparents',
+        gen5Up: '3× great-grandparents',
+        nthUp: '{n}th-generation ancestors',
+        children: 'Children',
+        grandchildren: 'Grandchildren',
+        greatGrandchildren: 'Great-grandchildren',
+        gen4Down: '2× great-grandchildren',
+        gen5Down: '3× great-grandchildren',
+        nthDown: '{n}th-generation descendants'
+      }
+    },
     spot: {
       on: 'Spotlight on',
       choose: 'Choose who takes the spotlight',
@@ -2367,6 +2845,29 @@ export default {
       titlesAria: 'Show titles',
       pickerPh: 'Who takes the spotlight?',
       takes: '{name} takes the spotlight'
+    },
+    lanes: {
+      toggle: 'Lanes',
+      toggleHint: 'Everyone stands in a column; drops push people aside',
+      onTitle: 'Lanes are on — lane width, close gaps (L toggles)',
+      offTitle: 'Lanes — snap people into columns (L)',
+      options: 'Lane options',
+      width: 'Lane width',
+      widths: { narrow: 'Narrow', normal: 'Normal', wide: 'Wide' },
+      tidy: 'Close gaps',
+      tidyHint: 'Remove empty lanes, keeping the order',
+      tip: 'Drop on the left half of a lane to push its people right, on the right half to push them left. Hold Shift while dropping to open a whole new lane.',
+      flashOn: 'Lanes on',
+      flashOff: 'Lanes off',
+      flashRestored: 'Lanes off — everyone is back where they stood',
+      insert: 'Always open a new lane',
+      insertOffHint: 'Off: drops push people aside (hold Shift to open a new lane)',
+      insertOnHint: 'On: every drop opens a new lane (hold Shift to push instead)',
+      tipInsert:
+        'Dropping a person opens a whole new lane at that spot. Hold Shift while dropping to push the lane’s people aside instead.',
+      keep: 'Keep positions',
+      keepOffHint: 'Off: turning lanes off puts everyone back where they stood before',
+      keepOnHint: 'On: turning lanes off leaves everyone in their lane'
     },
     ctrl: {
       tiltOffTitle: 'Back to the flat view (T)',
@@ -2420,6 +2921,10 @@ export default {
       spotlight: {
         label: 'Spotlight',
         title: 'Spotlight — a main character at centre stage, everyone else in rings by closeness'
+      },
+      fan: {
+        label: 'Fan',
+        title: 'Fan chart — one person at the hub, their ancestors on arcs around them'
       },
       space: {
         label: 'Space',
@@ -2492,10 +2997,28 @@ export default {
         ants: 'Marching',
         aurora: 'Aurora',
         bubble: 'Bubble',
-        comet: 'Comet'
+        comet: 'Comet',
+        haze: 'Haze',
+        watercolor: 'Watercolour',
+        dotted: 'Dotted'
       },
       colour: 'Colour',
       colours: { spectrum: 'Spectrum', lineage: 'Lineage', accent: 'Accent' },
+      shape: 'Shape',
+      shapes: { round: 'Round', square: 'Square', cloud: 'Cloud' },
+      tune: {
+        title: 'Fine-tune',
+        line: 'Line',
+        room: 'Room',
+        waist: 'Waist',
+        lineHint: 'How thick the loop is drawn (Haze: how soft; Dotted: bead size)',
+        roomHint: 'Space between each person and the loop',
+        waistHint: 'How thick the loop runs between two people',
+        thin: 'thin',
+        thick: 'thick',
+        reset: 'Reset',
+        preview: 'Preview of the loop shape around a parent and two children'
+      },
       countOne: '{n} loop',
       countOther: '{n} loops',
       hint: 'Hover a loop, or a person, to lift the families they belong to.',
@@ -2541,6 +3064,20 @@ export default {
       title: 'Legend',
       nodes: 'Nodes',
       lines: 'Lines'
+    },
+    shape: {
+      flash: {
+        full: 'A line holds at most {n} points'
+      },
+      menu: {
+        corner: 'Make corner',
+        smooth: 'Make smooth',
+        remove: 'Remove point',
+        straighten: 'Straighten line',
+        reset: 'Reset shape',
+        edit: 'Shape this line…',
+        pointTitle: 'Point {n}'
+      }
     },
     flash: {
       curveReset: 'Curve reset',
@@ -2608,6 +3145,48 @@ export default {
         'Time drag — drag people up or down to change their birth year (lifespans move with them)'
     }
   },
+  tagCluster: {
+    toggle: 'Tag clusters — gather people into neighbourhoods by tag',
+    title: 'Cluster by tag',
+    activeCount: '{n} on',
+    clear: 'Clear clusters',
+    close: 'Close the tag strip',
+    unsupported: 'Clustering works in the Free, Organic, Birth and Generations layouts.',
+    noTags: 'No tags yet. Tag people in their form or in the Groups view, then cluster them here.',
+    types: 'Tag types',
+    untyped: 'Untyped',
+    all: 'Cluster all {type}',
+    allHint: 'Give every tag of this type its own neighbourhood',
+    people: '{n} people',
+    chipHint: 'Cluster {name}: pull its members together',
+    emptyTag: 'Nobody has this tag yet',
+    strength: 'Pull'
+  },
+  physics: {
+    gravity: 'Centre gravity',
+    genPull: 'Generation pull',
+    linkStrength: 'Link strength',
+    collidePad: 'Collision padding',
+    clusterStrength: 'Cluster pull',
+    note: 'These forces shape the Organic layout. Cluster pull also sets how far the tag strip gathers people in the other layouts.',
+    help: {
+      aria: 'What does {name} do?',
+      gravity:
+        'Pulls everyone toward the middle, harder the further out they drift. Higher keeps a sprawling tree compact.',
+      linkDistance:
+        'How long each relationship line wants to be. Higher spreads families out, lower packs them tight.',
+      genPull:
+        'Draws people into rows by generation, founders at the top and each generation below. Higher makes the rows firmer.',
+      linkStrength:
+        'How stiff the lines are: low lets them stretch like elastic, high holds relatives at their link distance.',
+      repulsion:
+        'How strongly everyone pushes everyone else away. Higher gives the layout more air.',
+      collidePad:
+        'Extra room kept around each person so nobody overlaps. Higher leaves wider gaps between neighbours.',
+      clusterStrength:
+        'How hard a tag cluster pulls its members together. Higher makes tighter neighbourhoods.'
+    }
+  },
   graphWheel: {
     addMode: 'Add a mode…',
     hubIdle: 'Edit',
@@ -2642,6 +3221,11 @@ export default {
       retime: {
         label: 'Retime',
         hint: 'Drag a person up or down to change their birth year'
+      },
+      shape: {
+        label: 'Shape lines',
+        hint: 'Click a line to add a point · double-click: corner',
+        disabled: 'Shaping lines needs Standard mode'
       },
       paint: {
         label: 'Paint',
@@ -2684,6 +3268,98 @@ export default {
       SW: 'SW',
       W: 'W',
       NW: 'NW'
+    }
+  },
+  viewWheel: {
+    readOnly: 'Visiting a tree — editing is off',
+    flash: {
+      on: '{name}: on',
+      off: '{name}: off'
+    },
+    config: {
+      recolour: 'Recolour a group',
+      recolourTitle: 'Recolour groups {color}',
+      join: 'Toggle one group',
+      joinNote: 'Click people to add them to this group, or take them out.'
+    },
+    timeline: {
+      trace: {
+        label: 'Trace',
+        hint: 'Click a life, then another — the chain between them lights up',
+        next: 'Now click a second life to trace from {name}'
+      },
+      kinship: {
+        label: 'Kinship lens',
+        hint: 'See the family through the selected life’s eyes',
+        pick: 'Select someone to look through their eyes'
+      },
+      timeDrag: {
+        label: 'Time drag',
+        hint: 'Drag lives up or down to move them in time'
+      },
+      select: {
+        label: 'Select',
+        hint: 'Back to plain clicking and selecting'
+      }
+    },
+    groups: {
+      add: {
+        label: 'Add {noun}',
+        hint: 'Click empty space — inside a group, they join it',
+        joins: 'Joins {group}'
+      },
+      assign: {
+        label: 'Add to group',
+        hint: 'Click a {noun}, then the group they should join',
+        next: 'Now click the group {name} should join'
+      },
+      remove: {
+        label: 'Remove from group',
+        hint: 'Click a member to take them out of the group they sit in'
+      },
+      join: {
+        label: 'Toggle a group',
+        hint: 'Click people to add them to “{group}” or take them out'
+      },
+      newGroup: {
+        label: 'New group',
+        hint: 'Click empty space — a new group appears right there'
+      },
+      place: {
+        label: 'Place a group',
+        hint: 'Click empty space and pick a tag to show here'
+      },
+      unplace: {
+        label: 'Take off scene',
+        hint: 'Click a group to take it off this scene — the tag and members stay'
+      },
+      paint: {
+        label: 'Recolour',
+        hint: 'Click a group to give it this colour'
+      },
+      edit: {
+        label: 'Edit group',
+        hint: 'Click a group to rename it or change its colour and icon'
+      },
+      delete: {
+        label: 'Delete {noun}',
+        hint: 'Click a {noun}, then click again to confirm'
+      },
+      flash: {
+        clickPerson: 'Click a {noun}',
+        clickGroup: 'Click a group',
+        emptySpot: 'Click an empty spot',
+        clickInside: 'Click {name} inside the group they should leave',
+        noGroup: '{name} isn’t in a group',
+        left: '{name} left {group}',
+        already: '{name} is already in that group',
+        joined: '{name} joined {group}',
+        added: 'Added {name}',
+        painted: 'Recoloured {group}',
+        samePaint: 'That group already has this colour',
+        unplaced: '{group} taken off this scene',
+        allPlaced: 'Every tag is already on this scene'
+      }
     }
   },
   graph3d: {
@@ -2759,6 +3435,70 @@ export default {
       'Opening a tree from Browse is a read-only visit: look around all you like.'
     ]
   },
+  graphLooks: {
+    sides: {
+      title: 'Parent lines by side',
+      toggle: 'Colour parent lines by side',
+      hint: "Every parent-to-child line takes its parent's side: fathers in one colour, mothers in the other.",
+      father: "Father's side",
+      mother: "Mother's side",
+      fade: 'Fade toward the child',
+      lensNote: 'The Lineage focus uses these colours too.',
+      follow: 'Follow the gender colours',
+      fatherSide: "Father's line",
+      motherSide: "Mother's line"
+    },
+    breath: {
+      toggle: 'Highlighted people breathe',
+      hint: 'The ring of a highlighted person swells and settles slowly. Still under reduced motion and in Performance mode.'
+    },
+    bg: {
+      title: 'Background image',
+      intro:
+        'Lay a picture under this scene: a map, a crest, an old photograph. It moves, zooms and tilts with the tree.',
+      noGraph: 'Open the Graph view to set a background image.',
+      choose: 'Choose an image…',
+      chooseHint: 'Or drop a picture file onto the graph.',
+      current: 'This scene’s picture',
+      loading: 'Loading…',
+      missing: 'Picture not found',
+      missingHint: 'Its file is gone. Replace or remove it.',
+      replace: 'Replace',
+      remove: 'Remove',
+      fit: 'Fit to tree',
+      place: 'Place…',
+      opacity: 'Opacity',
+      blend: 'Blend',
+      blends: {
+        normal: 'Normal',
+        multiply: 'Multiply',
+        'soft-light': 'Soft light',
+        tint: 'Tint'
+      },
+      blendHints: {
+        normal: 'The picture as it is',
+        multiply: 'Sinks into the ground like ink on paper; a dim print on the dark theme',
+        'soft-light': 'A gentle wash over the ground',
+        tint: 'Recoloured to sit in the current theme'
+      },
+      lock: 'Lock in place',
+      lockHint: 'No moving, resizing or fitting until you unlock it.',
+      readOnly: 'You are visiting this tree: the background is shown but cannot be changed.',
+      placeTitle: 'Place background',
+      placeHint: 'Drag to move · corners resize · circle rotates',
+      straighten: 'Straighten',
+      done: 'Done',
+      dropHint: 'Drop the picture to use it as this scene’s background',
+      dropTitle: 'Use as background?',
+      dropNote: 'It will lie under this scene, fitted to the tree.',
+      dropReplaceNote: 'It will replace this scene’s current picture, in the same place.',
+      useAsBackground: 'Use as background',
+      cancel: 'Cancel',
+      notImage: 'That file is not a picture.',
+      decodeFailed: 'This picture could not be read.',
+      saveFailed: 'The picture could not be saved.'
+    }
+  },
   styleStudio: {
     icons: {
       title: 'Icon style',
@@ -2830,7 +3570,33 @@ export default {
       cards: 'Cards',
       mapStyle: 'Map style',
       shapes: 'Shapes',
-      auras: 'Special effects'
+      auras: 'Special effects',
+      surface: 'Surface'
+    },
+    surface: {
+      intro:
+        'The material this view is drawn on. Pick a surface and the family reads as written, pressed or carved into it.',
+      pickLabel: 'Surface',
+      themeDefault: 'Theme default',
+      themeDefaultHint: 'The theme’s own background',
+      texture: 'Texture',
+      carving: 'Carving',
+      carvingHint: 'Carving sets nodes and lines into the surface, lit from the upper left.',
+      frame: 'Frame',
+      frameHint: 'The surface’s own border around the view',
+      perfNote: 'Performance mode keeps the drawing flat — carving is off.',
+      materials: {
+        paper: { name: 'Paper', tagline: 'Handmade paper, fibres in the felt' },
+        papyrus: { name: 'Papyrus', tagline: 'Pressed strips of reed pith' },
+        silk: { name: 'Silk', tagline: 'Painting silk, mounted in brocade' },
+        bamboo: { name: 'Bamboo', tagline: 'Bamboo slips bound with cord' },
+        stone: { name: 'Stone', tagline: 'A chiselled stele with a key-fret border' },
+        marble: { name: 'Marble', tagline: 'Polished, softly veined' },
+        slate: { name: 'Slate', tagline: 'Cleft grey slate' },
+        bronze: { name: 'Bronze', tagline: 'Cast bronze with a thunder-cloud band' },
+        clay: { name: 'Clay', tagline: 'A tablet with rows of wedges at the rim' },
+        wood: { name: 'Wood', tagline: 'Planks with grain, knots and a carved border' }
+      }
     },
     saved: {
       deviceAll: 'Saved on this device · every project, every view',
@@ -3336,6 +4102,13 @@ export default {
       }
     },
     themes: {
+      stele: { name: 'Stele', tagline: '石碑 — the family chiselled into a stone stele' },
+      tablet: {
+        name: 'Clay Tablet',
+        tagline: 'Pressed into a clay tablet, ruled like a scribe’s register'
+      },
+      woodcut: { name: 'Woodcut', tagline: 'Gouged into a carved wooden panel' },
+      scroll: { name: 'Scroll', tagline: 'Sumi ink and a cinnabar thread on handmade paper' },
       constellation: {
         name: 'Constellation',
         tagline: 'A night sky — brighter stars have more descendants'
@@ -3866,6 +4639,10 @@ export default {
           label: 'Glasshouse',
           hint: 'Glass rods catching the light, soft snow'
         },
+        stele: { label: 'Stele', hint: 'Lives chiselled into a stone stele' },
+        tablet: { label: 'Clay tablet', hint: 'Pressed into a clay tablet in ruled rows' },
+        woodcut: { label: 'Woodcut', hint: 'Gouged into a carved wooden panel' },
+        scroll: { label: 'Scroll', hint: 'Ink lives on handmade paper' },
         sakura: {
           label: 'Sakura',
           hint: 'Lit tubes under falling petals'
@@ -4238,7 +5015,8 @@ export default {
         all: 'All',
         placed: 'On this scene',
         unplaced: 'Off scene',
-        empty: 'No members'
+        empty: 'No members',
+        smart: 'Smart'
       },
       newTag: 'New tag name',
       addTag: 'Add tag',
@@ -4473,7 +5251,11 @@ export default {
       hopsOne: '{n} hop',
       hopsOther: '{n} hops',
       view: 'View {name}',
-      roleOf: '{role} of'
+      roleOf: '{role} of',
+      pickEyebrow: 'Trace a connection',
+      pickTitle: 'From {name} to…',
+      pickerPh: 'Search for the other person…',
+      pickHint: 'Or Ctrl-click someone on the canvas'
     },
     blood: {
       none: {
@@ -5136,6 +5918,281 @@ export default {
     noPeopleFound: 'No people found',
     addNoun: 'Add {noun}'
   },
+  physicalAge: {
+    body: 'Body',
+    calendar: 'Calendar',
+    physical: 'Physical age {n}',
+    diedAt: 'Died at physical age {n}',
+    sinceBirth: '{n} years since birth',
+    beforeBirth: '{n} years before birth',
+    calendarLife: '{n} calendar years from birth to death',
+    calendarLifeBack: 'Died {n} calendar years before being born',
+    rateX: '×{n}',
+    rates: {
+      frozen: 'Frozen',
+      normal: 'Normal'
+    },
+    editAging: 'Edit aging',
+    state: {
+      lost: 'Lost in transit after leaving {year}, aged {n}',
+      twice: 'Also here this year, aged {n}',
+      frozen: 'Frozen at {n} since {year}',
+      rate: 'Aging at ×{n} speed',
+      jumps: 'Jumps through time: {n}'
+    },
+    rebirth: {
+      lifeOf: 'Life {n} of {total}',
+      prev: 'Previous life',
+      next: 'Next life',
+      soulAge: 'Soul age {n}'
+    },
+    chart: {
+      year: 'Year',
+      age: 'Age',
+      ordinary: 'ordinary life',
+      aria: 'Aging graph: calendar year across, physical age up',
+      jumps: 'jumps through time: {n}'
+    },
+    editor: {
+      title: 'Aging',
+      help: {
+        time_traveler:
+          'Their age travels with them: it carries across every jump. Add stretches where time ran differently for them, or a stop age.',
+        immortal:
+          'The undying stop aging at an age (25 unless you change it). Turn the stop off to let them age on.',
+        revenant:
+          'How the returned body ages: add a stretch frozen from the year they came back, or a stop age.',
+        stasis:
+          'Stretches where their body ages at another speed: frozen in stasis, slowed or quickened. Drag the graph: a stretch’s edges move it, its middle sets the speed.'
+      },
+      noBirth: 'Give {name} a birth year to draw their aging graph.',
+      noPerson: 'Pick the person to draw their aging graph.',
+      stopAt: 'Stops aging at',
+      stopAge: 'Age at which aging stops',
+      years: 'years old',
+      from: 'From',
+      to: 'to',
+      since: 'birth',
+      forGood: 'for good',
+      speed: 'Aging speed',
+      addSpan: 'Add a stretch',
+      removeSpan: 'Remove this stretch'
+    },
+    tip: {
+      physical: 'Physical age {n}',
+      absent: 'Not here this year'
+    },
+    census: {
+      label: 'Physical',
+      onTitle:
+        'Ages count each body’s own clock ({n} people age differently). Click for calendar ages.',
+      offTitle: 'Ages are calendar years since birth. Click to count physical ages.'
+    },
+    canvas: {
+      frozen: 'frozen at {n}',
+      left: 'left at {n}',
+      landed: 'landed at {n}'
+    }
+  },
+  anomalies: {
+    title: 'Anomalies',
+    tagline: 'Special statuses that bend a life: souls, time, rebirth',
+    new: 'New anomaly',
+    give: 'Give a special status…',
+    edit: 'Edit anomaly',
+    editNamed: 'Edit “{name}”',
+    delete: 'Delete anomaly',
+    deleteConfirm: 'Delete “{name}”? The people stay; only the special status goes.',
+    deleted: 'Anomaly deleted',
+    saved: 'Anomaly saved',
+    save: 'Save',
+    create: 'Create',
+    cancel: 'Cancel',
+    kinds: {
+      twin_soul: {
+        name: 'One soul, two bodies',
+        short: 'Twin soul',
+        desc: 'A single soul living in two or more bodies at once.'
+      },
+      time_traveler: {
+        name: 'Time traveller',
+        short: 'Time traveller',
+        desc: 'Someone who leaves their own time and lands in another.'
+      },
+      possession: {
+        name: 'Soul in another body',
+        short: 'Possession',
+        desc: 'One person’s soul has entered someone else’s body.'
+      },
+      reborn: {
+        name: 'Reborn',
+        short: 'Reborn',
+        desc: 'The same soul returning life after life, in order.'
+      },
+      parallel: {
+        name: 'Alternate selves',
+        short: 'Alternate selves',
+        desc: 'Versions of one person from different worlds or timelines.'
+      },
+      revenant: {
+        name: 'Returned from death',
+        short: 'Revenant',
+        desc: 'Died, and came back.'
+      },
+      immortal: {
+        name: 'Undying',
+        short: 'Undying',
+        desc: 'Does not age and cannot die.'
+      },
+      stasis: {
+        name: 'Altered aging',
+        short: 'Altered aging',
+        desc: 'Their body keeps its own clock: asleep in stasis, slowed, quickened, or stopped at an age.'
+      }
+    },
+    roles: {
+      body: 'Body',
+      traveler: 'Traveller',
+      soul: 'Soul',
+      vessel: 'Vessel',
+      life: 'Life {n}',
+      version: 'Version',
+      revenant: 'Returned',
+      immortal: 'Undying',
+      sleeper: 'Sleeper'
+    },
+    peopleHelp: {
+      twin_soul: 'The bodies that share one soul (2 to 6).',
+      time_traveler: 'Who travels through time.',
+      possession: 'First the soul, then the body it lives in.',
+      reborn: 'Each life in order, earliest first (2 to 12).',
+      parallel: 'The versions of the same person (2 to 6).',
+      revenant: 'Who came back from death.',
+      immortal: 'Who cannot die.',
+      stasis: 'Whose body keeps its own clock.'
+    },
+    fields: {
+      kind: 'Kind',
+      name: 'Title',
+      namePlaceholder: 'Optional, e.g. “The Wanderer”',
+      people: 'People',
+      addPerson: 'Add a person',
+      removePerson: 'Remove {name}',
+      moveUp: 'Move {name} earlier',
+      moveDown: 'Move {name} later',
+      color: 'Colour',
+      kindColor: 'Kind’s colour',
+      note: 'Note',
+      notePlaceholder: 'How it happened, what it means…',
+      jumps: 'Jumps through time',
+      jumpFrom: 'Leaves in',
+      jumpTo: 'Arrives in',
+      addJump: 'Add a jump',
+      removeJump: 'Remove this jump',
+      noJumps: 'No jumps yet. Add one to draw the wormhole on the timeline.',
+      year: 'Year'
+    },
+    span: {
+      possession: { when: 'Entered the body', until: 'Left the body' },
+      revenant: { when: 'Came back', until: 'Laid to rest again' }
+    },
+    problems: {
+      tooFew: 'Pick at least {n} people.',
+      tooFewOne: 'Pick a person.'
+    },
+    pane: {
+      show: 'Show anomalies',
+      motion: 'Motion',
+      full: 'Full',
+      calm: 'Calm',
+      labels: 'Role labels',
+      empty: 'Nobody special yet. Give someone a special status to see it here and on the graph.',
+      count: '{n} on the graph',
+      focus: 'Show on the graph'
+    },
+    canvas: {
+      jump: '{from} → {to}',
+      unknown: '?',
+      entered: 'Since {year}',
+      returned: 'Back {year}',
+      life: '{n}'
+    },
+    badge: '{kind}: {role}',
+    profile: {
+      title: 'Special status',
+      with: 'with {names}',
+      alone: 'alone'
+    },
+    gatherUnavailable: 'Gather works in every 2D layout except Spotlight.',
+    alt: 'Anomaly effects drawn around {n} people'
+  },
+  roster: {
+    newFolder: 'New folder',
+    newFolderEllipsis: 'New folder…',
+    newFolderTitle: 'New folder',
+    newSubfolderTitle: 'New subfolder',
+    newSubfolder: 'New subfolder…',
+    newFolderWith: '{who} will be moved into it.',
+    newFolderDefault: 'New folder',
+    folderName: 'Folder name',
+    create: 'Create',
+    renameTitle: 'Rename folder',
+    rename: 'Rename…',
+    color: 'Colour',
+    colors: {
+      none: 'No colour',
+      blue: 'Blue',
+      pink: 'Pink',
+      amber: 'Amber',
+      green: 'Green',
+      violet: 'Violet',
+      teal: 'Teal',
+      red: 'Red',
+      lime: 'Lime',
+      coral: 'Coral',
+      indigo: 'Indigo'
+    },
+    moveTo: 'Move to folder',
+    moveFolder: 'Move folder into',
+    topLevel: 'Top level',
+    moveUp: 'Move up',
+    moveDown: 'Move down',
+    selectPeople: 'Select everyone in it',
+    addHere: 'Add {noun} here',
+    delete: 'Delete folder',
+    deleteTitle: 'Delete the folder “{name}”?',
+    deleteBodyTop:
+      'No one is deleted: its subfolders move to the top level and its people become unfiled.',
+    deleteBodyNested: 'No one is deleted: its people and subfolders move up into “{parent}”.',
+    deleteConfirm: 'Delete folder',
+    unfiled: 'Unfiled',
+    unfiledAria: 'Unfiled, {count}',
+    folderAria: 'Folder {name}, {count}',
+    folderMenu: 'Folder options',
+    folderMenuFor: 'Options for the folder {name}',
+    expandAll: 'Expand all folders',
+    collapseAll: 'Collapse all folders',
+    dropHere: 'Empty — drag someone here',
+    failed: 'Could not update the folder',
+    graph: {
+      filterTitle: 'Show who is on the graph',
+      all: 'Everyone',
+      placed: 'On the graph now',
+      unplaced: 'Not on the graph now',
+      badge: 'On the graph now',
+      notBornYet: 'Not on the graph: Time travel is at {year} and they were born in {born}',
+      outsideWindow: 'Not on the graph: born outside the time-travel window',
+      everyoneNow: 'Time travel is off, so everyone is on the graph',
+      noneHidden: 'Everyone is on the graph right now',
+      noneShown: 'No one is on the graph at this point in time'
+    },
+    toast: {
+      createdWith: 'Made the folder “{name}” with {who}',
+      moved: 'Moved {who} to “{folder}”',
+      unfiled: 'Took {who} out of their folder',
+      deleted: 'Deleted the folder “{name}”'
+    }
+  },
   sheet: {
     aria: 'Spreadsheet',
     bar: {
@@ -5169,7 +6226,8 @@ export default {
       date: 'date',
       date_range: 'date range',
       custom_date: 'custom date',
-      custom_date_range: 'custom date range'
+      custom_date_range: 'custom date range',
+      markdown: 'lore page'
     },
     slots: {
       name: 'name',
@@ -5186,7 +6244,10 @@ export default {
       boolean: 'Yes / no',
       slider: 'Slider',
       number_range: 'Num range',
-      date_range: 'Date range'
+      date_range: 'Date range',
+      markdown: 'Lore page',
+      custom_date: 'Calendar date',
+      custom_date_range: 'Calendar span'
     },
     cols: {
       age: 'Age',
@@ -5339,7 +6400,10 @@ export default {
       select: 'Selection',
       slider: 'Slider',
       date: 'Date',
-      date_range: 'Date range'
+      date_range: 'Date range',
+      markdown: 'Lore page',
+      custom_date: 'Calendar date',
+      custom_date_range: 'Calendar span'
     },
     typeHints: {
       text: 'Free text',
@@ -5349,7 +6413,10 @@ export default {
       select: 'Pick one option',
       slider: 'A value between two ends',
       date: 'A point in time',
-      date_range: 'Uncertain time span'
+      date_range: 'Uncertain time span',
+      markdown: 'Rich text with links to people, events and eras',
+      custom_date: 'A date in one of your calendars',
+      custom_date_range: 'An uncertain span in one of your calendars'
     },
     slots: {
       name: 'Name',
@@ -5422,8 +6489,10 @@ export default {
     dock: {
       leftColor: 'Left gradient color',
       rightColor: 'Right gradient color',
-      earlier: 'Earlier in the name',
-      later: 'Later in the name',
+      reorder: 'Move {name} in the name (drag, or use the arrow keys)',
+      reorderHint: 'Drag to reorder · arrow keys move it',
+      more: 'More',
+      moreOf: 'More for {name}',
       ringColor: 'Ring color',
       ejectHint: 'Remove from slot (back to the trait list)',
       eject: 'Remove from slot',
@@ -5488,6 +6557,169 @@ export default {
     slotRejectsType: "That trait type can't go in the {slot} slot",
     couldNotSave: 'Could not save',
     couldNotCreate: 'Could not create'
+  },
+  smartTags: {
+    asOf: 'Follow the Time slider',
+    asOfHint: "Traits with a history read as of the slider's year",
+    inYear: 'in {year}',
+    sliderYear: "the Time slider's year",
+    sliderYearPh: 'Slider year',
+    followsSlider: '{rule} (as of the Time slider)',
+    editTitle: 'Smart tag',
+    newTitle: 'New smart tag',
+    hint: 'Members follow the rule — nobody is added or removed by hand.',
+    close: 'Close',
+    color: 'Colour',
+    namePh: 'Tag name, e.g. Born in the 1880s',
+    name: 'Tag name',
+    typePh: 'Type (optional)',
+    type: 'Tag type',
+    matchLead: 'Include everyone who matches',
+    matchLabel: 'How conditions combine',
+    match: {
+      all: 'all',
+      any: 'any'
+    },
+    matchTail: 'of these conditions',
+    emptyRule: 'No conditions yet — an empty rule has no members.',
+    addCondition: 'Add a condition…',
+    traitsGroup: 'Traits',
+    builtinsGroup: 'Life & family',
+    liveLabel: 'Live members',
+    matchOne: 'person matches',
+    matchOther: 'people match',
+    liveOne: '{n} person matches the rule',
+    liveOther: '{n} people match the rule',
+    convertHint: 'Freeze the current members and edit them by hand from now on',
+    convert: 'Make ordinary tag',
+    save: 'Save',
+    create: 'Create smart tag',
+    saveFailed: "Couldn't save the smart tag",
+    converted: 'Now an ordinary tag — its members are kept',
+    refused: '{name} is a smart tag — its members follow its rule. Edit the rule instead.',
+    createEntry: 'Smart tag…',
+    createHint: 'A tag whose members follow a rule you set',
+    chipTitle: 'Smart tag: {rule}',
+    editRuleOf: 'Edit the rule of {name}',
+    chooseField: 'Condition subject',
+    chooseOp: 'Comparison',
+    valuePh: 'Value',
+    min: 'From',
+    max: 'To',
+    removeCondition: 'Remove condition',
+    pickOptions: 'Options to match',
+    noOptions: 'This trait has no options yet',
+    decadePh: 'e.g. 1880',
+    generationPh: '1 = founders',
+    yearPh: 'Year',
+    numberPh: 'Number',
+    pickTag: 'Pick a tag…',
+    pickType: 'Pick a relationship type…',
+    issue: {
+      missingTrait: 'This trait was deleted — the condition matches nobody.',
+      missingOption: 'An option here was deleted — pick again.',
+      missingTag: 'That tag was deleted — the condition matches nobody.',
+      badOp: "This comparison doesn't fit the trait's type any more.",
+      incomplete: 'Fill this in to use the condition.'
+    },
+    op: {
+      contains: 'contains',
+      not_contains: "doesn't contain",
+      equals: 'is exactly',
+      any_of: 'is one of',
+      none_of: 'is none of',
+      is_true: 'is yes',
+      is_false: 'is no',
+      range: 'is',
+      gt: 'is more than',
+      lt: 'is less than',
+      before: 'is before',
+      after: 'is after',
+      set: 'is filled in',
+      unset: 'is empty',
+      is: 'is',
+      has: 'include',
+      has_not: 'exclude',
+      in: 'include',
+      not_in: 'exclude'
+    },
+    opFor: {
+      birthDecade: {
+        is: 'is',
+        before: 'is before',
+        after: 'is after'
+      },
+      aliveIn: {
+        is: 'the year',
+        range: 'any year'
+      },
+      generation: {
+        is: 'is',
+        range: 'is'
+      },
+      relType: {
+        has: 'include',
+        has_not: 'exclude'
+      },
+      tag: {
+        in: 'include',
+        not_in: 'exclude'
+      }
+    },
+    builtin: {
+      birthDecade: 'Birth decade',
+      aliveIn: 'Alive in',
+      generation: 'Generation',
+      relType: 'Relationships',
+      tag: 'Tags'
+    },
+    decade: 'the {n}s',
+    rangeBoth: 'from {a} to {b}',
+    rangeFrom: 'at least {a}',
+    rangeTo: 'at most {b}',
+    listSep: ', ',
+    noRule: 'No conditions yet',
+    and: 'and',
+    or: 'or',
+    missingTrait: 'Missing trait'
+  },
+  traitMenu: {
+    changeType: 'Change type…',
+    changeTypeMenuHint: 'Convert every value',
+    changeTypeTitle: 'Change the type of {name}',
+    changeTypeHint:
+      'Now {type}. Pick a new type — every saved value is converted, and you see what would change before anything does.',
+    close: 'Close',
+    noTargetsSlot:
+      'The {slot} slot accepts no other type. Take the trait out of the slot to convert it.',
+    noTargets: "{type} traits can't be converted to another type.",
+    convertTo: 'Convert to',
+    slotNarrows: 'Only types the {slot} slot accepts are offered.',
+    planOk: '{n} values convert exactly',
+    planLossy: '{n} values change or are lost',
+    planOptions: '{n} options will be created',
+    colPerson: 'Person',
+    colNow: 'Now',
+    colAfter: 'After',
+    cleared: 'cleared',
+    moreRows: '…and {n} more',
+    planEmpty: 'Nobody has a value yet — only the trait changes.',
+    failed: "That didn't work",
+    commitLossy: 'Convert anyway',
+    commit: 'Convert',
+    changed: '{name} is now {type}',
+    defaultValue: 'Default value…',
+    defaultMenuHint: 'Pre-fill each new {noun}',
+    defaultSet: 'Set',
+    defaultTitle: 'Default for {name}',
+    defaultHint: 'Every new {noun} starts with this value. It can still be changed on the form.',
+    defaultPh: 'No default',
+    defaultExisting: 'People who already exist are not changed.',
+    defaultClear: 'Clear default',
+    defaultCleared: '{name} has no default now',
+    defaultSaved: 'Default for {name} saved',
+    defaultBadge: 'default',
+    defaultBadgeTitle: "Pre-filled from the trait's default — keep it or change it"
   },
   tagChips: {
     color: 'Tag color',
@@ -6258,6 +7490,51 @@ export default {
   },
   // Name generator (WILD_IDEAS C2) — the dice beside the name slot
   // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  timeframes: {
+    no: 'No',
+    since: 'since {year}',
+    until: 'until {year}',
+    always: 'always',
+    now: 'now',
+    inYear: 'in {year}',
+    historyHint: 'This trait changes over time — open its history',
+    overlapHint: 'Some periods overlap — the one that starts later wins there',
+    from: 'From year',
+    fromPh: 'from',
+    to: 'To year',
+    toPh: 'to',
+    removePeriod: 'Remove this period',
+    addPeriod: 'Add period',
+    gapHint: 'Unknown stretches between periods ({n}) show as —',
+    dragHint: 'Drag a period’s edges to retime it',
+    none: 'No history yet',
+    alwaysSummary: 'Always the same',
+    periods: '{n} periods',
+    empty: '(empty)',
+    unknown: 'Unknown',
+    unknownDash: '—',
+    offTitle: 'Turn off timeframes for “{name}”?',
+    offBody: 'People with a history of this trait: {count}. Each keeps only their current value.',
+    offConfirm: 'Keep current values',
+    a11y: {
+      start: 'Start of “{value}” — arrow keys move it a year',
+      end: 'End of “{value}” — arrow keys move it a year'
+    },
+    profile: {
+      title: 'Through the years',
+      scrub: 'Scrub through this life',
+      backToNow: 'Back to now'
+    },
+    sheet: {
+      asOf: 'Shown as of {year} (Time slider)'
+    },
+    tick: {
+      title: '{year} · {value}',
+      whose: '{trait} — {name}',
+      was: 'Before: {value}'
+    },
+    labelsAsOf: 'Labels as of {year}'
+  },
   arrange: {
     siblings: 'Sort siblings by age',
     siblingsTitle: 'Sort siblings by age — children of the same father or mother in birth order',
@@ -6276,6 +7553,68 @@ export default {
     noSiblings: 'No siblings to sort here',
     noCouples: 'No couples to arrange here',
     refreshSel: 'Refresh layout of the {n} selected'
+  },
+  media: {
+    section: 'Media',
+    kinds: {
+      audio: 'Recording',
+      video: 'Film',
+      pdf: 'Document'
+    },
+    add: 'Attach',
+    addLong: 'Attach audio, video or PDF',
+    addHint: 'Voice recordings, film clips and scanned letters — audio, video or PDF',
+    emptyCta: 'Attach a voice, a film or a letter',
+    emptyHint: 'Audio, video or PDF — or drop files onto this profile',
+    attachments: 'Attachments',
+    openNamed: 'Open {title}',
+    untitled: 'Untitled',
+    play: 'Play',
+    pause: 'Pause',
+    pages: '{n} pages',
+    pageOne: '1 page',
+    position: 'Playback position',
+    missing: 'File missing',
+    missingText: 'This attachment’s file isn’t on this device.',
+    notShared: 'Not shared',
+    notSharedText:
+      'Attached files stay with the tree’s owner — only the titles and notes are shared.',
+    cantPlay: 'Can’t play this here',
+    cantPlayText: 'This file’s format isn’t supported here. Open it in another app instead.',
+    viewer: 'Media viewer',
+    prev: 'Previous attachment',
+    next: 'Next attachment',
+    close: 'Close',
+    edit: 'Edit details',
+    save: 'Save',
+    cancel: 'Cancel',
+    delete: 'Delete attachment',
+    openExternal: 'Open in default app',
+    download: 'Download',
+    fieldTitle: 'Title',
+    fieldYear: 'Year',
+    yearPlaceholder: 'e.g. 1962',
+    fieldEvent: 'Story event',
+    noEvent: 'None',
+    fieldNote: 'Note',
+    badYear: 'The year must be a number.',
+    keysPlayer:
+      'Space plays or pauses · ← → seek 5 s (Shift: 15 s) · Page Up/Down: previous / next · Esc closes',
+    keysPdf: 'Page Up/Down: previous / next · Esc closes',
+    confirmDelete: {
+      title: 'Delete this attachment?',
+      text: '“{title}” will be removed from {name}.',
+      ok: 'Delete'
+    },
+    deleted: 'Deleted “{title}”',
+    addedOne: 'Attached 1 file',
+    addedMany: 'Attached {n} files',
+    tooLarge: 'That file is too large — the limit is {size}.',
+    unsupported: 'That kind of file can’t be attached.',
+    failed: 'Couldn’t attach the file.',
+    dropUnsupported: 'Only audio, video and PDF files can be attached.',
+    dropHere: 'Drop to attach to {name}',
+    dropKinds: 'Audio, video or PDF'
   },
   nameGen: {
     dice: 'Suggest a name',

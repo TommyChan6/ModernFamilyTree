@@ -3,6 +3,425 @@ import docs from './docs/zh-Hant.js'
 
 export default {
   docs,
+  // Custom calendars (shared/calendars.ts, components/calendars/)
+  calendars: {
+    gregorian: '公曆',
+    menu: '曆法…',
+    menuHint: '你的世界自己的曆法，以及日期用哪種曆法顯示',
+    palette: {
+      keywords: '曆法 日曆 月份 紀元 年 奇幻 陰曆 calendar'
+    },
+    plural: '{unit}',
+    units: {
+      year: '年',
+      month: '月',
+      day: '日'
+    },
+    input: {
+      calendar: '曆法',
+      year: '年份（{unit}）',
+      era: '紀元',
+      month: '月份（{unit}）',
+      day: '日（{unit}）',
+      unknown: '此日期所用的曆法已不存在——按原始數字顯示',
+      calendarIs: '曆法：{name}',
+      gregShort: '公曆'
+    },
+    switch: {
+      label: '日期顯示為'
+    },
+    editor: {
+      title: '曆法',
+      tagline: '讓你的世界擁有自己的計時方式。',
+      close: '關閉曆法',
+      list: '本專案的曆法',
+      displayBadge: '顯示中',
+      new: '新建曆法',
+      presetLead: '從現成的曆法或空白曆法開始——一切都可以修改。',
+      gregNote:
+        '內建的日常曆法。其他每種曆法都錨定在它上面，因此不同曆法的日期仍能排序、計算年齡，並在時間線上對齊。',
+      useForDisplay: '用此曆法顯示本專案的日期',
+      todayInWorld: '你的世界的今天',
+      todayFromEarth: '由今天的日期換算——可在下方設定故事中的「現在」',
+      tryDate: '試一個日期',
+      yearBegins: '{year} 始於',
+      delete: '刪除',
+      revert: '還原',
+      save: '儲存',
+      discardTitle: '放棄更改？',
+      discardBody: '曆法將保留上次儲存的樣子。',
+      discard: '放棄',
+      created: '已建立「{name}」',
+      saved: '曆法已儲存',
+      saveFailed: '無法儲存曆法'
+    },
+    field: {
+      name: '名稱',
+      unit: {
+        year: '「年」叫作',
+        month: '「月」叫作',
+        day: '「日」叫作'
+      },
+      months: '一年中的{unit}',
+      yearLength: '一年 {n} {unit}',
+      monthName: '第 {n} 個月的名稱',
+      monthDays: '第 {n} 個月的天數',
+      intercalary: '月份之外的節日',
+      moveUp: '上移',
+      remove: '移除',
+      addMonth: '新增{unit}',
+      leap: '閏年',
+      leapEvery: '每',
+      leapEveryLabel: '每隔 N 年一個閏年',
+      leapYears: '{unit}，',
+      leapMonth: '哪個月變長',
+      leapGains: '增加',
+      leapDays: '額外天數',
+      eras: '紀元',
+      erasHint: '倒數的紀元從起點往回編號（登前1年是登後1年的前一年）。',
+      eraLabel: '標記',
+      eraName: '紀元名稱',
+      eraStart: '元年為',
+      eraDirection: '方向',
+      countsUp: '順數',
+      countsDown: '倒數',
+      addEra: '新增紀元',
+      eraLabelDefault: '元',
+      anchor: '錨定到公曆',
+      anchorYear: '{unit}',
+      anchorYearLabel: '錨定的年份',
+      anchorBegan: '始於',
+      gYear: '公曆年',
+      gMonth: '公曆月',
+      gDay: '公曆日',
+      anchorHint: '錨點讓混合專案能在曆法之間換算。任何日期都可以——選一個適合你故事的。',
+      format: '日期寫法',
+      order: '順序',
+      orders: {
+        dmy: '日 月 年',
+        mdy: '月 日，年',
+        ymd: '年，月 日'
+      },
+      monthStyle: '月份顯示為',
+      monthStyles: {
+        name: '名稱',
+        number: '數字'
+      },
+      today: '你的世界的今天',
+      clearToday: '使用今天的日期'
+    },
+    delete: {
+      title: '刪除「{name}」？',
+      body: '沒有日期使用此曆法。',
+      inUse: '仍有 {n} 個日期或特徵在使用它。它們將被換算為公曆——同樣的日子，只是計法不同。',
+      convert: '換算並刪除',
+      confirm: '刪除',
+      done: '已刪除「{name}」',
+      doneConverted: '已刪除「{name}」——{n} 個日期已換算為公曆'
+    },
+    presets: {
+      'twelve-moons': {
+        name: '十二月曆',
+        desc: '一年360天：十二個月，每月三十天。從「建國」起算（建後），之前倒數（建前）。',
+        units: {
+          year: '年',
+          month: '月',
+          day: '日'
+        },
+        months: [
+          '深霜月',
+          '解凍月',
+          '播種月',
+          '雨月',
+          '花月',
+          '盛陽月',
+          '乾草月',
+          '豐收月',
+          '霧月',
+          '落葉月',
+          '餘燼月',
+          '長夜月'
+        ],
+        eras: [
+          {
+            label: '建後',
+            name: '建國之後'
+          },
+          {
+            label: '建前',
+            name: '建國之前'
+          }
+        ]
+      },
+      'thirteen-tides': {
+        name: '十三潮曆',
+        desc: '十三個二十八夜的「潮」，外加一個靜日；每四年多一個靜日。',
+        units: {
+          year: '年',
+          month: '潮',
+          day: '夜'
+        },
+        months: [
+          '狼潮',
+          '雪潮',
+          '空潮',
+          '種潮',
+          '兔潮',
+          '花潮',
+          '蜜潮',
+          '草潮',
+          '穀潮',
+          '果潮',
+          '獵潮',
+          '霜潮',
+          '寒潮',
+          '靜日'
+        ],
+        eras: []
+      },
+      'hearth-reckoning': {
+        name: '爐火曆',
+        desc: '十二個三十天的月份，另有五個不屬於任何月份的節日；每四年年中節多一天。',
+        units: {
+          year: '年',
+          month: '月',
+          day: '日'
+        },
+        months: [
+          '初歲節',
+          '晨霜月',
+          '凍雨月',
+          '返青月',
+          '播種月',
+          '明葉月',
+          '集市月',
+          '年中節',
+          '刈草月',
+          '束禾月',
+          '落果月',
+          '煙月',
+          '暮光月',
+          '守爐月',
+          '歲末節'
+        ],
+        eras: [
+          {
+            label: '爐',
+            name: '爐火紀年'
+          }
+        ]
+      },
+      'standard-cycle': {
+        name: '標準週期',
+        desc: '科幻：每週期400個自轉，分十個相位；從「登陸」起算（登後），之前倒數（登前）。',
+        units: {
+          year: '週期',
+          month: '相位',
+          day: '自轉'
+        },
+        months: ['火相', '水相', '土相', '風相', '光相', '影相', '鐵相', '晶相', '鹽相', '夜相'],
+        eras: [
+          {
+            label: '登後',
+            name: '登陸之後'
+          },
+          {
+            label: '登前',
+            name: '登陸之前'
+          }
+        ]
+      },
+      blank: {
+        name: '新曆法',
+        desc: '十二個月、每月三十天——從零開始塑造。',
+        month: '{n}月'
+      }
+    }
+  },
+  // 來源與可信度 —— 特徵與關係上的引用、來源庫、圖譜的「可信度」透鏡
+  sources: {
+    kind: {
+      document: '文書',
+      census: '人口普查',
+      church: '教會記錄',
+      civil: '官方登記',
+      letter: '書信',
+      interview: '訪談',
+      website: '網站',
+      book: '書籍',
+      photo: '照片',
+      oral: '口述歷史',
+      canon: '原作設定',
+      other: '其他'
+    },
+    conf: {
+      certain: '確定',
+      certainHint: '已證實或無可置疑 —— 畫為實線',
+      probable: '很可能',
+      probableHint: '大概屬實 —— 畫為細密的點線',
+      possible: '可能',
+      possibleHint: '或許屬實 —— 畫為較疏的點',
+      speculative: '推測',
+      speculativeHint: '猜測或家族傳說 —— 畫為淡淡的散點'
+    },
+    rel: {
+      primary: '一手',
+      secondary: '二手',
+      derivative: '轉錄',
+      none: '未評定',
+      primaryHint: '由親歷者在當時記錄',
+      secondaryHint: '事後寫成，或由聽聞者記錄',
+      derivativeHint: '另一來源的抄本、索引或謄錄'
+    },
+    field: {
+      title: '標題',
+      titlePh: '例如：1881 年卑爾根人口普查',
+      kind: '類型',
+      author: '作者',
+      date: '日期',
+      datePh: '例如：1881 或 1881 年 4 月 3 日',
+      repository: '收藏於',
+      repositoryPh: '檔案館、圖書館或收藏',
+      url: '連結',
+      reliability: '可靠程度',
+      note: '備註',
+      notePh: '內容摘要、頁碼或卷號、如何找到……'
+    },
+    control: {
+      aria: '{what}的來源與可信度',
+      thisValue: '此值',
+      title: '來源與可信度',
+      confidence: '有多確定？',
+      sources: '已引用的來源',
+      search: '查找來源',
+      noMatch: '沒有符合的來源',
+      none: '還沒有來源 —— 在下方新增',
+      newPh: '新來源的標題',
+      add: '新增並引用',
+      new: '新來源',
+      citedN: '引用了 {n} 個來源',
+      cite: '引用來源'
+    },
+    library: {
+      title: '來源',
+      tagline: '每條事實從何而來',
+      open: '開啟來源庫',
+      close: '關閉來源庫',
+      search: '搜尋來源',
+      new: '新來源',
+      noMatch: '沒有符合搜尋的來源',
+      empty: '還沒有來源。新增你的事實所依據的文書、記錄和故事。',
+      delete: '刪除來源',
+      visit: '開啟連結',
+      revert: '還原',
+      save: '儲存',
+      create: '建立來源',
+      citedBy: '引用處',
+      citedNone: '尚無任何內容引用此來源。',
+      andMore: '另有 {n} 處',
+      pick: '選擇一個來源，查看它在哪裡被引用。',
+      why: '在任何特徵或關係旁的引號按鈕中引用來源。',
+      deleteTitle: '刪除「{title}」？',
+      deleteUsed: '它被引用了 {n} 次。這些引用會被移除，事實本身保留。',
+      deleteUnused: '沒有內容引用它。',
+      deleted: '已刪除「{title}」'
+    },
+    profile: {
+      title: '來源'
+    },
+    lens: {
+      name: '可信度',
+      on: '顯示可信度透鏡',
+      off: '隱藏可信度透鏡',
+      hint: '確鑿的事實保持清晰；存疑的關係化為點點',
+      legendTitle: '可信度',
+      close: '關閉可信度透鏡',
+      ripple: '重播漣漪',
+      note: '點越疏越淡，越不確定。已結束的關係仍為虛線。',
+      people: '{n} 人有存疑的事實（帶環）'
+    },
+    palette: {
+      keywords: '來源 引用 證據 記錄 檔案 腳註 出處',
+      lensKeywords: '可信度 不確定 存疑 點線 證據'
+    },
+    confAria: '可信度：{step}',
+    citeAria: '來源 {n}：{title}',
+    openHint: '點擊在來源庫中開啟',
+    usedTimes: '引用 {n} 次',
+    footnoteN: '註 {n}'
+  },
+  lore: {
+    section: '人物誌',
+    inPage: '本頁提及',
+    railMore: '另有 {n} 項',
+    defaultLabel: '人物誌',
+    edit: '編輯',
+    editHint: '編輯{label}',
+    write: '撰寫人物誌',
+    invite: '講述{name}的故事——並連結其中的人物、事件和時代。',
+    mentionedIn: '被提及於',
+    mentionCount: '被提及 {n} 次',
+    moreMentions: '還有 {n} 條',
+    more: '繼續閱讀',
+    less: '收起',
+    dead: '此連結指向的內容已不存在',
+    missing: '已遺失',
+    saveFailed: '無法儲存人物誌',
+    backlink: {
+      person: '{name} · {page}',
+      event: '事件「{name}」',
+      era: '時代「{name}」'
+    },
+    card: {
+      cast: '{n} 位參與者'
+    },
+    field: {
+      open: '開啟編輯器',
+      openLabel: '開啟{label}的編輯器',
+      empty: '尚無人物誌——寫下他們的故事'
+    },
+    editor: {
+      title: '人物誌',
+      layout: '版面',
+      write: '書寫',
+      split: '並排',
+      preview: '預覽',
+      toolbar: '格式',
+      source: '人物誌內文',
+      placeholder: '寫下他們的故事……輸入 [[ 可連結人物、事件或時代。',
+      bold: '粗體（Ctrl+B）',
+      boldPh: '粗體文字',
+      italic: '斜體（Ctrl+I）',
+      italicPh: '斜體文字',
+      heading: '標題',
+      list: '項目符號清單',
+      numbered: '編號清單',
+      quote: '引文',
+      rule: '分隔線',
+      link: '網頁連結（Ctrl+K）',
+      linkPh: '連結文字',
+      mention: '連結人物、事件或時代',
+      mentionHint: '輸入 [[ 即可連結',
+      acTitle: '連結到',
+      acNone: '沒有與「{q}」相符的內容',
+      acHint: '方向鍵選擇 · Enter 連結 · Esc 關閉',
+      ac: {
+        person: '人物',
+        event: '事件',
+        era: '時代'
+      },
+      words: '{n} 字',
+      tooLong: '超出 {max} 字元上限',
+      help: '**粗體**  *斜體*  # 標題  - 清單  > 引文',
+      empty: '尚未書寫——預覽會隨輸入出現。',
+      save: '儲存',
+      cancel: '取消',
+      discardTitle: '放棄修改？',
+      discardText: '這篇人物誌有尚未儲存的修改。',
+      discard: '放棄',
+      keep: '繼續書寫'
+    }
+  },
   // 關係動態 —— 情感層 + 圖譜的「動態」透鏡
   sentiment: {
     lens: '動態',
@@ -114,7 +533,12 @@ export default {
       pro: { name: 'Pro', tagline: '為王朝、研究者與世界構建者打造。' },
       guest: { name: '訪客', tagline: '' }
     },
-    limits: { maxProjects: '個項目', maxPersons: '位人物', maxImages: '張相片' },
+    limits: {
+      maxProjects: '個項目',
+      maxPersons: '位人物',
+      maxImages: '張相片',
+      maxMedia: '個媒體檔案'
+    },
     perks: {
       adFree: '全站無廣告',
       moreProjects: '更多項目',
@@ -539,7 +963,9 @@ export default {
       layout_curve: '一次連線調整',
       layout_style: '一次節點樣式',
       layout_layout: '一次佈局刷新',
-      layout_arrange: '一次重新排列'
+      layout_arrange: '一次重新排列',
+      layout_background: '一次背景圖更改',
+      layout_lanes: '一次泳道變更'
     }
   },
   dialog: {
@@ -587,6 +1013,8 @@ export default {
       traceTo: '追溯到{name}',
       kinship: '親屬透鏡',
       spotlight: '設為主角',
+      fan: '以此人為扇心',
+      traceConn: '追溯與某人的關係…',
       pin: '固定位置',
       unpin: '取消固定',
       size: '節點大小',
@@ -1471,7 +1899,8 @@ export default {
       desc: '目前方案包含的內容以及你已使用的額度。',
       people: '成員',
       projects: '專案',
-      photos: '照片'
+      photos: '照片',
+      media: '影音與文獻'
     },
     projects: {
       title: '你的專案',
@@ -2310,6 +2739,40 @@ export default {
     nameThis: '為{noun}命名…',
     newNoun: '新{noun}',
     unnamed: '未命名',
+    fan: {
+      toolbar: '扇形圖',
+      of: '扇心',
+      choose: '選擇居於扇心的人',
+      put: '將{name}置於扇心',
+      span: '扇面角度',
+      spanTitle: '將扇面展開為{n}°',
+      descendants: '後代',
+      descendantsTitle: '在下方展開後代（蝴蝶結式）',
+      descendantsFull: '整圓扇面沒有放置後代的空間',
+      compact: '緊湊扇區',
+      compactOnTitle: '緊湊——空缺的分支會收窄（點擊切換為經典等分）',
+      compactOffTitle: '經典——每個父母位置平分扇面（點擊切換為緊湊）',
+      pickerPh: '誰居於扇心？',
+      takes: '{name}居於扇心',
+      gallery: '其他人 · {n}',
+      echo: '{name}再次出現——這位祖先出現了兩次',
+      unknown: '父母未知',
+      addParent: '為{name}新增父母',
+      gen: {
+        parents: '父母',
+        grandparents: '祖父母',
+        greatGrandparents: '曾祖父母',
+        gen4Up: '高祖父母',
+        gen5Up: '天祖父母',
+        nthUp: '第{n}代祖先',
+        children: '子女',
+        grandchildren: '孫輩',
+        greatGrandchildren: '曾孫輩',
+        gen4Down: '玄孫輩',
+        gen5Down: '來孫輩',
+        nthDown: '第{n}代後代'
+      }
+    },
     spot: {
       on: '聚光燈下',
       choose: '選擇聚光燈下的人物',
@@ -2318,6 +2781,28 @@ export default {
       titlesAria: '顯示稱謂',
       pickerPh: '誰站到聚光燈下？',
       takes: '{name}成為焦點'
+    },
+    lanes: {
+      toggle: '泳道',
+      toggleHint: '每個人站在一欄中；放下時會把別人推到一旁',
+      onTitle: '泳道已開啟——泳道寬度、合併空隙（L 切換）',
+      offTitle: '泳道——把人物對齊到欄中（L）',
+      options: '泳道選項',
+      width: '泳道寬度',
+      widths: { narrow: '窄', normal: '標準', wide: '寬' },
+      tidy: '合併空隙',
+      tidyHint: '移除空泳道，保持順序',
+      tip: '放在泳道左半邊會把其中的人推向右側，放在右半邊則推向左側。放下時按住 Shift 可插入一整條新泳道。',
+      flashOn: '泳道已開啟',
+      flashOff: '泳道已關閉',
+      flashRestored: '泳道已關閉，所有人回到原來的位置',
+      insert: '總是插入新泳道',
+      insertOffHint: '未勾選：放下時把人推開（按住 Shift 插入新泳道）',
+      insertOnHint: '已勾選：每次放下都會插入新泳道（按住 Shift 改為推開）',
+      tipInsert: '放下人物時會在該處插入一整條新泳道。放下時按住 Shift 則改為把泳道裡的人推開。',
+      keep: '保留位置',
+      keepOffHint: '未勾選：關閉泳道時，所有人回到開啟前的位置',
+      keepOnHint: '已勾選：關閉泳道時，所有人留在各自的泳道裡'
     },
     ctrl: {
       tiltOffTitle: '回到平面檢視（T）',
@@ -2370,6 +2855,10 @@ export default {
       spotlight: {
         label: '聚光燈',
         title: '聚光燈——主角居中，其他人依親疏排成圓環'
+      },
+      fan: {
+        label: '扇形',
+        title: '扇形圖——一人居中，祖先沿弧線層層展開'
       },
       space: {
         label: '空間',
@@ -2442,10 +2931,28 @@ export default {
         ants: '行軍',
         aurora: '極光',
         bubble: '泡泡',
-        comet: '彗星'
+        comet: '彗星',
+        haze: '薄霧',
+        watercolor: '水彩',
+        dotted: '點線'
       },
       colour: '顏色',
       colours: { spectrum: '光譜', lineage: '世系', accent: '主題色' },
+      shape: '形狀',
+      shapes: { round: '圓潤', square: '方形', cloud: '雲朵' },
+      tune: {
+        title: '微調',
+        line: '線寬',
+        room: '留白',
+        waist: '腰身',
+        lineHint: '圈線的粗細（薄霧：柔和程度；點線：圓點大小）',
+        roomHint: '每個人與圈線之間的距離',
+        waistHint: '兩人之間圈的粗細',
+        thin: '細',
+        thick: '粗',
+        reset: '重設',
+        preview: '圈形預覽：一位家長和兩個孩子'
+      },
       countOne: '{n} 個圈',
       countOther: '{n} 個圈',
       hint: '懸停在圈或人物上，突顯其所屬的家族。',
@@ -2491,6 +2998,20 @@ export default {
       title: '圖例',
       nodes: '節點',
       lines: '連線'
+    },
+    shape: {
+      flash: {
+        full: '一條連線最多 {n} 個節點'
+      },
+      menu: {
+        corner: '設為轉角',
+        smooth: '設為平滑',
+        remove: '刪除節點',
+        straighten: '拉直連線',
+        reset: '重設形狀',
+        edit: '塑形這條連線…',
+        pointTitle: '節點 {n}'
+      }
     },
     flash: {
       curveReset: '曲線已重設',
@@ -2557,6 +3078,41 @@ export default {
       timeDrag: '時間拖曳——上下拖曳人物以變更出生年份（壽命隨之平移）'
     }
   },
+  tagCluster: {
+    toggle: '標籤聚類 — 按標籤把人聚成鄰里',
+    title: '按標籤聚類',
+    activeCount: '已開 {n}',
+    clear: '清除聚類',
+    close: '關閉標籤條',
+    unsupported: '聚類適用於自由、有機、出生和世代佈局。',
+    noTags: '還沒有標籤。先在人物表單或群組視圖裡給人加標籤，再到這裡聚類。',
+    types: '標籤類型',
+    untyped: '未分類',
+    all: '聚類全部{type}',
+    allHint: '讓這個類型的每個標籤各成一片鄰里',
+    people: '{n} 人',
+    chipHint: '聚類「{name}」：把成員拉到一起',
+    emptyTag: '還沒有人帶這個標籤',
+    strength: '引力'
+  },
+  physics: {
+    gravity: '中心引力',
+    genPull: '世代引力',
+    linkStrength: '連線強度',
+    collidePad: '碰撞間距',
+    clusterStrength: '聚類引力',
+    note: '這些力塑造有機佈局。聚類引力也決定標籤條在其他佈局中把人聚攏多遠。',
+    help: {
+      aria: '{name}有什麼作用？',
+      gravity: '把所有人拉向中心，離得越遠拉得越緊。調高能讓鋪開的家譜更緊湊。',
+      linkDistance: '每條關係線想要的長度。調高讓家庭散開，調低讓它們擠緊。',
+      genPull: '按世代把人排成行，始祖在上、每代依次在下。調高讓各行更整齊。',
+      linkStrength: '連線有多硬：低時像橡皮筋一樣能拉長，高時把親屬穩穩保持在連線距離。',
+      repulsion: '每個人相互推開的力度。調高讓佈局更舒展。',
+      collidePad: '每個人周圍保留的額外空間，避免重疊。調高讓鄰居之間的間隙更大。',
+      clusterStrength: '標籤聚類把成員拉到一起的力度。調高鄰里更緊密。'
+    }
+  },
   graphWheel: {
     addMode: '新增模式…',
     hubIdle: '編輯',
@@ -2591,6 +3147,11 @@ export default {
       retime: {
         label: '調整時間',
         hint: '上下拖曳人物以變更出生年份'
+      },
+      shape: {
+        label: '塑形連線',
+        hint: '點擊連線新增節點 · 雙擊：轉角 ↔ 平滑',
+        disabled: '塑形連線需要標準模式'
       },
       paint: {
         label: '上色',
@@ -2632,6 +3193,98 @@ export default {
       SW: '西南',
       W: '西',
       NW: '西北'
+    }
+  },
+  viewWheel: {
+    readOnly: '正在參觀家譜——編輯已關閉',
+    flash: {
+      on: '{name}：開',
+      off: '{name}：關'
+    },
+    config: {
+      recolour: '為分組換色',
+      recolourTitle: '將分組染成 {color}',
+      join: '切換某個分組',
+      joinNote: '點擊人物，把他們加入此分組或移出。'
+    },
+    timeline: {
+      trace: {
+        label: '追溯',
+        hint: '先點一條生命線，再點另一條——兩者之間的關係鏈會亮起',
+        next: '再點一條生命線，從 {name} 開始追溯'
+      },
+      kinship: {
+        label: '親屬透鏡',
+        hint: '以選中之人的視角看整個家族',
+        pick: '先選中一個人，以其視角查看'
+      },
+      timeDrag: {
+        label: '時間拖動',
+        hint: '上下拖動生命線，在時間中移動它們'
+      },
+      select: {
+        label: '選擇',
+        hint: '回到普通的點擊與選擇'
+      }
+    },
+    groups: {
+      add: {
+        label: '新增{noun}',
+        hint: '點擊空白處——若在分組內，則直接加入該組',
+        joins: '加入 {group}'
+      },
+      assign: {
+        label: '加入分組',
+        hint: '先點一個{noun}，再點要加入的分組',
+        next: '現在點擊 {name} 要加入的分組'
+      },
+      remove: {
+        label: '移出分組',
+        hint: '點擊成員，把他移出所在的分組'
+      },
+      join: {
+        label: '切換分組',
+        hint: '點擊人物，把他們加入「{group}」或移出'
+      },
+      newGroup: {
+        label: '新建分組',
+        hint: '點擊空白處——新分組就出現在那裡'
+      },
+      place: {
+        label: '放置分組',
+        hint: '點擊空白處，選擇要在此顯示的標籤'
+      },
+      unplace: {
+        label: '移出場景',
+        hint: '點擊分組，將其移出此場景——標籤和成員都保留'
+      },
+      paint: {
+        label: '換色',
+        hint: '點擊分組，賦予它這個顏色'
+      },
+      edit: {
+        label: '編輯分組',
+        hint: '點擊分組，修改名稱、顏色或圖示'
+      },
+      delete: {
+        label: '刪除{noun}',
+        hint: '點擊一個{noun}，再點一次確認'
+      },
+      flash: {
+        clickPerson: '請點擊一個{noun}',
+        clickGroup: '請點擊一個分組',
+        emptySpot: '請點擊空白處',
+        clickInside: '請在 {name} 要離開的分組內點擊他',
+        noGroup: '{name} 不在任何分組中',
+        left: '{name} 已離開 {group}',
+        already: '{name} 已在該分組中',
+        joined: '{name} 已加入 {group}',
+        added: '已新增 {name}',
+        painted: '已為 {group} 換色',
+        samePaint: '該分組已是這個顏色',
+        unplaced: '{group} 已移出此場景',
+        allPlaced: '所有標籤都已在此場景中'
+      }
     }
   },
   graph3d: {
@@ -2707,6 +3360,69 @@ export default {
       '從「探索」開啟的家譜是唯讀參觀：盡情瀏覽吧。'
     ]
   },
+  graphLooks: {
+    sides: {
+      title: '按父系/母系為親子線著色',
+      toggle: '按父母一方為親子線著色',
+      hint: '每條父母到子女的連線都取父母一方的顏色：父親一種顏色，母親另一種顏色。',
+      father: '父系',
+      mother: '母系',
+      fade: '向子女漸淡',
+      lensNote: '「世系」聚焦也使用這些顏色。',
+      follow: '跟隨性別顏色',
+      fatherSide: '父系連線',
+      motherSide: '母系連線'
+    },
+    breath: {
+      toggle: '醒目人物呼吸',
+      hint: '醒目人物的邊環會緩緩脹縮。在減少動態效果和效能模式下保持靜止。'
+    },
+    bg: {
+      title: '背景圖片',
+      intro: '在此場景下鋪一張圖片：地圖、族徽或一張老照片。它會隨家譜一同平移、縮放和傾斜。',
+      noGraph: '開啟關係圖檢視即可設定背景圖片。',
+      choose: '選擇圖片…',
+      chooseHint: '也可以把圖片檔案拖到關係圖上。',
+      current: '此場景的圖片',
+      loading: '載入中…',
+      missing: '找不到圖片',
+      missingHint: '圖片檔案已不存在。請替換或移除。',
+      replace: '替換',
+      remove: '移除',
+      fit: '適配家譜',
+      place: '擺放…',
+      opacity: '不透明度',
+      blend: '混合',
+      blends: {
+        normal: '正常',
+        multiply: '色彩增值',
+        'soft-light': '柔光',
+        tint: '著色'
+      },
+      blendHints: {
+        normal: '圖片原樣顯示',
+        multiply: '像墨落在紙上一樣融入底色；深色主題下是一張暗淡的印片',
+        'soft-light': '在底色上輕輕一層',
+        tint: '重新著色以融入目前主題'
+      },
+      lock: '鎖定位置',
+      lockHint: '解鎖前無法移動、縮放或適配。',
+      readOnly: '你正在參觀這棵家譜：背景會顯示，但無法更改。',
+      placeTitle: '擺放背景',
+      placeHint: '拖曳移動 · 拖角縮放 · 圓點旋轉',
+      straighten: '擺正',
+      done: '完成',
+      dropHint: '放開即可把圖片用作此場景的背景',
+      dropTitle: '用作背景？',
+      dropNote: '它將鋪在此場景下方，並適配家譜大小。',
+      dropReplaceNote: '它將替換此場景目前的圖片，位置不變。',
+      useAsBackground: '用作背景',
+      cancel: '取消',
+      notImage: '該檔案不是圖片。',
+      decodeFailed: '無法讀取這張圖片。',
+      saveFailed: '無法儲存這張圖片。'
+    }
+  },
   styleStudio: {
     icons: {
       title: '圖示風格',
@@ -2777,7 +3493,32 @@ export default {
       cards: '卡片',
       mapStyle: '地圖風格',
       shapes: '形狀',
-      auras: '特效'
+      auras: '特效',
+      surface: '材質'
+    },
+    surface: {
+      intro: '這個視圖所繪的材質。選一種材質，家族便像寫在、壓在或刻在上面。',
+      pickLabel: '材質',
+      themeDefault: '跟隨主題',
+      themeDefaultHint: '主題自帶的背景',
+      texture: '紋理',
+      carving: '刻痕',
+      carvingHint: '刻痕讓節點和連線嵌進材質裡，光從左上方照來。',
+      frame: '邊框',
+      frameHint: '材質自帶的邊框，圍在視圖四周',
+      perfNote: '效能模式下畫面保持平面——刻痕已關閉。',
+      materials: {
+        paper: { name: '紙', tagline: '手工紙，纖維交織' },
+        papyrus: { name: '莎草紙', tagline: '壓合的蘆葦髓條' },
+        silk: { name: '絹', tagline: '畫絹，以綾裝裱' },
+        bamboo: { name: '竹簡', tagline: '以繩編聯的竹簡' },
+        stone: { name: '石碑', tagline: '鑿刻的石碑，回紋邊框' },
+        marble: { name: '大理石', tagline: '拋光，淡淡的紋理' },
+        slate: { name: '板岩', tagline: '劈開的灰色板岩' },
+        bronze: { name: '青銅', tagline: '鑄銅，雲雷紋飾帶' },
+        clay: { name: '泥板', tagline: '邊緣刻滿楔形文字的泥板' },
+        wood: { name: '木', tagline: '木紋、木節與雕花邊框' }
+      }
     },
     saved: {
       deviceAll: '儲存在此裝置 · 所有專案、所有視圖',
@@ -3278,6 +4019,10 @@ export default {
       }
     },
     themes: {
+      stele: { name: '石碑', tagline: '石碑——家族鑿刻在石碑之上' },
+      tablet: { name: '泥板', tagline: '壓印在泥板上，如書吏的帳冊般成行' },
+      woodcut: { name: '木刻', tagline: '雕刻在木板之上' },
+      scroll: { name: '長卷', tagline: '手工紙上的墨跡與硃紅絲線' },
       constellation: {
         name: '星座',
         tagline: '一片夜空——後代越多，星越亮'
@@ -3802,6 +4547,10 @@ export default {
           label: '玻璃屋',
           hint: '映光的玻璃棒，輕柔飄雪'
         },
+        stele: { label: '石碑', hint: '生命線鑿刻在石碑上' },
+        tablet: { label: '泥板', hint: '一行行壓印在泥板上' },
+        woodcut: { label: '木刻', hint: '雕刻在木板之上' },
+        scroll: { label: '長卷', hint: '手工紙上的墨色生命線' },
         sakura: {
           label: '櫻花',
           hint: '飄落花瓣下的發光管線'
@@ -4185,7 +4934,8 @@ export default {
         all: '全部',
         placed: '在此場景',
         unplaced: '不在場景',
-        empty: '無成員'
+        empty: '無成員',
+        smart: '智慧'
       },
       newTag: '新標籤名稱',
       addTag: '新增標籤',
@@ -4420,7 +5170,11 @@ export default {
       hopsOne: '{n}步',
       hopsOther: '{n}步',
       view: '查看{name}',
-      roleOf: '{role}'
+      roleOf: '{role}',
+      pickEyebrow: '追溯關係',
+      pickTitle: '從{name}到…',
+      pickerPh: '搜尋另一個人…',
+      pickHint: '也可以在畫布上按住Ctrl點擊某人'
     },
     blood: {
       none: {
@@ -5082,6 +5836,277 @@ export default {
     noPeopleFound: '找不到成員',
     addNoun: '新增{noun}'
   },
+  physicalAge: {
+    body: '身體',
+    calendar: '日曆',
+    physical: '身體年齡 {n}',
+    diedAt: '去世時身體年齡 {n}',
+    sinceBirth: '出生後 {n} 年',
+    beforeBirth: '出生前 {n} 年',
+    calendarLife: '從出生到去世歷經 {n} 個日曆年',
+    calendarLifeBack: '在出生前 {n} 個日曆年去世',
+    rateX: '×{n}',
+    rates: {
+      frozen: '凍結',
+      normal: '正常'
+    },
+    editAging: '編輯衰老',
+    state: {
+      lost: '{year} 年出發後迷失於時間之中，時年 {n} 歲',
+      twice: '這一年也在此處，時年 {n} 歲',
+      frozen: '自 {year} 年起凍結在 {n} 歲',
+      rate: '以 ×{n} 的速度衰老',
+      jumps: '時間跳躍：{n} 次'
+    },
+    rebirth: {
+      lifeOf: '第 {n} 世，共 {total} 世',
+      prev: '前世',
+      next: '來世',
+      soulAge: '靈魂年齡 {n}'
+    },
+    chart: {
+      year: '年份',
+      age: '年齡',
+      ordinary: '尋常一生',
+      aria: '衰老曲線：橫軸為日曆年份，縱軸為身體年齡',
+      jumps: '時間跳躍：{n} 次'
+    },
+    editor: {
+      title: '衰老',
+      help: {
+        time_traveler:
+          '年齡隨人穿越：每次跳躍前後不變。可新增時間對其流速不同的時段，或設定停止衰老的年齡。',
+        immortal: '不死之身會在某個年齡停止衰老（預設 25 歲）。關閉此項則讓其繼續衰老。',
+        revenant: '歸來之身如何衰老：可新增自歸來之年起凍結的時段，或設定停止衰老的年齡。',
+        stasis:
+          '身體以其他速度衰老的時段：沉眠凍結、變慢或加快。拖動曲線：拖時段邊緣移動它，上下拖中間設定速度。'
+      },
+      noBirth: '為 {name} 填寫出生年份後即可繪製衰老曲線。',
+      noPerson: '選擇人物後即可繪製衰老曲線。',
+      stopAt: '停止衰老於',
+      stopAge: '停止衰老的年齡',
+      years: '歲',
+      from: '從',
+      to: '到',
+      since: '出生',
+      forGood: '永遠',
+      speed: '衰老速度',
+      addSpan: '新增時段',
+      removeSpan: '刪除此時段'
+    },
+    tip: {
+      physical: '身體年齡 {n}',
+      absent: '這一年不在此處'
+    },
+    census: {
+      label: '身體',
+      onTitle: '年齡按各自身體的時鐘計算（{n} 人衰老方式不同）。點擊改用日曆年齡。',
+      offTitle: '年齡為出生後的日曆年數。點擊改按身體年齡統計。'
+    },
+    canvas: {
+      frozen: '凍結於 {n} 歲',
+      left: '{n} 歲離開',
+      landed: '{n} 歲抵達'
+    }
+  },
+  anomalies: {
+    title: '異象',
+    tagline: '改寫一生的特殊身份：靈魂、時間、輪迴',
+    new: '新建異象',
+    give: '賦予特殊身份…',
+    edit: '編輯異象',
+    editNamed: '編輯「{name}」',
+    delete: '刪除異象',
+    deleteConfirm: '刪除「{name}」？人物都會保留，只去掉這個特殊身份。',
+    deleted: '已刪除異象',
+    saved: '已儲存異象',
+    save: '儲存',
+    create: '建立',
+    cancel: '取消',
+    kinds: {
+      twin_soul: {
+        name: '一魂雙身',
+        short: '一魂雙身',
+        desc: '同一個靈魂同時活在兩個或更多的身體裡。'
+      },
+      time_traveler: {
+        name: '時間旅人',
+        short: '時間旅人',
+        desc: '離開自己的時代，落在另一個時代的人。'
+      },
+      possession: {
+        name: '魂入他身',
+        short: '附身',
+        desc: '一個人的靈魂進入了另一個人的身體。'
+      },
+      reborn: {
+        name: '轉世',
+        short: '轉世',
+        desc: '同一個靈魂一世又一世地按序重生。'
+      },
+      parallel: {
+        name: '平行自我',
+        short: '平行自我',
+        desc: '來自不同世界或時間線的同一個人。'
+      },
+      revenant: {
+        name: '死而復生',
+        short: '復生者',
+        desc: '死去之後又回來了。'
+      },
+      immortal: {
+        name: '不死之身',
+        short: '不死',
+        desc: '不會衰老，也不會死去。'
+      },
+      stasis: {
+        name: '異速衰老',
+        short: '異速衰老',
+        desc: '身體走著自己的時鐘：在沉眠中停滯、變慢、加快，或停在某個年紀。'
+      }
+    },
+    roles: {
+      body: '肉身',
+      traveler: '旅人',
+      soul: '靈魂',
+      vessel: '宿主',
+      life: '第{n}世',
+      version: '分身',
+      revenant: '復生',
+      immortal: '不死',
+      sleeper: '沉睡者'
+    },
+    peopleHelp: {
+      twin_soul: '共享一個靈魂的身體（2 至 6 人）。',
+      time_traveler: '穿越時間的人。',
+      possession: '先選靈魂，再選它所寄住的身體。',
+      reborn: '按順序排列每一世，最早的在前（2 至 12 人）。',
+      parallel: '同一個人的不同版本（2 至 6 人）。',
+      revenant: '死而復生的人。',
+      immortal: '不會死去的人。',
+      stasis: '誰的身體走著自己的時鐘。'
+    },
+    fields: {
+      kind: '類型',
+      name: '稱號',
+      namePlaceholder: '可選，例如「流浪者」',
+      people: '人物',
+      addPerson: '新增人物',
+      removePerson: '移除{name}',
+      moveUp: '把{name}往前移',
+      moveDown: '把{name}往後移',
+      color: '顏色',
+      kindColor: '類型預設色',
+      note: '備註',
+      notePlaceholder: '它是怎樣發生的，又意味著什麼…',
+      jumps: '時間跳躍',
+      jumpFrom: '離開於',
+      jumpTo: '抵達於',
+      addJump: '新增一次跳躍',
+      removeJump: '移除這次跳躍',
+      noJumps: '還沒有跳躍。新增一次，時間線上就會出現蟲洞。',
+      year: '年份'
+    },
+    span: {
+      possession: { when: '進入身體', until: '離開身體' },
+      revenant: { when: '復生', until: '再次安息' }
+    },
+    problems: {
+      tooFew: '請至少選擇 {n} 人。',
+      tooFewOne: '請選擇一個人。'
+    },
+    pane: {
+      show: '顯示異象',
+      motion: '動效',
+      full: '完整',
+      calm: '平靜',
+      labels: '身份標籤',
+      empty: '還沒有特殊人物。賦予某人特殊身份後，就會在這裡和關係圖上看到。',
+      count: '圖上 {n} 個',
+      focus: '在關係圖上顯示'
+    },
+    canvas: {
+      jump: '{from} → {to}',
+      unknown: '?',
+      entered: '始於 {year}',
+      returned: '{year} 復生',
+      life: '{n}'
+    },
+    badge: '{kind}：{role}',
+    profile: {
+      title: '特殊身份',
+      with: '與{names}',
+      alone: '獨自'
+    },
+    gatherUnavailable: '除聚光燈外，聚攏在所有二維佈局中都可用。',
+    alt: '{n} 人身邊繪有異象效果'
+  },
+  roster: {
+    newFolder: '新增資料夾',
+    newFolderEllipsis: '新增資料夾…',
+    newFolderTitle: '新增資料夾',
+    newSubfolderTitle: '新增子資料夾',
+    newSubfolder: '新增子資料夾…',
+    newFolderWith: '{who}將移入其中。',
+    newFolderDefault: '新資料夾',
+    folderName: '資料夾名稱',
+    create: '建立',
+    renameTitle: '重新命名資料夾',
+    rename: '重新命名…',
+    color: '顏色',
+    colors: {
+      none: '無顏色',
+      blue: '藍',
+      pink: '粉',
+      amber: '琥珀',
+      green: '綠',
+      violet: '紫',
+      teal: '青',
+      red: '紅',
+      lime: '黃綠',
+      coral: '珊瑚',
+      indigo: '靛藍'
+    },
+    moveTo: '移到資料夾',
+    moveFolder: '將資料夾移入',
+    topLevel: '最上層',
+    moveUp: '上移',
+    moveDown: '下移',
+    selectPeople: '選取其中所有人',
+    addHere: '在此新增{noun}',
+    delete: '刪除資料夾',
+    deleteTitle: '刪除資料夾「{name}」？',
+    deleteBodyTop: '不會刪除任何人：其子資料夾移到最上層，其中的人變為未歸檔。',
+    deleteBodyNested: '不會刪除任何人：其中的人和子資料夾將上移到「{parent}」。',
+    deleteConfirm: '刪除資料夾',
+    unfiled: '未歸檔',
+    unfiledAria: '未歸檔，{count}',
+    folderAria: '資料夾 {name}，{count}',
+    folderMenu: '資料夾選項',
+    folderMenuFor: '資料夾 {name} 的選項',
+    expandAll: '展開所有資料夾',
+    collapseAll: '收合所有資料夾',
+    dropHere: '空資料夾 — 把人拖到這裡',
+    failed: '無法更新資料夾',
+    graph: {
+      filterTitle: '依是否在關係圖上顯示',
+      all: '所有人',
+      placed: '目前在關係圖上',
+      unplaced: '目前不在關係圖上',
+      badge: '目前在關係圖上',
+      notBornYet: '不在關係圖上：時間旅行停在 {year} 年，而此人生於 {born} 年',
+      outsideWindow: '不在關係圖上：出生時間不在時間旅行的範圍內',
+      everyoneNow: '時間旅行未開啟，所以所有人都在關係圖上',
+      noneHidden: '此刻所有人都在關係圖上',
+      noneShown: '此時間點關係圖上沒有任何人'
+    },
+    toast: {
+      createdWith: '已建立資料夾「{name}」，含 {who}',
+      moved: '已將 {who} 移到「{folder}」',
+      unfiled: '已將 {who} 移出資料夾',
+      deleted: '已刪除資料夾「{name}」'
+    }
+  },
   sheet: {
     aria: '試算表',
     bar: {
@@ -5115,7 +6140,8 @@ export default {
       date: '日期',
       date_range: '日期範圍',
       custom_date: '自訂日期',
-      custom_date_range: '自訂日期範圍'
+      custom_date_range: '自訂日期範圍',
+      markdown: '人物誌'
     },
     slots: {
       name: '姓名',
@@ -5132,7 +6158,10 @@ export default {
       boolean: '是 / 否',
       slider: '滑桿',
       number_range: '數值範圍',
-      date_range: '日期範圍'
+      date_range: '日期範圍',
+      markdown: '人物誌',
+      custom_date: '曆法日期',
+      custom_date_range: '曆法區間'
     },
     cols: {
       age: '年齡',
@@ -5285,7 +6314,10 @@ export default {
       select: '選項',
       slider: '滑桿',
       date: '日期',
-      date_range: '日期範圍'
+      date_range: '日期範圍',
+      markdown: '人物誌',
+      custom_date: '曆法日期',
+      custom_date_range: '曆法區間'
     },
     typeHints: {
       text: '自由文字',
@@ -5295,7 +6327,10 @@ export default {
       select: '從選項中選一個',
       slider: '兩端之間的數值',
       date: '某個時間點',
-      date_range: '不確定的時間段'
+      date_range: '不確定的時間段',
+      markdown: '富文字，可連結人物、事件和時代',
+      custom_date: '用你的某種曆法記錄的日期',
+      custom_date_range: '用你的某種曆法記錄的不確定時段'
     },
     slots: {
       name: '姓名',
@@ -5368,8 +6403,10 @@ export default {
     dock: {
       leftColor: '漸層左端顏色',
       rightColor: '漸層右端顏色',
-      earlier: '在姓名中前移',
-      later: '在姓名中後移',
+      reorder: '調整「{name}」在姓名中的位置（拖曳或使用方向鍵）',
+      reorderHint: '拖曳以排序 · 方向鍵可移動',
+      more: '更多',
+      moreOf: '「{name}」的更多操作',
       ringColor: '光環顏色',
       ejectHint: '移出槽位（回到特徵清單）',
       eject: '移出槽位',
@@ -5434,6 +6471,168 @@ export default {
     slotRejectsType: '該特徵類型不能放入「{slot}」槽位',
     couldNotSave: '無法儲存',
     couldNotCreate: '無法建立'
+  },
+  smartTags: {
+    asOf: '跟隨時間滑桿',
+    asOfHint: '有歷史記錄的特徵按滑桿所在年份讀取',
+    inYear: '於 {year} 年',
+    sliderYear: '時間滑桿所在年份',
+    sliderYearPh: '滑桿年份',
+    followsSlider: '{rule}（按時間滑桿年份）',
+    editTitle: '智慧標籤',
+    newTitle: '新增智慧標籤',
+    hint: '成員由規則決定——不能手動加入或移除。',
+    close: '關閉',
+    color: '顏色',
+    namePh: '標籤名稱，例如：生於1880年代',
+    name: '標籤名稱',
+    typePh: '類型（選填）',
+    type: '標籤類型',
+    matchLead: '納入符合',
+    matchLabel: '條件的組合方式',
+    match: {
+      all: '全部',
+      any: '任一'
+    },
+    matchTail: '條件的所有人',
+    emptyRule: '還沒有條件——空規則沒有成員。',
+    addCondition: '新增條件…',
+    traitsGroup: '特徵',
+    builtinsGroup: '生平與家族',
+    liveLabel: '即時成員',
+    matchOne: '人符合',
+    matchOther: '人符合',
+    liveOne: '{n} 人符合規則',
+    liveOther: '{n} 人符合規則',
+    convertHint: '固定目前成員，此後改為手動編輯',
+    convert: '改為一般標籤',
+    save: '儲存',
+    create: '建立智慧標籤',
+    saveFailed: '無法儲存智慧標籤',
+    converted: '已改為一般標籤——成員保留',
+    refused: '「{name}」是智慧標籤——成員由規則決定。請改為編輯規則。',
+    createEntry: '智慧標籤…',
+    createHint: '成員由你設定的規則決定的標籤',
+    chipTitle: '智慧標籤：{rule}',
+    editRuleOf: '編輯「{name}」的規則',
+    chooseField: '條件對象',
+    chooseOp: '比較方式',
+    valuePh: '值',
+    min: '從',
+    max: '到',
+    removeCondition: '刪除條件',
+    pickOptions: '要比對的選項',
+    noOptions: '此特徵還沒有選項',
+    decadePh: '例如 1880',
+    generationPh: '1 = 始祖',
+    yearPh: '年份',
+    numberPh: '數字',
+    pickTag: '選擇標籤…',
+    pickType: '選擇關係類型…',
+    issue: {
+      missingTrait: '此特徵已被刪除——該條件不符合任何人。',
+      missingOption: '這裡的某個選項已被刪除——請重新選擇。',
+      missingTag: '該標籤已被刪除——該條件不符合任何人。',
+      badOp: '此比較方式已不適用於該特徵的類型。',
+      incomplete: '填寫後才能使用此條件。'
+    },
+    op: {
+      contains: '包含',
+      not_contains: '不包含',
+      equals: '恰好是',
+      any_of: '是以下之一',
+      none_of: '不是以下任何',
+      is_true: '為是',
+      is_false: '為否',
+      range: '在',
+      gt: '大於',
+      lt: '小於',
+      before: '早於',
+      after: '晚於',
+      set: '已填寫',
+      unset: '為空',
+      is: '是',
+      has: '包含',
+      has_not: '不包含',
+      in: '包含',
+      not_in: '不包含'
+    },
+    opFor: {
+      birthDecade: {
+        is: '是',
+        before: '早於',
+        after: '晚於'
+      },
+      aliveIn: {
+        is: '這一年',
+        range: '某一年'
+      },
+      generation: {
+        is: '是',
+        range: '在'
+      },
+      relType: {
+        has: '包含',
+        has_not: '不包含'
+      },
+      tag: {
+        in: '包含',
+        not_in: '不包含'
+      }
+    },
+    builtin: {
+      birthDecade: '出生年代',
+      aliveIn: '在世於',
+      generation: '世代',
+      relType: '關係',
+      tag: '標籤'
+    },
+    decade: '{n}年代',
+    rangeBoth: '{a} 至 {b}',
+    rangeFrom: '至少 {a}',
+    rangeTo: '至多 {b}',
+    listSep: '、',
+    noRule: '還沒有條件',
+    and: '且',
+    or: '或',
+    missingTrait: '遺失的特徵'
+  },
+  traitMenu: {
+    changeType: '變更類型…',
+    changeTypeMenuHint: '轉換所有值',
+    changeTypeTitle: '變更「{name}」的類型',
+    changeTypeHint:
+      '目前為{type}。選擇新類型——所有已儲存的值都會轉換，生效前可先查看會有哪些變化。',
+    close: '關閉',
+    noTargetsSlot: '「{slot}」槽位不接受其他類型。將特徵移出槽位後才能轉換。',
+    noTargets: '{type}特徵無法轉換為其他類型。',
+    convertTo: '轉換為',
+    slotNarrows: '只列出「{slot}」槽位接受的類型。',
+    planOk: '{n} 個值可準確轉換',
+    planLossy: '{n} 個值會改變或遺失',
+    planOptions: '將建立 {n} 個選項',
+    colPerson: '人物',
+    colNow: '目前',
+    colAfter: '轉換後',
+    cleared: '已清空',
+    moreRows: '…另有 {n} 項',
+    planEmpty: '還沒有人填寫此值——只會變更特徵本身。',
+    failed: '操作未成功',
+    commitLossy: '仍然轉換',
+    commit: '轉換',
+    changed: '「{name}」現為{type}',
+    defaultValue: '預設值…',
+    defaultMenuHint: '為每個新{noun}預先填寫',
+    defaultSet: '已設定',
+    defaultTitle: '「{name}」的預設值',
+    defaultHint: '每個新{noun}都會以此值開始，仍可在表單中修改。',
+    defaultPh: '無預設值',
+    defaultExisting: '已有的人物不會被變更。',
+    defaultClear: '清除預設值',
+    defaultCleared: '「{name}」已無預設值',
+    defaultSaved: '已儲存「{name}」的預設值',
+    defaultBadge: '預設',
+    defaultBadgeTitle: '已按特徵預設值預填——可保留或修改'
   },
   tagChips: {
     color: '標籤顏色',
@@ -6204,6 +7403,51 @@ export default {
   },
   // 名字產生器（WILD_IDEAS C2）—— 名字槽旁的骰子
   // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  timeframes: {
+    no: '否',
+    since: '{year} 起',
+    until: '至 {year}',
+    always: '一直',
+    now: '現在',
+    inYear: '{year} 年',
+    historyHint: '此特徵隨時間變化——展開它的歷史',
+    overlapHint: '有些時段重疊——重疊處以開始較晚者為準',
+    from: '起始年份',
+    fromPh: '起',
+    to: '結束年份',
+    toPh: '止',
+    removePeriod: '刪除此時段',
+    addPeriod: '新增時段',
+    gapHint: '時段之間有 {n} 段未知，顯示為 —',
+    dragHint: '拖動時段兩端即可調整時間',
+    none: '尚無歷史',
+    alwaysSummary: '始終不變',
+    periods: '{n} 個時段',
+    empty: '（空）',
+    unknown: '未知',
+    unknownDash: '—',
+    offTitle: '關閉「{name}」的時間範圍？',
+    offBody: '有 {count} 人記錄了此特徵的歷史。每人只保留目前的值。',
+    offConfirm: '保留目前的值',
+    a11y: {
+      start: '「{value}」的開始——方向鍵按年移動',
+      end: '「{value}」的結束——方向鍵按年移動'
+    },
+    profile: {
+      title: '歲月流轉',
+      scrub: '在此生中拖動年份',
+      backToNow: '回到現在'
+    },
+    sheet: {
+      asOf: '顯示 {year} 年時的值（時間滑桿）'
+    },
+    tick: {
+      title: '{year} · {value}',
+      whose: '{name} 的{trait}',
+      was: '此前：{value}'
+    },
+    labelsAsOf: '標籤顯示 {year} 年時的值'
+  },
   arrange: {
     siblings: '按年齡排列兄弟姊妹',
     siblingsTitle: '按年齡排列兄弟姊妹——同父或同母的子女依出生先後排列',
@@ -6222,6 +7466,67 @@ export default {
     noSiblings: '這裡沒有可排序的兄弟姊妹',
     noCouples: '這裡沒有可排列的夫妻',
     refreshSel: '重新整理選取 {n} 人的版面'
+  },
+  media: {
+    section: '影音與文獻',
+    kinds: {
+      audio: '錄音',
+      video: '影片',
+      pdf: '文獻'
+    },
+    add: '加入附件',
+    addLong: '加入音訊、影片或 PDF',
+    addHint: '錄音、影片片段與掃描的書信——音訊、影片或 PDF',
+    emptyCta: '留下一段聲音、一段影像或一封書信',
+    emptyHint: '音訊、影片或 PDF——也可以把檔案拖到這份檔案頁上',
+    attachments: '附件',
+    openNamed: '開啟 {title}',
+    untitled: '未命名',
+    play: '播放',
+    pause: '暫停',
+    pages: '{n} 頁',
+    pageOne: '1 頁',
+    position: '播放位置',
+    missing: '檔案遺失',
+    missingText: '此附件的檔案不在這台裝置上。',
+    notShared: '未共享',
+    notSharedText: '附件檔案保留在家譜主人處——只共享標題和備註。',
+    cantPlay: '無法在此播放',
+    cantPlayText: '此處不支援該檔案的格式，請改用其他應用程式開啟。',
+    viewer: '媒體檢視器',
+    prev: '上一個附件',
+    next: '下一個附件',
+    close: '關閉',
+    edit: '編輯詳情',
+    save: '儲存',
+    cancel: '取消',
+    delete: '刪除附件',
+    openExternal: '用預設應用程式開啟',
+    download: '下載',
+    fieldTitle: '標題',
+    fieldYear: '年份',
+    yearPlaceholder: '例如 1962',
+    fieldEvent: '故事事件',
+    noEvent: '無',
+    fieldNote: '備註',
+    badYear: '年份必須是數字。',
+    keysPlayer:
+      '空白鍵 播放/暫停 · ← → 快轉倒轉 5 秒（Shift：15 秒）· Page Up/Down：上一個/下一個 · Esc 關閉',
+    keysPdf: 'Page Up/Down：上一個/下一個 · Esc 關閉',
+    confirmDelete: {
+      title: '刪除此附件？',
+      text: '「{title}」將從{name}的檔案頁中移除。',
+      ok: '刪除'
+    },
+    deleted: '已刪除「{title}」',
+    addedOne: '已加入 1 個檔案',
+    addedMany: '已加入 {n} 個檔案',
+    tooLarge: '檔案太大——上限為 {size}。',
+    unsupported: '無法加入這類檔案。',
+    failed: '無法加入該檔案。',
+    dropUnsupported: '只能加入音訊、影片和 PDF 檔案。',
+    dropHere: '放開即可加入{name}的檔案頁',
+    dropKinds: '音訊、影片或 PDF'
   },
   nameGen: {
     dice: '推薦名字',

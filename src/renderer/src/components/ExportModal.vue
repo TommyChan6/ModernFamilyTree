@@ -296,6 +296,8 @@ import {
   sanitizeFilename
 } from './export/exportCompose'
 import { starChartLayout, composeStarChart } from './export/starChartPoster'
+import { resolveSurface, unit } from '../lib/surfaces/backdropMath'
+import { surfaceTileUrl, surfaceFrameUrl, surfaceImage } from '../lib/surfaces/tiles'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -495,8 +497,71 @@ function resolveColors(schemeId) {
   return out
 }
 
+// ── Surface ground ───────────────────────────────────────────────────────────
+// The graph / timeline drawn on a Surface (paper, stone, clay, wood…) export on
+// it: its tile + frame are loaded (from the shared cache) when the source view,
+// the scheme or the surface changes, and the preview re-renders once they land.
+const surfaceSpec = computed(() => {
+  if (posterActive.value || scheme.value === 'transparent') return null
+  const st =
+    srcView.value === 'graph'
+      ? store.graphSettings
+      : srcView.value === 'timeline'
+        ? store.timelineSettings
+        : null
+  if (!st) return null
+  const light = lightFor(scheme.value)
+  const r = resolveSurface(st.backdrop, light == null ? store.isLightTheme : light)
+  if (!r) return null
+  return {
+    key: `${r.def.id}|${r.variant}`,
+    def: r.def,
+    variant: r.variant,
+    grain: unit(st.backdropGrain, 1),
+    frame: st.backdropFrame !== false
+  }
+})
+const surfaceArt = ref(null) // { key, tile, frame } once loaded
+watch(
+  () => (props.open ? surfaceSpec.value?.key : null),
+  async (key) => {
+    const sp = surfaceSpec.value
+    if (!key || !sp) return
+    if (surfaceArt.value?.key === key) return
+    const [tileUrl, frameUrl] = await Promise.all([
+      surfaceTileUrl(sp.def.id, sp.variant, 1024),
+      sp.def.frame ? surfaceFrameUrl(sp.def.id, sp.variant, 512) : null
+    ])
+    const [tile, frame] = await Promise.all([surfaceImage(tileUrl), surfaceImage(frameUrl)])
+    if (surfaceSpec.value?.key !== key) return // switched meanwhile
+    surfaceArt.value = { key, tile, frame }
+    scheduleRender()
+  },
+  { immediate: true }
+)
+watch(
+  () => [surfaceSpec.value?.grain, surfaceSpec.value?.frame],
+  () => scheduleRender()
+)
+function surfaceGround() {
+  const sp = surfaceSpec.value
+  if (!sp) return null
+  const art = surfaceArt.value?.key === sp.key ? surfaceArt.value : null
+  return {
+    base: sp.def.tones[sp.variant].base,
+    grain: sp.grain,
+    tile: art?.tile || null,
+    frame:
+      sp.frame && art?.frame && sp.def.frame
+        ? { image: art.frame, slice: sp.def.frame.slice }
+        : null,
+    light: sp.variant === 'light'
+  }
+}
+
 function composeOpts(width, height, { forCropOverlay = false } = {}) {
   return {
+    surface: surfaceGround(),
     width,
     height,
     transparent: scheme.value === 'transparent',

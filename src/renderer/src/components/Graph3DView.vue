@@ -136,6 +136,7 @@ import { useModalA11y } from '../lib/a11y'
 import { singleKeyAllowed } from '../lib/shortcuts'
 import { buildAltRows, ALT_LIMIT } from './graph/graphAlt'
 import { useKinship } from './kinship/useKinship'
+import { physicalAgeFor } from '../lib/physicalAges'
 
 const props = defineProps({
   sceneId: { type: String, default: null },
@@ -451,6 +452,8 @@ function linkVisual(d) {
 function ageOf(p) {
   if (!p.birth?.year) return null
   const refYear = store.currentDate?.year ?? new Date().getFullYear()
+  const phys = physicalAgeFor(p.id, refYear) // a body on its own clock
+  if (phys !== undefined) return phys
   const endYear = p.death?.year ? Math.min(p.death.year, refYear) : refYear
   const age = endYear - p.birth.year
   return age >= 0 ? age : null

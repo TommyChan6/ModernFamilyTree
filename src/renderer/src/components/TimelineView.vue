@@ -14,6 +14,7 @@
         <span class="tl-hint">{{
           store.readOnly ? tr('timeline.hintReadOnly') : tr('timeline.hint')
         }}</span>
+        <CalendarSwitch />
         <CanvasToggles
           show-focus
           show-chronicle
@@ -28,7 +29,6 @@
           :time-drag="store.timeDrag"
           :modes="store.readOnly ? null : toolModes"
           :active-mode-id="tool"
-          :mode-gear="false"
           @update:focus="focusOpen = $event"
           @update:legend="legendOpen = $event"
           @update:chronicle="chronicleOpen = $event"
@@ -36,6 +36,7 @@
           @update:kinship="kinOpen = $event"
           @update:time-drag="store.timeDrag = $event"
           @pick-mode="pickTool"
+          @config-modes="wheel.openConfig()"
         />
       </div>
     </div>
@@ -64,8 +65,11 @@
       @dblclick="onStageDblClick"
       @contextmenu="onStageContext"
     >
+      <!-- the Surface the timeline is drawn on (paper, stone, clay, wood…) -->
+      <div ref="surfaceEl" class="tl-surface" aria-hidden="true"></div>
       <canvas ref="bgEl" class="tl-canvas" aria-hidden="true"></canvas>
       <canvas ref="glEl" class="tl-canvas" aria-hidden="true"></canvas>
+      <canvas ref="anomEl" class="tl-canvas" aria-hidden="true"></canvas>
       <canvas
         ref="fgEl"
         class="tl-canvas"
@@ -405,6 +409,45 @@
         </div>
       </Transition>
 
+      <!-- Trait change card: a temporal trait's new value on a life -->
+      <Transition name="chtip">
+        <div
+          v-if="traitTip && !chronTip"
+          :key="traitTip.key"
+          class="tl-chtip"
+          :class="{ 'tl-chtip-up': traitTip.up }"
+          :style="{ left: traitTip.x + 'px', top: traitTip.y + 'px', '--c': traitTip.color }"
+        >
+          <div class="tl-chtip-head">
+            <span class="tl-chtip-ic"><UiIcon name="history" :size="14" /></span>
+            <b>{{ traitTip.title }}</b>
+          </div>
+          <div class="tl-chtip-when">{{ traitTip.when }}</div>
+          <div v-if="traitTip.was" class="tl-chtip-cast">
+            <UiIcon name="undo-2" :size="13" />{{ traitTip.was }}
+          </div>
+        </div>
+      </Transition>
+
+      <!-- Physical-age card: a body on its own clock, read at the cursor's year -->
+      <Transition name="chtip">
+        <div
+          v-if="ageTip && !chronTip && !bondTip && !traitTip"
+          class="tl-chtip tl-agetip"
+          :class="{ 'tl-chtip-up': ageTip.up }"
+          :style="{ left: ageTip.x + 'px', top: ageTip.y + 'px', '--c': ageTip.color }"
+        >
+          <div class="tl-chtip-head">
+            <span class="tl-chtip-ic"><UiIcon name="hourglass" :size="14" /></span>
+            <b>{{ ageTip.title }}</b>
+          </div>
+          <div class="tl-chtip-when">{{ ageTip.when }}</div>
+          <div v-for="(line, i) in ageTip.lines" :key="i" class="tl-chtip-cast">
+            <UiIcon :name="line.icon" :size="13" />{{ line.text }}
+          </div>
+        </div>
+      </Transition>
+
       <!-- Family-line hover card: whose branch / stem this is -->
       <Transition name="chtip">
         <div
@@ -488,6 +531,7 @@
         :anchor-id="pathAnchor"
         :info="pathInfo"
         :armed-hint="tr('timeline.traceArmed')"
+        @trace-to="traceTo"
         @close="clearPath"
         @pick="kinFocus"
       />
@@ -509,7 +553,7 @@
           </span>
           <div class="tl-hud-text">
             <div class="tl-hud-label">
-              {{ tr(toolDef.labelKey) }} <kbd>{{ toolDef.key }}</kbd>
+              {{ tr(toolDef.labelKey) }} <kbd v-if="toolDef.key">{{ toolDef.key }}</kbd>
             </div>
             <div class="tl-hud-hint">{{ hudHint }}</div>
           </div>
@@ -523,6 +567,16 @@
           </button>
         </div>
       </Transition>
+
+      <!-- Action wheel (hold W / Tab): the timeline's catalog of tools + verbs;
+           the tool HUD above names the live tool, so WheelLayer draws no HUD -->
+      <WheelLayer :wheel="wheel" :slots="timelineWheelSlots" :active-id="tool" :hud="false" />
+      <WheelConfigModal
+        view="timeline"
+        :open="wheelConfigOpen"
+        :initial-slot="wheelConfigSlot"
+        @close="wheelConfigOpen = false"
+      />
 
       <!-- Add / Child: name the life you just placed -->
       <div
@@ -697,13 +751,21 @@ import {
 } from './timeline/timelineKeyNav'
 import MiniMap from './MiniMap.vue'
 import CanvasToggles from './CanvasToggles.vue'
+import CalendarSwitch from './calendars/CalendarSwitch.vue'
+import { setLifeYearFormat } from './timeline/timelineText.js'
 import { confirmDialog, toast } from '../lib/dialogs.js'
 import { undoToast } from '../lib/undoToast.js'
 import { openContextMenu } from '../lib/contextMenu'
 import { personMenu, relationshipMenu, docsEntry } from '../lib/menus'
 import { translate as tr, locale } from '../i18n'
 import { setEditPrompts } from './timeline/timelineText.js'
-import { relTypeLabel, relRoleLabel, nounLabel, defaultNameLabel } from '../lib/dataLabels'
+import {
+  relTypeLabel,
+  relRoleLabel,
+  nounLabel,
+  defaultNameLabel,
+  fieldLabel
+} from '../lib/dataLabels'
 import { TimelineFx } from './timeline/TimelineFx.js'
 import {
   TIMELINE_TOOLS,
@@ -720,6 +782,10 @@ import {
   sameOrder
 } from './timeline/timelineEdit.js'
 import GraphActionPane from './graph/GraphActionPane.vue'
+import WheelLayer from './wheel/WheelLayer.vue'
+import WheelConfigModal from './wheel/WheelConfigModal.vue'
+import { useActionWheel } from './wheel/useActionWheel'
+import { resolveTimelineSlots, isTimelineTool } from './wheel/timelineWheel'
 import KinshipPane from './kinship/KinshipPane.vue'
 import KinshipQuiz from './kinship/KinshipQuiz.vue'
 import TraceCard from './kinship/TraceCard.vue'
@@ -727,6 +793,20 @@ import { useKinship, kinClass, kinPalette } from './kinship/useKinship'
 import { shortestPath } from './graph/graphInsights.js'
 import { auraNodeVisual, auraUnderline } from './auras/auraVisual.js'
 import { TILT_MAX } from './graph/webgl/coords.js'
+import { SurfaceBackdrop } from './webgl/SurfaceBackdrop.js'
+import { reliefFilter, resolveSurface, surfaceDepth } from '../lib/surfaces/backdropMath'
+import { physicalAgeFor, worldlineOf } from '../lib/physicalAges'
+import { physicalAgesAt } from '../../../shared/physicalAge'
+import {
+  linkCertainty,
+  nodeCertainty,
+  lifeFeather,
+  packFeather,
+  ribbonDots
+} from './sources/certainty'
+import { useAsOf } from './timeframes/useAsOf'
+import { displayValue } from './timeframes/historyFormat'
+import { traitTicksFor, tickYear } from './timeline/traitTicks'
 
 const store = useMainStore()
 const tt = useTimeTravel()
@@ -778,9 +858,11 @@ const KEEP = 100 // min pixels of world that must stay in view
 // ── Viewport state ──────────────────────────────────────────────────────────
 const stageEl = ref(null)
 const bgEl = ref(null)
+const surfaceEl = ref(null)
 const glEl = ref(null)
 const fgEl = ref(null)
 const fxEl = ref(null)
+const anomEl = ref(null) // anomalies layer (timeline/TimelineAnomalies.js)
 const stageW = ref(0)
 const stageH = ref(0)
 const pxPerYear = ref(BASE_PX)
@@ -794,6 +876,88 @@ const hoverBadge = ref(null)
 // (a child's branch, or a couple's stem = the whole family).
 const hoverLink = ref(null)
 const bondTip = ref(null)
+// Physical-age card: hovering a body on its own clock (shared/physicalAge.ts)
+// reads its age at the year under the cursor.
+const ageTip = ref(null)
+function ageTipFor(id, p) {
+  const w = worldlineOf(id)
+  if (!w || !renderer) return null
+  const year = renderer.yearAt(p.y)
+  if (!Number.isFinite(year)) return null
+  const Y = Math.floor(year)
+  const here = physicalAgesAt(w, year).map((a) => Math.floor(a + 1e-9))
+  const cal = Y - Math.floor(w.birth)
+  const lines = here.length
+    ? here.map((n) => ({ icon: 'hourglass', text: tr('physicalAge.tip.physical', { n }) }))
+    : [{ icon: 'hourglass', text: tr('physicalAge.tip.absent') }]
+  lines.push({
+    icon: 'calendar',
+    text:
+      cal >= 0
+        ? tr('physicalAge.sinceBirth', { n: cal })
+        : tr('physicalAge.beforeBirth', { n: -cal })
+  })
+  return {
+    key: id + ':' + Y + ':' + here.join(','),
+    ...tipPos(p),
+    color: 'var(--accent)',
+    title: fullName(id),
+    when: String(Y),
+    lines
+  }
+}
+// Trait change ticks: where a temporal trait shown in the graph changes value
+// along a life (timeline/traitTicks.ts; drawn by TimelineTraitTicks.js).
+const asOf = useAsOf()
+const traitTickMap = computed(() => {
+  const ids = asOf.temporalIds.value
+  if (!ids.size) return null
+  const defs = store.fieldDefs.filter((d) => ids.has(d.id))
+  const byId = new Map(defs.map((d) => [d.id, d]))
+  void locale.value // option labels / yes-no are translated
+  const text = (fid, v) => displayValue(byId.get(fid), v)
+  const out = new Map()
+  for (const [pid, byField] of asOf.grouped.value) {
+    let src = null
+    for (const def of defs) {
+      const rows = byField.get(def.id)
+      if (!rows || !rows.some((r) => r.display_in_graph)) continue
+      const history = asOf.historyOf(pid, def.id)
+      if (history) (src ||= []).push({ fieldId: def.id, history })
+    }
+    if (!src) continue
+    const ticks = traitTicksFor(src, text)
+    if (ticks.length) out.set(pid, ticks)
+  }
+  return out.size ? out : null
+})
+watch(traitTickMap, () => renderer?.markUiDirty())
+const traitHover = ref(null) // the hovered tick's key
+const traitTip = ref(null)
+function setTraitHover(hit, p) {
+  const key = hit ? hit.key : null
+  if (key !== traitHover.value) {
+    traitHover.value = key
+    renderer?.markUiDirty()
+  }
+  traitTip.value = hit && p ? traitTipFor(hit, p) : null
+}
+function traitTipFor(hit, p) {
+  const t = hit.tick
+  const def = store.fieldDefById.get(t.fieldId)
+  const dash = tr('timeframes.unknownDash')
+  return {
+    key: hit.key,
+    ...tipPos(p),
+    color: 'var(--accent)',
+    title: tr('timeframes.tick.title', { year: tickYear(t), value: t.text || dash }),
+    when: tr('timeframes.tick.whose', {
+      trait: def ? fieldLabel(def) : '',
+      name: fullName(hit.id)
+    }),
+    was: t.prevText ? tr('timeframes.tick.was', { value: t.prevText }) : ''
+  }
+}
 const mEdit = ref(null)
 const meditInputRef = ref(null)
 const searchQuery = ref('')
@@ -1140,6 +1304,22 @@ watch(
   { immediate: true }
 )
 watch([chronModel, chronHover], () => renderer?.refreshChronicle())
+// Anomalies: their layer repaints with the next frame (canvas text included).
+watch(
+  [
+    () => store.anomalies,
+    () => store.anomalyPrefs,
+    () => store.anomalyFocusId,
+    () => store.anomalyIgnite,
+    locale
+  ],
+  () => renderer?.requestRedraw()
+)
+// Physical ages: lane labels + age ticks follow the worldlines.
+watch(
+  () => store.worldlines,
+  () => renderer?.refreshChronicle()
+)
 // Canvas text (names, years, badges, era headers) is translated at draw time.
 watch(locale, () => renderer?.refreshChronicle())
 // A visited tree (read-only) shows no "add year" prompts on marriage badges.
@@ -1252,6 +1432,51 @@ const relatedSet = computed(() => {
   return s
 })
 
+// ── Certainty (sources.ts confidence) ───────────────────────────────────────
+// Uncertain birth / death dates feather their end of the life; uncertain
+// bonds dot their rope / branch / stem. Rebuilt only on data changes.
+const lifeCert = computed(() => {
+  const slots = {}
+  for (const d of store.fieldDefs) if (d.slot && !slots[d.slot]) slots[d.slot] = d.id
+  const out = new Map()
+  for (const [pid, rows] of store.fieldValuesOf) {
+    const f = packFeather(lifeFeather(nodeCertainty([...rows.values()], slots)))
+    if (f) out.set(pid, f)
+  }
+  return out
+})
+const relCert = computed(() => {
+  const out = new Map()
+  for (const r of store.relationships) {
+    const lc = linkCertainty(r.confidence)
+    if (lc) out.set(r.id, lc)
+  }
+  return out
+})
+/** A branch's shakiest parent link (null = all certain). */
+function branchCert(b) {
+  let best = null
+  for (const id of b.relIds || []) {
+    const lc = relCert.value.get(id)
+    if (lc && (!best || lc.level > best.level)) best = lc
+  }
+  return best
+}
+/** A stem is dotted only when EVERY child's parentage is uncertain (at the
+ *  least shaky of them) — one doubtful child doesn't shake the couple. */
+const famCert = computed(() => {
+  const out = new Map()
+  if (!relCert.value.size) return out
+  for (const b of layout.value.branches || []) {
+    const c = branchCert(b)
+    const prev = out.get(b.famId)
+    if (prev === undefined) out.set(b.famId, c)
+    else if (prev && (!c || c.level < prev.level)) out.set(b.famId, c)
+  }
+  return out
+})
+watch([lifeCert, relCert], () => renderer?.markStylesDirty())
+
 // ── Per-item visual targets consumed (and tweened) by the renderer ──────────
 // Time travel: anything that appears after the scrubbed year fades to 0 (the
 // renderer tweens the change); lifeline *growth* up to the year is handled by
@@ -1295,7 +1520,8 @@ function personVisual(p) {
     imageUrl: p.image ? api.getImageUrl(p.image) || null : null,
     aura: auraNodeVisual(au),
     underline: auraUnderline(au),
-    auraLine: au && au.line && au.line !== 'none' ? au.line : null
+    auraLine: au && au.line && au.line !== 'none' ? au.line : null,
+    feather: lifeCert.value.get(p.id) || 0
   }
 }
 
@@ -1304,9 +1530,11 @@ function marriageVisual(m) {
   const group = notYet ? 0 : connDimmed(m.ids) ? 0.12 : 1
   const lit = hoverId.value && m.ids.includes(hoverId.value)
   const base = m.estimated ? 0.35 : m.divorced ? 0.5 : 0.8
-  const dash = m.estimated ? [2, 5] : m.divorced ? [6, 5] : [0, 0]
+  // An uncertain bond dots its rope (sparser per step); ended stays dashed.
+  const uc = relCert.value.get(m.id)
+  const dash = uc ? ribbonDots(uc.level, 2.4) : m.estimated ? [2, 5] : m.divorced ? [6, 5] : [0, 0]
   return {
-    lineOpacity: (lit ? 1 : base) * group,
+    lineOpacity: (lit ? 1 : base) * group * (uc ? uc.opacity : 1),
     width: lit ? 2.5 : 2.4,
     dashLen: dash[0],
     dashGap: dash[1],
@@ -1331,11 +1559,13 @@ function birthVisual(b) {
   const hl = hoverLink.value
   const lit = hl ? hl.branchIds.has(b.id) : hoverId.value && b.ids.includes(hoverId.value)
   const group = notYet ? 0 : (hl ? !lit : linkDimmed([b.childId], b.parents)) ? 0.08 : 1
+  const uc = branchCert(b)
+  const dash = uc ? ribbonDots(uc.level, 1.8) : b.adopted ? [4, 4] : [0, 0]
   return {
-    lineOpacity: (lit ? 0.95 : 0.55) * group,
+    lineOpacity: (lit ? 0.95 : 0.55) * group * (uc ? uc.opacity : 1),
     width: lit ? 2.2 : 1.8,
-    dashLen: b.adopted ? 4 : 0,
-    dashGap: b.adopted ? 4 : 0,
+    dashLen: dash[0],
+    dashGap: dash[1],
     dotOpacity: 0.8 * group,
     color: colors.value.parentChild
   }
@@ -1351,11 +1581,13 @@ function familyVisual(f) {
     : !!hoverId.value && (f.parents.includes(hoverId.value) || f.children.includes(hoverId.value))
   const dim = hl ? !lit : !lit && linkDimmed(f.children, f.parents, ids)
   const group = notYet ? 0 : dim ? 0.08 : 1
+  const uc = famCert.value.get(f.id)
+  const dash = uc ? ribbonDots(uc.level, 1.8) : f.adopted ? [4, 4] : [0, 0]
   return {
-    lineOpacity: (lit ? 0.95 : 0.55) * group,
+    lineOpacity: (lit ? 0.95 : 0.55) * group * (uc ? uc.opacity : 1),
     width: lit ? 2.2 : 1.8,
-    dashLen: f.adopted ? 4 : 0,
-    dashGap: f.adopted ? 4 : 0,
+    dashLen: dash[0],
+    dashGap: dash[1],
     color: colors.value.parentChild
   }
 }
@@ -1379,7 +1611,31 @@ let startX = 0,
 
 function syncCamera() {
   renderer?.setCamera({ px: pxPerYear.value, ls: laneScale.value, tx: tx.value, ty: ty.value })
+  placeSurface()
   minimapRef.value?.redraw()
+}
+
+// ── Surface: the material the timeline is drawn on (lib/surfaces) ──────────
+// The tile pans 1:1 with the stage (it is the sheet the lives are drawn on)
+// and breathes gently with the lane zoom; under the tilt it stays a calm wall
+// behind the board. Carving puts the lifelines' canvas into the material.
+let surface = null
+function placeSurface() {
+  if (!surface) return
+  const amt = Math.min(1, Math.abs(tiltNow.tl || 0) / ((50 * Math.PI) / 180))
+  surface.setCamera({ x: tx.value, y: ty.value, k: laneScale.value }, surfaceDepth(amt))
+}
+function syncSurface() {
+  const st = store.timelineSettings
+  surface?.set({
+    backdrop: st.backdrop,
+    isLight: store.isLightTheme,
+    grain: st.backdropGrain,
+    relief: st.backdropRelief,
+    frame: st.backdropFrame,
+    carve: store.graphSettings.renderQuality !== 'performance'
+  })
+  renderer?.setSurface(!!surface?.active)
 }
 
 // ── Minimap (top-left) ──────────────────────────────────────────────────────
@@ -1646,9 +1902,12 @@ function screenOf(x, y) {
 function onStageMove(e) {
   if (!stageEl.value || !renderer) return
   const p = stagePoint(e)
+  wheelPointer = { x: p.sx ?? p.x, y: p.sy ?? p.y }
   renderer?.setMouseY(panning.value ? null : p.y)
   if (panning.value) {
     chronTip.value = null
+    ageTip.value = null
+    setTraitHover(null)
     setHoverLink(null)
     return
   }
@@ -1670,6 +1929,8 @@ function onStageMove(e) {
       hoverId.value = null
       renderer.markStylesDirty()
     }
+    ageTip.value = null
+    setTraitHover(null)
     setHoverLink(null)
     return
   }
@@ -1685,6 +1946,9 @@ function onStageMove(e) {
     hoverId.value = id
     renderer?.markStylesDirty()
   }
+  ageTip.value = id && !tool.value ? ageTipFor(id, p) : null
+  // a trait change tick on a life: its own card ("1968 · Blacksmith")
+  setTraitHover(!badge && !tool.value ? renderer.traitTickAt(p.x, p.y) : null, p)
   // A family line under the cursor (only where no life or badge is, and not
   // through an overlay like the control bar).
   const onCanvas = e.target instanceof HTMLCanvasElement
@@ -1744,7 +2008,8 @@ function bondTipFor(hit, p) {
     const ages = b.parents
       .map((id) => {
         const q = placedById.value.get(id)
-        const age = q ? Math.floor(b.year - q.birthYear) : -1
+        const phys = q ? physicalAgeFor(id, b.year) : undefined
+        const age = q ? (phys !== undefined ? (phys ?? -1) : Math.floor(b.year - q.birthYear)) : -1
         return age >= 0 ? tr('timeline.bond.ageAt', { name: shortName(id), age }) : null
       })
       .filter(Boolean)
@@ -1820,6 +2085,8 @@ function onStageLeave() {
   renderer?.setMouseY(null)
   hoverChron.value = null
   chronTip.value = null
+  ageTip.value = null
+  setTraitHover(null)
   setHoverLink(null)
   if (hoverId.value) {
     hoverId.value = null
@@ -1834,7 +2101,7 @@ function onStageClick(e) {
     suppressClick = false
     return
   }
-  if (!stageEl.value || !renderer) return
+  if (!stageEl.value || !renderer || wheel.justClosed()) return
   const p = stagePoint(e)
   if (tool.value) {
     onToolClick(p)
@@ -1957,7 +2224,7 @@ function openLifeMenu(e, id) {
             }
           : {
               id: 'trace',
-              label: tr('ctx.person.trace'),
+              label: tr('ctx.person.traceConn'),
               icon: 'route',
               kbd: 'Ctrl+Click',
               run: () => traceFrom(id)
@@ -2195,7 +2462,18 @@ function exportImage({ width, height, light = null }) {
     tx: GUTTER + Math.max(20, (width - GUTTER - L.worldWBase * ls) / 2),
     ty: Math.max(40, (height - (L.yearSpan * px + Y_PAD * 2)) / 2)
   }
-  return renderer.exportFrame({ width, height, camera2: cam, light })
+  // A Surface replaces the ink paper (the export compositor paints its ground)
+  // and its carving travels into the picture.
+  const st = store.timelineSettings
+  const sf = resolveSurface(st.backdrop, light == null ? store.isLightTheme : light)
+  const carve = sf
+    ? reliefFilter(
+        sf.def.tones[sf.variant].relief,
+        st.backdropRelief,
+        Math.min(width, height) / 1100
+      )
+    : 'none'
+  return renderer.exportFrame({ width, height, camera2: cam, light, carve, ground: !sf })
 }
 
 defineExpose({ exportImage })
@@ -2519,6 +2797,22 @@ function clearPath() {
   pathInfo.value = null
   pathAnchor.value = null
 }
+/** The trace picker's choice: trace from the armed person, then glide so
+ *  both ends of the chain sit mid-screen. */
+function traceTo(id) {
+  const from = pathAnchor.value
+  if (!from || from === id) return
+  tracePair([from, id])
+  const ends = [from, id].map((x) => layout.value.people.find((p) => p.id === x)).filter(Boolean)
+  if (ends.length !== 2) return
+  const laneX = (ends[0].laneX + ends[1].laneX) / 2
+  const born = (axisOf(ends[0].birthYear) + axisOf(ends[1].birthYear)) / 2
+  const px = pxPerYear.value,
+    ls = laneScale.value
+  const ntx = (stageW.value + GUTTER) / 2 - laneX * ls
+  const nty = stageH.value * 0.4 - ((born - layout.value.minYear) * px + Y_PAD)
+  tweenTo(px, ls, ntx, nty, 560)
+}
 function syncTrace() {
   if (!fx) return
   if (!pathActive.value) {
@@ -2543,7 +2837,18 @@ watch(
 
 // ── Edit tools (the "Edit" rail + keys 1–6) ─────────────────────────────────
 const tool = ref(null)
-const toolDef = computed(() => timelineTool(tool.value))
+// 'trace' is a wheel-only mode (not on the rail / keys): click two lives.
+const TRACE_TOOL = {
+  id: 'trace',
+  labelKey: 'viewWheel.timeline.trace.label',
+  hintKey: 'viewWheel.timeline.trace.hint',
+  icon: 'route',
+  color: '#6c8ef5',
+  key: null
+}
+const toolDef = computed(
+  () => timelineTool(tool.value) || (tool.value === 'trace' ? TRACE_TOOL : null)
+)
 // The Edit rail's catalog with labels / hints in the UI language.
 const toolModes = computed(() =>
   TIMELINE_TOOLS.map((m) => ({ ...m, label: tr(m.labelKey), hint: tr(m.hintKey) }))
@@ -2577,8 +2882,74 @@ const hudHint = computed(() => {
   if (t.id === 'link' && linkPick.value) return tr('timeline.hud.linkPick')
   if (t.id === 'link' && linkAnchor.value)
     return tr('timeline.hud.linkNext', { name: shortName(linkAnchor.value.id) })
+  if (t.id === 'trace' && pathAnchor.value && !pathInfo.value)
+    return tr('viewWheel.timeline.trace.next', { name: shortName(pathAnchor.value) })
   return tr(t.hintKey)
 })
+
+// ── Action wheel (hold W, or Tab on the pointer-focused canvas) ─────────────
+// The graph's radial menu with the timeline's catalog (wheel/timelineWheel.ts):
+// its tool slots set the SAME `tool` as the Edit rail and keys 1–6, so all three
+// stay in sync; trace is a wheel-only mode; kinship / time drag / select are
+// one-shot verbs. Layout per project: the `wheelSlots:timeline` setting.
+let wheelPointer = null // last stage point (screen px) — where the wheel opens
+const timelineWheelSlots = computed(() =>
+  resolveTimelineSlots(store.wheelSlotsFor('timeline'), {
+    t: tr,
+    tools: TIMELINE_TOOLS,
+    on: { timeDrag: !!store.timeDrag, kinship: kinLensOn.value },
+    readOnly: store.readOnly
+  })
+)
+const wheel = useActionWheel({
+  view: 'timeline',
+  slots: () => timelineWheelSlots.value,
+  containerEl: stageEl,
+  tabTarget: () => fgEl.value,
+  pointer: () => wheelPointer,
+  isActive: () => props.active && store.activeView === 'timeline',
+  blocked: () =>
+    !!nameBubble.value ||
+    !!linkPick.value ||
+    !!drag ||
+    !!store.chronicleEditor ||
+    !!document.querySelector('.dh-backdrop'),
+  activeId: () => tool.value,
+  activate: activateWheelSlot,
+  exit: () => setTool(null)
+})
+const { wheelConfigOpen, wheelConfigSlot } = wheel
+function activateWheelSlot(s) {
+  const k = s.kind
+  if (isTimelineTool(k) || k === 'trace') {
+    setTool(tool.value === k ? null : k) // the running tool again turns it off
+  } else if (k === 'select') {
+    setTool(null)
+    wheel.showFlash(s.icon, s.label)
+  } else if (k === 'timeDrag') {
+    store.timeDrag = !store.timeDrag
+    wheel.showFlash(
+      s.icon,
+      tr(store.timeDrag ? 'viewWheel.flash.on' : 'viewWheel.flash.off', { name: s.label })
+    )
+  } else if (k === 'kinship') {
+    if (kinLensOn.value) {
+      kinLensOn.value = false
+      wheel.showFlash(s.icon, tr('viewWheel.flash.off', { name: s.label }))
+    } else if (store.selectedPersonId) {
+      openKinLens(store.selectedPersonId)
+    } else {
+      kinOpen.value = true
+      wheel.showFlash(s.icon, tr('viewWheel.timeline.kinship.pick'))
+    }
+  }
+}
+watch(
+  () => props.active,
+  (on) => {
+    if (!on) wheel.dispose()
+  }
+)
 const yearY = (y) => (renderer ? renderer.sy(y) : 0)
 
 // Ghost previews under the cursor for the live tool (drawn on the FX layer).
@@ -2687,6 +3058,11 @@ function onToolClick(p) {
   const year = Math.round(yearAtY(p.y))
   const person = livePersonAt(p)
   switch (t?.id) {
+    case 'trace':
+      if (!person) return
+      handlePathClick(person.id)
+      fx?.ripple(renderer.personScreen(person.id)?.x ?? p.x, p.y, t.color)
+      break
     case 'add':
       openBubble({
         mode: 'add',
@@ -3493,7 +3869,9 @@ function onToolKeydown(e) {
   if (document.querySelector('.dh-backdrop')) return // a confirm dialog owns the keys
   if (e.key === 'Escape') {
     let consumed = true
-    if (quizOpen.value) quizOpen.value = false
+    if (wheel.escape()) {
+      /* the wheel's editor / the open wheel */
+    } else if (quizOpen.value) quizOpen.value = false
     else if (mEdit.value) mEdit.value = null
     else if (nameBubble.value) commitBubble(false)
     else if (drag) cancelDrag()
@@ -3527,6 +3905,7 @@ function onToolKeydown(e) {
   if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return
   if (isTypingTarget(e.target) || isTypingTarget(document.activeElement)) return
   if (!singleKeyAllowed(e)) return
+  if (wheel.wheelOpen.value || wheelConfigOpen.value) return // the wheel owns the keys
   const t = store.readOnly ? null : TIMELINE_TOOLS.find((x) => x.key === e.key)
   if (t) {
     e.preventDefault()
@@ -3571,6 +3950,7 @@ let tiltDrag = null // { x0, y0, a0, w0, angle, yaw } while Alt-dragging
 function setViewTilt(tl, yw) {
   tiltNow = { tl, yw }
   renderer?.setTilt(tl, yw)
+  placeSurface()
   fx?.setTilt(renderer?.tilted ? renderer.view : null)
   minimapRef.value?.redraw()
 }
@@ -3719,6 +4099,7 @@ onMounted(() => {
     bgCanvas: bgEl.value,
     glCanvas: glEl.value,
     fgCanvas: fgEl.value,
+    anomCanvas: anomEl.value,
     hooks: {
       personVisual,
       marriageVisual,
@@ -3734,7 +4115,19 @@ onMounted(() => {
         markers: store.timelineSettings.eventMarkers
       }),
       getStyle: () => store.timelineSettings,
-      getOverlay: () => ({ kin: kinOverlay() })
+      getOverlay: () => ({
+        kin: kinOverlay(),
+        traitTicks: traitTickMap.value,
+        traitHover: traitHover.value
+      }),
+      // Anomalies (special statuses): drawn by TimelineAnomalies.js.
+      getAnomalies: () => ({
+        list: store.anomalies,
+        prefs: store.anomalyPrefs,
+        focusId: store.anomalyFocusId,
+        ignite: store.anomalyIgnite,
+        worldlines: store.worldlines // physical-age ticks (TimelineAgeTicks.js)
+      })
     }
   })
   fx = new TimelineFx(fxEl.value, {
@@ -3744,7 +4137,11 @@ onMounted(() => {
   syncFxTheme()
   renderer.setTheme(store.isLightTheme)
   renderer.setInk(store.isInk)
+  renderer.setAxisCalendar(store.axisCalendar) // display calendar (timelineAxis.js)
   renderer.setHidden(!props.active)
+  surface = new SurfaceBackdrop(surfaceEl.value, { carve: [glEl.value] })
+  surface.setHidden(!props.active)
+  syncSurface()
   renderer.setData(layout.value)
   measure()
   // The saved tilt / warp apply straight away (no glide on the first frame).
@@ -3772,12 +4169,18 @@ onMounted(() => {
   window.addEventListener('keyup', onStretchKeyUp)
   window.addEventListener('blur', clearStretchKeys)
   window.addEventListener('keydown', onToolKeydown, true)
+  window.addEventListener('keydown', wheel.onKeyDown)
+  window.addEventListener('keyup', wheel.onKeyUp)
+  window.addEventListener('blur', wheel.cancelWheel)
   window.addEventListener('keydown', onTiltKey)
   unregisterLaneHistory = store.registerLayoutHistory(restoreLanes, 'timeline')
 
   watch(
     () => props.active,
-    (on) => renderer?.setHidden(!on)
+    (on) => {
+      renderer?.setHidden(!on)
+      surface?.setHidden(!on)
+    }
   )
 
   // Coming back into view: fit once (first reveal), otherwise keep the user's
@@ -3849,11 +4252,42 @@ watch(
 watch([() => tt.year.value, () => tt.startYear.value, () => props.active], ([, , on]) => {
   if (on) renderer?.markStylesDirty()
 })
+// The display calendar re-labels the axis (cross-fade) and the life labels.
+function syncCalendarLabels() {
+  const custom = !!store.displayCalendar || store.calendars.length > 0
+  setLifeYearFormat(custom ? { year: store.displayYear, age: store.displayAge } : null)
+}
+syncCalendarLabels()
+watch(
+  () => store.axisCalendar,
+  (ac) => {
+    syncCalendarLabels()
+    renderer?.setAxisCalendar(ac)
+  }
+)
+watch(
+  () => store.calendarsRev,
+  () => {
+    syncCalendarLabels()
+    renderer?.markStylesDirty()
+  }
+)
 function syncTheme() {
   renderer?.setTheme(store.isLightTheme)
   renderer?.setInk(store.isInk)
   syncFxTheme()
+  syncSurface()
 }
+watch(
+  () => [
+    store.timelineSettings.backdrop,
+    store.timelineSettings.backdropGrain,
+    store.timelineSettings.backdropRelief,
+    store.timelineSettings.backdropFrame,
+    store.graphSettings.renderQuality
+  ],
+  syncSurface
+)
 watch([() => store.theme, () => store.accent], syncTheme)
 
 onBeforeUnmount(() => {
@@ -3866,6 +4300,10 @@ onBeforeUnmount(() => {
   window.removeEventListener('keyup', onStretchKeyUp)
   window.removeEventListener('blur', clearStretchKeys)
   window.removeEventListener('keydown', onToolKeydown, true)
+  window.removeEventListener('keydown', wheel.onKeyDown)
+  window.removeEventListener('keyup', wheel.onKeyUp)
+  window.removeEventListener('blur', wheel.cancelWheel)
+  wheel.dispose()
   window.removeEventListener('keydown', onTiltKey)
   window.removeEventListener('pointermove', moveTiltDrag)
   window.removeEventListener('pointerup', endTiltDrag)
@@ -3878,6 +4316,8 @@ onBeforeUnmount(() => {
   fx?.dispose()
   fx = null
   renderer?.dispose()
+  surface?.dispose()
+  surface = null
   renderer = null
 })
 </script>
@@ -3965,11 +4405,20 @@ onBeforeUnmount(() => {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
+  /* the action wheel's flash rides above the tool HUD (WheelLayer) */
+  --wheel-hud-bottom: 26px;
   /* a pan that starts over a pane mustn't paint a text selection across the stage */
   user-select: none;
 }
 .tl-stage.dragging {
   cursor: grabbing;
+}
+/* the Surface (webgl/SurfaceBackdrop.js) — under the canvases, empty and
+   invisible on the theme's own ground */
+.tl-surface {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 /* 水墨: the timeline is a sheet of rice paper (the canvases are transparent) */
 :root[data-theme='ink'] .timeline-view {
@@ -4021,8 +4470,12 @@ onBeforeUnmount(() => {
 .tl-stage.tool-add,
 .tl-stage.tool-child,
 .tl-stage.tool-link,
-.tl-stage.tool-event {
+.tl-stage.tool-event,
+.tl-stage.tool-trace {
   cursor: crosshair;
+}
+.tl-stage.tool-trace.hoverable {
+  cursor: pointer;
 }
 .tl-stage.tool-delete {
   cursor: not-allowed;

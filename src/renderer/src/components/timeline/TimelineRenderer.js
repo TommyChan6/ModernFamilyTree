@@ -9,6 +9,7 @@ import { DotLayer } from '../webgl/DotLayer.js'
 import { RibbonLayer, sampleQuadratic, makeScratch } from '../webgl/RibbonLayer.js'
 import { createCssColorCache, roundRect, trunc } from '../webgl/overlayUtils.js'
 import { drawKinPills } from './kinPills.js'
+import { drawTraitTicks, traitTickAt } from './TimelineTraitTicks.js'
 import { GUTTER, Y_PAD, LANE_W, X0 } from './timelineLayout.js'
 import {
   branchDrop,
@@ -27,8 +28,18 @@ import { inkWriteSchedule, writeArrival, hexToRgb01, PAPER_RGB } from '../webgl/
 import { inkFontsReady, paperCanvas, INK } from '../../lib/inkArt'
 import { writeInkBuffers, drawInkBg, drawInkFg } from './TimelineInk.js'
 import { drawChronicleBg, drawChronicleFg, chronicleAt } from './chronicleDraw.js'
+import { TimelineAnomalies } from './TimelineAnomalies.js'
 import { drawIcon } from '../../lib/canvasIcon.js'
 import { lifeName, lifeYears, badgeText } from './timelineText.js'
+import {
+  axisLayers,
+  axisYearText,
+  calTickInfo,
+  fitText,
+  setAxisCalendar,
+  stepAxisFade,
+  tickLabel
+} from './timelineAxis.js'
 import { tiltProjection, depthOrder } from '../graph/webgl/coords.js'
 import { buildTimeWarp, warpYear, unwarpYear, warpSlope, warpTicks } from './timeWarp'
 import {
@@ -89,7 +100,7 @@ const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3)
 // style tween, the entrance animation or the living-dot pulse is running (pulse-only
 // frames skip all buffer writes and 2D redraws; they just advance uTime and render).
 export class TimelineRenderer {
-  constructor({ bgCanvas, glCanvas, fgCanvas, hooks }) {
+  constructor({ bgCanvas, glCanvas, fgCanvas, anomCanvas = null, hooks }) {
     this.hooks = hooks
     this.disposed = false
     this._scheduled = false
@@ -169,6 +180,10 @@ export class TimelineRenderer {
     this._spFam = new Int32Array(0) // per person: family its sprout leaves (-1)
     this._bgCanvas = bgCanvas
     this._fgCanvas = fgCanvas
+    // Anomalies (TimelineAnomalies.js): a 2D layer between the GL world and
+    // the labels, painted at the end of every frame.
+    this._anomCanvas = anomCanvas
+    this.anomalies = anomCanvas ? new TimelineAnomalies(anomCanvas) : null
     this.light = false
     this._css = createCssColorCache()
 
@@ -353,6 +368,7 @@ export class TimelineRenderer {
     this._fgTilt.setView(this._view)
     this.bg = this._tilted ? this._bgTilt.ctx : this._bgRaw
     this.fg = this._tilted ? this._fgTilt.ctx : this._fgRaw
+    this.anomalies?.setView(this._view, this._tilted)
     if (was !== this._tilted) {
       // The atmosphere stays a flat screen layer under the tilted board.
       const amb = this.ambient.object3d
@@ -473,14 +489,22 @@ export class TimelineRenderer {
     this.camera.updateProjectionMatrix()
     this.mist.setSize(w, h, this.dpr)
     this.ambient.resize(w, h)
-    for (const c of [this._bgCanvas, this._fgCanvas]) {
+    for (const c of this._canvases2d()) {
       c.width = Math.round(w * this.dpr)
       c.height = Math.round(h * this.dpr)
       c.style.width = w + 'px'
       c.style.height = h + 'px'
     }
+    this.anomalies?.resize(w, h, this.dpr)
     this.markAllDirty()
     this.requestRedraw()
+  }
+
+  /** The 2D canvases sized with the stage (the anomaly layer when there is one). */
+  _canvases2d() {
+    const list = [this._bgCanvas, this._fgCanvas]
+    if (this._anomCanvas) list.push(this._anomCanvas)
+    return list
   }
 
   // The avatar pins are NodeMaterial billboards, sized in screen px through
@@ -540,6 +564,16 @@ export class TimelineRenderer {
       this._geomDirty = true
       this.requestRedraw()
     }
+  }
+
+  /** A Surface (lib/surfaces) is the sheet: the ink scenery (mountains, mist,
+   *  inscription) steps aside, the ruled lines stay. */
+  setSurface(on) {
+    on = !!on
+    if (on === this.surfaceOn) return
+    this.surfaceOn = on
+    this.markAllDirty()
+    this.requestRedraw()
   }
 
   setInk(on) {
@@ -837,6 +871,12 @@ export class TimelineRenderer {
   }
 
   // ── Hit tests (FLAT stage px — the view maps the pointer through toFlat) ────
+  /** A trait change tick under a flat point: { id, tick, key } | null. */
+  traitTickAt(mx, my) {
+    const ov = this.hooks.getOverlay ? this.hooks.getOverlay() : null
+    return ov?.traitTicks ? traitTickAt(this, ov.traitTicks, mx, my) : null
+  }
+
   personAt(mx, my) {
     if (this._rv) return riverPersonAt(this, mx, my) // rivers: polyline segments
     const { ls } = this.camera2
@@ -1253,13 +1293,19 @@ export class TimelineRenderer {
       if (rv) {
         segI = writeRiverLife(this, i, segI, lw, v.fillRGB, op, lk, seed, halo, shadows)
       } else {
-        this.lines.set(i, x, y0, x, y1, lw, v.fillRGB, op * 0.85, lk.n, lk.pad, seed, halo)
-        if (shadows) this.lineShadows.set(i, x, y0, x, y1, lw, v.fillRGB, op * 0.85)
+        // Uncertain birth / death dates feather that end (packed into the
+        // style id: + 100·code). The death end only once time reaches it.
+        const fc = v.feather ? (tYear != null && tYear < p.endYear ? v.feather & 3 : v.feather) : 0
+        const style = lk.n + 100 * fc
+        this.lines.set(i, x, y0, x, y1, lw, v.fillRGB, op * 0.85, style, lk.pad, seed, halo)
+        if (shadows) this.lineShadows.set(i, x, y0, x, y1, lw, v.fillRGB, op * 0.85, 100 * fc)
       }
       const xe = rv ? riverEndX(this, i) : x
       if (p.dead) {
         // The death cap only lands once time has actually reached the death year.
-        const capOp = tYear != null && tYear < p.endYear ? 0 : op * 0.9
+        // An uncertain death date: a fainter cap (the line feathers into it).
+        const capOp =
+          tYear != null && tYear < p.endYear ? 0 : op * 0.9 * (1 - 0.22 * ((v.feather || 0) >> 2))
         this.lines.set(capI++, xe - 7, y1, xe + 7, y1, 3, v.fillRGB, capOp)
       } else {
         this.aliveDots.set(aliveI++, xe, y1, 4.5, v.fillRGB, op, 1)
@@ -1496,7 +1542,17 @@ export class TimelineRenderer {
   // decades rule every year while squeezed centuries stay sparse; `ticks`
   // (+ `steps`, the step each was chosen at) always lists them. Labels stay
   // real years.
+  /** Year ticks — in the display calendar when one is set (timelineAxis.js). */
   _tickInfo() {
+    return this._axisCal ? calTickInfo(this, this._axisCal) : this._gregTickInfo()
+  }
+
+  /** Re-label the axis in another calendar (cross-fades; layout unchanged). */
+  setAxisCalendar(ac) {
+    setAxisCalendar(this, ac)
+  }
+
+  _gregTickInfo() {
     const { px, ty } = this.camera2
     const minYear = this.layout.minYear
     const fb = this.flatBounds()
@@ -1524,34 +1580,37 @@ export class TimelineRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     ctx.clearRect(0, 0, this.width, this.height)
     if (!this.layout.people.length) return
-    const { step, ticks, steps, warped } = this._tickInfo()
-    const bandH = step * this.camera2.px
     const grid = this.hooks.getStyle?.().grid || 'bands'
     // Full-width rules reach the tilted horizon (= the viewport when flat).
     const fb = this.flatBounds()
     const X0b = fb.x0,
       Wb = fb.x1 - fb.x0
 
-    for (let t = 0; t < ticks.length && grid !== 'none'; t++) {
-      const yr = ticks[t]
-      const y = this.sy(yr)
-      const ts = steps[t]
-      if (grid === 'bands' && (yr / ts) % 2 === 0) {
-        ctx.globalAlpha = 0.025
-        ctx.fillStyle = c.t1
-        // warped: a band runs to the next rule, wherever that landed
-        const h = warped ? this.sy(yr + ts) - y : bandH
-        ctx.fillRect(X0b, y, Wb, h)
+    // (Two tick layers while the display calendar cross-fades.)
+    for (const { info, alpha: fa } of axisLayers(this)) {
+      const { step, ticks, steps, warped, parity } = info
+      const bandH = step * this.camera2.px
+      for (let t = 0; t < ticks.length && grid !== 'none'; t++) {
+        const yr = ticks[t]
+        const y = this.sy(yr)
+        const ts = steps[t]
+        if (grid === 'bands' && (parity ? parity[t] === 0 : (yr / ts) % 2 === 0)) {
+          ctx.globalAlpha = 0.025 * fa
+          ctx.fillStyle = c.t1
+          // warped: a band runs to the next rule, wherever that landed
+          const h = warped ? this.sy(yr + ts) - y : bandH
+          ctx.fillRect(X0b, y, Wb, h)
+          ctx.globalAlpha = 1
+        }
+        ctx.globalAlpha = 0.65 * fa
+        ctx.strokeStyle = c.border
+        ctx.lineWidth = 1
+        ctx.beginPath()
+        ctx.moveTo(X0b, y)
+        ctx.lineTo(fb.x1, y)
+        ctx.stroke()
         ctx.globalAlpha = 1
       }
-      ctx.globalAlpha = 0.65
-      ctx.strokeStyle = c.border
-      ctx.lineWidth = 1
-      ctx.beginPath()
-      ctx.moveTo(X0b, y)
-      ctx.lineTo(fb.x1, y)
-      ctx.stroke()
-      ctx.globalAlpha = 1
     }
 
     // Era bands wash over the year grid (chronicleDraw.js).
@@ -1652,6 +1711,9 @@ export class TimelineRenderer {
     const st = this.hooks.getStyle ? this.hooks.getStyle() : {}
     // Age ticks: decade notches along each life (10, 20, 30…).
     if (st.ageTicks && px * 10 >= 14) drawAgeTicks(this, ctx, c, font)
+    // Trait change ticks ("1968 · Blacksmith"; TimelineTraitTicks.js).
+    const ovT = this.hooks.getOverlay ? this.hooks.getOverlay() : null
+    if (ovT?.traitTicks) drawTraitTicks(this, ctx, c, ovT.traitTicks, ovT.traitHover)
 
     // Person labels — culled to the viewport, truncated harder as lanes tighten,
     // skipped entirely once lanes are too close to read.
@@ -1711,14 +1773,20 @@ export class TimelineRenderer {
     ctx.fillStyle = c.surface
     ctx.fillRect(0, fb.y0, GUTTER, fb.y1 - fb.y0)
     ctx.globalAlpha = 1
-    const { ticks } = this._tickInfo()
     ctx.font = `600 10.5px ${font}`
     ctx.fillStyle = c.t3
     ctx.textAlign = 'right'
     ctx.textBaseline = 'middle'
-    for (const yr of ticks) {
-      ctx.fillText(String(yr), GUTTER - 12, this.sy(yr))
+    for (const { info, alpha } of axisLayers(this)) {
+      ctx.globalAlpha = alpha
+      for (let t = 0; t < info.ticks.length; t++) {
+        const label = tickLabel(info, t)
+        if (info.labels)
+          fitText(ctx, label, GUTTER - 12, this.sy(info.ticks[t]), GUTTER - 18, 10.5, 600, font)
+        else ctx.fillText(label, GUTTER - 12, this.sy(info.ticks[t]))
+      }
     }
+    ctx.globalAlpha = 1
     // Warped: a hairline down the gutter's edge shows where time is stretched
     // (accent) or squeezed (dim) — stronger the further from linear.
     if (this._warpK > 0) this._drawStretchHint(ctx, c, fb)
@@ -1739,7 +1807,16 @@ export class TimelineRenderer {
         ctx.fillStyle = c.accentText
         ctx.font = `700 10.5px ${font}`
         ctx.textAlign = 'center'
-        ctx.fillText(String(refYear), 6 + (GUTTER - 14) / 2, nowY + 1)
+        fitText(
+          ctx,
+          axisYearText(this, refYear, String(refYear)),
+          6 + (GUTTER - 14) / 2,
+          nowY + 1,
+          GUTTER - 18,
+          10.5,
+          700,
+          font
+        )
       })
     }
 
@@ -1755,7 +1832,16 @@ export class TimelineRenderer {
           ctx.fillStyle = c.onAccent
           ctx.font = `800 10.5px ${font}`
           ctx.textAlign = 'center'
-          ctx.fillText(String(Math.floor(tYear)), 6 + (GUTTER - 14) / 2, cy + 1)
+          fitText(
+            ctx,
+            axisYearText(this, tYear, String(Math.floor(tYear))),
+            6 + (GUTTER - 14) / 2,
+            cy + 1,
+            GUTTER - 18,
+            10.5,
+            800,
+            font
+          )
         })
       }
     }
@@ -1782,7 +1868,16 @@ export class TimelineRenderer {
         ctx.fillStyle = c.t1
         ctx.font = `700 10.5px ${font}`
         ctx.textAlign = 'center'
-        ctx.fillText(String(year), 6 + (GUTTER - 14) / 2, my + 1)
+        fitText(
+          ctx,
+          axisYearText(this, this.yearAt(my), String(year)),
+          6 + (GUTTER - 14) / 2,
+          my + 1,
+          GUTTER - 18,
+          10.5,
+          700,
+          font
+        )
       })
     }
 
@@ -1875,6 +1970,7 @@ export class TimelineRenderer {
       this._tweening = this._step(dt)
       this._geomDirty = true
     }
+    const axisFading = stepAxisFade(this, ts) // display-calendar cross-fade
 
     // Aura name underlines shimmer: re-draw the label layer at ~30 fps while
     // any visible name wears one (classic renderer; never under reduced motion).
@@ -1944,6 +2040,9 @@ export class TimelineRenderer {
     }
     this._syncPinView()
     this._render()
+    // Anomalies ride every frame (they pan / warp / tilt with the stage) and
+    // ask for more while something animated of theirs is on screen.
+    const anomBusy = this.anomalies ? this.anomalies.draw(this, ts) : false
 
     // Keep animating for tweens/entrance; idle at pulse-only frames (uTime + render,
     // no buffer writes) while any living dot needs its heartbeat (ink: while the
@@ -1958,7 +2057,9 @@ export class TimelineRenderer {
           this._ambientOn ||
           ((this._lookAnim || this._auraOn || this._ulOn) && !this._reduced))
     const igniting = !this._hidden && t < this._igniteUntil
-    if (this._tweening || entranceActive || ambient || igniting) this.requestRedraw()
+    if (this._tweening || entranceActive || ambient || igniting || anomBusy || axisFading) {
+      this.requestRedraw()
+    }
   }
 
   // ── Image export ────────────────────────────────────────────────────────────
@@ -1966,7 +2067,9 @@ export class TimelineRenderer {
   // three layers (year grid, GL world, labels/gutter) composited into a fresh
   // canvas. Synchronous resize→draw→readback→restore, so the live canvases
   // never show the export frame. `light` temporarily flips the document theme.
-  exportFrame({ width, height, camera2, light = null }) {
+  // carve: the Surface's carved-in CSS filter for the lifelines ('none' = flat);
+  // ground: false when a Surface paints the ground instead of the ink paper.
+  exportFrame({ width, height, camera2, light = null, carve = 'none', ground = true }) {
     const doc = document.documentElement
     const prevTheme = doc.dataset.theme
     const wantLight = light == null ? this.light : light
@@ -2007,10 +2110,11 @@ export class TimelineRenderer {
       this.camera.right = width
       this.camera.bottom = height
       this.camera.updateProjectionMatrix()
-      for (const c of [this._bgCanvas, this._fgCanvas]) {
+      for (const c of this._canvases2d()) {
         c.width = width
         c.height = height
       }
+      this.anomalies?.resize(width, height, 1)
       this.camera2 = camera2
       this.mouseY = null
       this.hoverBadgeId = null
@@ -2047,19 +2151,23 @@ export class TimelineRenderer {
       }
       this._syncPinView()
       this._render()
+      this.anomalies?.draw(this, 0, true) // settled: no motion, no ignition
 
       const out = document.createElement('canvas')
       out.width = width
       out.height = height
       const g = out.getContext('2d')
-      if (this.ink) {
+      if (this.ink && ground) {
         // the sheet itself — the live view gets its paper from CSS
         const paper = paperCanvas(512, 512, { tone: INK.paper, fiber: 0.7, seed: 11 })
         g.fillStyle = g.createPattern(paper, 'repeat')
         g.fillRect(0, 0, width, height)
       }
       g.drawImage(this._bgCanvas, 0, 0, width, height)
+      if (carve && carve !== 'none') g.filter = carve
       g.drawImage(this._glCanvas, 0, 0, width, height)
+      g.filter = 'none'
+      if (this._anomCanvas) g.drawImage(this._anomCanvas, 0, 0, width, height)
       g.drawImage(this._fgCanvas, 0, 0, width, height)
       return out
     } finally {

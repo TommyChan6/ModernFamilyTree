@@ -1,0 +1,479 @@
+/* Lore pages, read (LoreRender + LoreBlocks/LoreInline/LoreChip/LoreMiniCard).
+   Unscoped because the page is built from recursive child components; every
+   rule is namespaced under .lore / .lore-card. Editorial type: a serif
+   reading face at a comfortable measure, a drop cap on long pages, pull-quote
+   blockquotes. Ink reads like a scroll (brush headings, cinnabar initial);
+   medieval gets rubric headings and an illuminated initial. */
+
+.lore {
+  --lc-base: var(--pa, var(--accent));
+  max-width: 65ch;
+  color: var(--t1);
+  font-family: var(--font-ink-serif);
+  font-size: 17px;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  font-variant-numeric: oldstyle-nums proportional-nums;
+}
+.lore-compact {
+  font-size: 15.5px;
+  line-height: 1.62;
+}
+.lore > :first-child {
+  margin-top: 0;
+}
+.lore > :last-child {
+  margin-bottom: 0;
+}
+
+.lore-p {
+  margin: 0 0 0.85em;
+}
+
+.lore-h {
+  margin: 1.5em 0 0.45em;
+  color: var(--t1);
+  font-family: var(--font);
+  font-weight: 750;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+}
+.lore-h1 {
+  font-size: 1.42em;
+}
+.lore-h2 {
+  font-size: 1.16em;
+}
+.lore-h3 {
+  font-size: 0.74em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--t2);
+}
+
+/* Drop cap: only the opening paragraph of a long page (LoreRender decides) */
+.lore-cap::first-letter {
+  float: left;
+  margin: 0.06em 0.12em 0 0;
+  padding: 0;
+  font-family: var(--font-ink-serif);
+  font-size: 3.55em;
+  font-weight: 600;
+  line-height: 0.82;
+  color: color-mix(in srgb, var(--lc-base) 82%, var(--t1));
+}
+
+/* Pull quote */
+.lore-quote {
+  position: relative;
+  margin: 1.4em 0;
+  padding: 0.15em 0 0.15em 1.15em;
+  border-left: 3px solid color-mix(in srgb, var(--lc-base) 65%, transparent);
+  color: var(--t2);
+  font-size: 1.1em;
+  font-style: italic;
+  line-height: 1.55;
+}
+.lore-quote .lore-p:last-child {
+  margin-bottom: 0;
+}
+
+.lore-list {
+  margin: 0 0 0.85em;
+  padding-left: 1.45em;
+}
+.lore-list li {
+  margin: 0.18em 0;
+  padding-left: 0.15em;
+}
+.lore-list li::marker {
+  color: color-mix(in srgb, var(--lc-base) 75%, var(--t2));
+}
+.lore-list li > .lore-p {
+  margin: 0;
+}
+.lore-list .lore-list {
+  margin-bottom: 0;
+}
+
+/* A section rule with a small lozenge in the middle */
+.lore-hr {
+  position: relative;
+  width: 58%;
+  height: 1px;
+  margin: 1.9em auto;
+  border: 0;
+  background: linear-gradient(90deg, transparent, var(--border-strong), transparent);
+  overflow: visible;
+}
+.lore-hr::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  transform: translate(-50%, -50%) rotate(45deg);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--lc-base) 70%, var(--border-strong));
+}
+
+.lore-code {
+  padding: 0.08em 0.36em;
+  border-radius: var(--r-xs, 4px);
+  background: var(--elevated);
+  border: 1px solid var(--border);
+  font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.82em;
+}
+
+.lore-a {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-decoration-color: rgba(var(--accent-rgb), 0.45);
+  text-underline-offset: 2px;
+}
+.lore-a:hover {
+  text-decoration-color: currentColor;
+}
+.lore-a-ic {
+  margin-left: 2px;
+  vertical-align: -1px;
+}
+
+/* ── Internal link chips ── */
+.lore-chip {
+  --lc: var(--lc-base);
+  display: inline-flex;
+  align-items: center;
+  gap: 0.36em;
+  max-width: 100%;
+  margin: 0 0.06em;
+  padding: 0.04em 0.6em 0.04em 0.14em;
+  vertical-align: 0.02em;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--lc) 42%, transparent);
+  background: color-mix(in srgb, var(--lc) 11%, transparent);
+  color: var(--t1);
+  font: inherit;
+  font-size: 0.88em;
+  font-style: normal;
+  line-height: 1.45;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    transform var(--dur) var(--ease-spring),
+    background-color var(--dur) ease,
+    border-color var(--dur) ease;
+}
+.lore-static .lore-chip {
+  cursor: default;
+}
+.lore-chip:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--lc) 20%, transparent);
+  border-color: color-mix(in srgb, var(--lc) 70%, transparent);
+}
+.lore-chip:active {
+  transform: scale(0.96);
+}
+.lore-chip:focus-visible {
+  outline: 2px solid var(--focus-color);
+  outline-offset: 2px;
+}
+.lore-chip-tx {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.lore-chip-av,
+.lore-chip-ic {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 1.5em;
+  height: 1.5em;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.lore-chip-av {
+  background: color-mix(in srgb, var(--lc) 38%, var(--elevated));
+  color: var(--t1);
+  font-family: var(--font);
+  font-size: 0.72em;
+  font-weight: 750;
+  width: 2.1em;
+  height: 2.1em;
+}
+.lore-chip-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lore-chip-ic {
+  color: var(--lc);
+  background: color-mix(in srgb, var(--lc) 20%, transparent);
+}
+/* events and eras: a little less round, so the three kinds read apart */
+.lore-chip-event,
+.lore-chip-era {
+  border-radius: 7px;
+  padding-left: 0.22em;
+}
+.lore-chip-era .lore-chip-ic {
+  border-radius: 4px;
+}
+
+.lore-dead {
+  gap: 0.3em;
+  padding: 0.04em 0.6em;
+  border: 1px dashed var(--border-strong);
+  background: transparent;
+  color: var(--t3);
+  text-decoration: line-through;
+  cursor: help;
+}
+
+/* ── The mini card a chip blooms into ── */
+.lore-card {
+  position: fixed;
+  z-index: 9200;
+  width: 268px;
+  padding: 12px 14px 13px;
+  border-radius: var(--r-lg, 12px);
+  border: 1px solid var(--border-strong);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--t1);
+  font-family: var(--font);
+  font-size: 12.5px;
+  line-height: 1.45;
+  pointer-events: none;
+  transform-origin: var(--ox, 30px) top;
+  animation: lore-bloom 0.34s var(--ease-spring) both;
+}
+.lore-card-up {
+  transform-origin: var(--ox, 30px) bottom;
+}
+@keyframes lore-bloom {
+  from {
+    opacity: 0;
+    transform: scale(0.55);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.lore-card-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.lore-card-av,
+.lore-card-glyph {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  overflow: hidden;
+}
+.lore-card-av {
+  background: color-mix(in srgb, var(--accent) 22%, var(--elevated));
+  font-weight: 750;
+  font-size: 14px;
+}
+.lore-card-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.lore-card-glyph {
+  --lc: var(--accent);
+  border-radius: 11px;
+  color: var(--lc);
+  background: color-mix(in srgb, var(--lc) 18%, var(--elevated));
+  border: 1px solid color-mix(in srgb, var(--lc) 45%, transparent);
+}
+.lore-card-id {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.lore-card-name {
+  font-size: 14px;
+  font-weight: 700;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lore-card-sub {
+  color: var(--t2);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.lore-card-facts,
+.lore-card-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 9px;
+  color: var(--t2);
+}
+.lore-card-fact {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.lore-card-tags {
+  gap: 4px;
+}
+.lore-card-tag {
+  --tc: var(--accent);
+  padding: 1px 7px;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--tc) 50%, transparent);
+  background: color-mix(in srgb, var(--tc) 12%, transparent);
+  color: var(--t1);
+  font-size: 11px;
+}
+.lore-card-blurb {
+  margin: 9px 0 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+  color: var(--t2);
+  font-family: var(--font-ink-serif);
+  font-size: 13.5px;
+  line-height: 1.5;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lore-card {
+    animation: none;
+  }
+  .lore-chip {
+    transition: none;
+  }
+}
+
+/* ── 水墨 ink: the page reads like a scroll ── */
+:root[data-theme='ink'] .lore-h {
+  font-family: var(--font-brush);
+  font-weight: 400;
+  letter-spacing: 0.04em;
+}
+:root[data-theme='ink'] .lore-h3 {
+  font-family: var(--font-ink-label);
+  letter-spacing: 0.2em;
+}
+:root[data-theme='ink'] .lore-cap::first-letter {
+  font-family: var(--font-brush);
+  font-weight: 400;
+  font-size: 4em;
+  line-height: 0.86;
+  color: var(--ink-cinnabar);
+}
+:root[data-theme='ink'] .lore-quote {
+  border-left: 0;
+  padding-left: 1.3em;
+  background: linear-gradient(
+      180deg,
+      transparent 4%,
+      rgba(var(--ink-cinnabar-rgb), 0.55) 12%,
+      rgba(var(--ink-cinnabar-rgb), 0.4) 88%,
+      transparent 96%
+    )
+    left / 3px 100% no-repeat;
+}
+:root[data-theme='ink'] .lore-chip {
+  border-radius: 3px 6px 4px 7px / 6px 3px 7px 4px;
+  font-family: var(--font-ink-label);
+}
+:root[data-theme='ink'] .lore-chip-av,
+:root[data-theme='ink'] .lore-card-av {
+  border-radius: 46% 54% 42% 58% / 55% 44% 56% 45%;
+}
+:root[data-theme='ink'] .lore-card {
+  border-radius: 3px;
+  background: var(--surface);
+  border-color: var(--ink-mount-line);
+}
+
+/* ── Medieval: rubrics and an illuminated initial ── */
+:root[data-theme='medieval'] .lore-h1,
+:root[data-theme='medieval'] .lore-h2 {
+  font-family: var(--font-gothic);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--med-vermilion);
+}
+:root[data-theme='medieval'] .lore-h3 {
+  font-family: var(--font-caps);
+  color: var(--med-vermilion);
+}
+:root[data-theme='medieval'] .lore-cap::first-letter {
+  margin: 0.08em 0.16em 0 0;
+  padding: 0.1em 0.16em 0.04em;
+  font-family: var(--font-fraktur);
+  font-weight: 400;
+  font-size: 3.1em;
+  line-height: 0.95;
+  color: var(--med-gold-light);
+  background:
+    radial-gradient(circle at 30% 25%, rgba(var(--med-lapis-rgb), 0.55), transparent 60%),
+    linear-gradient(
+      160deg,
+      var(--med-lapis),
+      color-mix(in srgb, var(--med-lapis) 62%, var(--med-ink))
+    );
+  border: 3px double var(--med-gold);
+  text-shadow:
+    0 1px 0 var(--med-gold-deep),
+    0 0 6px color-mix(in srgb, var(--med-gold-light) 35%, transparent);
+}
+:root[data-theme='medieval'] .lore-quote {
+  border-left: 2px solid var(--med-gold);
+  font-family: var(--font-codex-serif);
+}
+:root[data-theme='medieval'] .lore-list li::marker {
+  color: var(--med-vermilion);
+}
+:root[data-theme='medieval'] .lore-chip {
+  border-radius: 2px;
+  border-color: color-mix(in srgb, var(--med-gold) 70%, transparent);
+}
+:root[data-theme='medieval'] .lore-hr::after {
+  background: var(--med-gold);
+  border-color: var(--med-gold-deep);
+}
+
+/* The FLIP ghost that carries a chip's avatar into the next profile's card */
+.lore-flip-ghost {
+  position: fixed;
+  z-index: 150;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 50%;
+  box-shadow: var(--shadow-lg);
+  font-family: var(--font);
+  font-weight: 750;
+  pointer-events: none;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+.lore-flip-ghost img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}

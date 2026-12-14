@@ -67,6 +67,11 @@ export function initDB() {
   _db.maps = _db.maps || {}
   _db.eras = _db.eras || {}
   _db.events = _db.events || {}
+  _db.folders = _db.folders || {}
+  _db.anomalies = _db.anomalies || {}
+  _db.media = _db.media || {}
+  _db.sources = _db.sources || {}
+  _db.calendars = _db.calendars || {}
   _db.settings = _db.settings || {}
   _db.globalSettings = _db.globalSettings || {}
 

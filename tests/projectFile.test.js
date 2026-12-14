@@ -43,6 +43,7 @@ describe('projects:export', () => {
     expect(file.rows.persons).toHaveLength(rowsOf(db, 'persons', srcId).length)
     expect(file.rows.relationships).toHaveLength(rowsOf(db, 'relationships', srcId).length)
     expect(file.rows.field_defs.length).toBeGreaterThan(0)
+    expect(file.rows.sources).toEqual([]) // sources.ts — the seed cites nothing
     expect(file.settings.noun).toBe('Character')
     expect(file.settings.checkpoint).toBeUndefined()
   })
@@ -193,5 +194,54 @@ describe('projects:import', () => {
   it('is a persisted write channel', () => {
     expect(WRITE_CHANNELS.has('projects:import')).toBe(true)
     expect(WRITE_CHANNELS.has('projects:export')).toBe(false)
+  })
+})
+
+describe('media attachments in project files (shared/media.ts)', () => {
+  const REF = '0f8fad5b-d9cb-469f-a165-70867728950e.mp3'
+  it('exports attachment metadata and re-imports it onto the new people', () => {
+    const p = rowsOf(db, 'persons', srcId)[0]
+    db.media[randomUUID()] = {
+      id: 'm1',
+      project_id: srcId,
+      person_id: p.id,
+      event_id: null,
+      kind: 'audio',
+      title: 'Her voice',
+      note: 'Christmas 1962',
+      name: 'voice.mp3',
+      mime: 'audio/mpeg',
+      size: 1234,
+      file: REF,
+      duration: 61,
+      pages: null,
+      width: null,
+      height: null,
+      peaks: [10, 50, 90],
+      poster: null,
+      date: null,
+      created_at: '2026-01-01 00:00:00',
+      updated_at: '2026-01-01 00:00:00'
+    }
+    const file = viaDisk(invoke(db, 'projects:export', {}))
+    expect(file.rows.media).toHaveLength(1)
+    // A hostile row (path traversal, unknown person) is cleaned / dropped.
+    file.rows.media.push({ id: 'm2', person_id: p.id, kind: 'pdf', file: '../../x.pdf' })
+    file.rows.media.push({ id: 'm3', person_id: 'ghost', kind: 'pdf', file: REF })
+    const project = invoke(db, 'projects:import', { file })
+    const got = rowsOf(db, 'media', project.id)
+    expect(got).toHaveLength(2)
+    const voice = got.find((m) => m.title === 'Her voice')
+    expect(voice.file).toBe(REF) // same device: the shared file still plays
+    expect(voice.peaks).toEqual([10, 50, 90])
+    expect(rowsOf(db, 'persons', project.id).map((x) => x.id)).toContain(voice.person_id)
+    expect(got.find((m) => m.kind === 'pdf').file).toBe('')
+  })
+
+  it('imports old files without a media table', () => {
+    const file = viaDisk(invoke(db, 'projects:export', {}))
+    delete file.rows.media
+    const project = invoke(db, 'projects:import', { file })
+    expect(rowsOf(db, 'media', project.id)).toEqual([])
   })
 })

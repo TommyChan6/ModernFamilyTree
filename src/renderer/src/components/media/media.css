@@ -1,0 +1,16 @@
+/* Media attachments (components/media/) — the few derived colours the tiles,
+   the viewer and the letter "paper" share. Built from the theme tokens only,
+   so every theme (and the user's accent) carries through. Unscoped; imported
+   once by MediaViewer.vue / MediaSection.vue. */
+:root {
+  /* dark themes: a warm sheet of paper with near-black ink on it */
+  --media-paper: color-mix(in srgb, var(--t1) 90%, var(--amber));
+  --media-paper-shade: color-mix(in srgb, var(--media-paper) 78%, var(--bg));
+  --media-ink: var(--bg);
+  --media-desk: color-mix(in srgb, var(--surface) 70%, var(--bg));
+}
+:root:is([data-theme='light'], [data-theme='ink'], [data-theme='medieval']) {
+  --media-paper: color-mix(in srgb, var(--elevated) 84%, var(--amber));
+  --media-paper-shade: color-mix(in srgb, var(--media-paper) 82%, var(--t1));
+  --media-ink: var(--t1);
+}

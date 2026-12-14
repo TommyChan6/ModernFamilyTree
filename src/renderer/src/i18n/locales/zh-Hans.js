@@ -3,6 +3,425 @@ import docs from './docs/zh-Hans.js'
 
 export default {
   docs,
+  // Custom calendars (shared/calendars.ts, components/calendars/)
+  calendars: {
+    gregorian: '公历',
+    menu: '历法…',
+    menuHint: '你的世界自己的历法，以及日期用哪种历法显示',
+    palette: {
+      keywords: '历法 日历 月份 纪元 年 奇幻 阴历 calendar'
+    },
+    plural: '{unit}',
+    units: {
+      year: '年',
+      month: '月',
+      day: '日'
+    },
+    input: {
+      calendar: '历法',
+      year: '年份（{unit}）',
+      era: '纪元',
+      month: '月份（{unit}）',
+      day: '日（{unit}）',
+      unknown: '此日期所用的历法已不存在——按原始数字显示',
+      calendarIs: '历法：{name}',
+      gregShort: '公历'
+    },
+    switch: {
+      label: '日期显示为'
+    },
+    editor: {
+      title: '历法',
+      tagline: '让你的世界拥有自己的计时方式。',
+      close: '关闭历法',
+      list: '本项目的历法',
+      displayBadge: '显示中',
+      new: '新建历法',
+      presetLead: '从现成的历法或空白历法开始——一切都可以修改。',
+      gregNote:
+        '内置的日常历法。其他每种历法都锚定在它上面，因此不同历法的日期仍能排序、计算年龄，并在时间线上对齐。',
+      useForDisplay: '用此历法显示本项目的日期',
+      todayInWorld: '你的世界的今天',
+      todayFromEarth: '由今天的日期换算——可在下方设定故事中的“现在”',
+      tryDate: '试一个日期',
+      yearBegins: '{year} 始于',
+      delete: '删除',
+      revert: '还原',
+      save: '保存',
+      discardTitle: '放弃更改？',
+      discardBody: '历法将保留上次保存的样子。',
+      discard: '放弃',
+      created: '已创建“{name}”',
+      saved: '历法已保存',
+      saveFailed: '无法保存历法'
+    },
+    field: {
+      name: '名称',
+      unit: {
+        year: '“年”叫作',
+        month: '“月”叫作',
+        day: '“日”叫作'
+      },
+      months: '一年中的{unit}',
+      yearLength: '一年 {n} {unit}',
+      monthName: '第 {n} 个月的名称',
+      monthDays: '第 {n} 个月的天数',
+      intercalary: '月份之外的节日',
+      moveUp: '上移',
+      remove: '移除',
+      addMonth: '添加{unit}',
+      leap: '闰年',
+      leapEvery: '每',
+      leapEveryLabel: '每隔 N 年一个闰年',
+      leapYears: '{unit}，',
+      leapMonth: '哪个月变长',
+      leapGains: '增加',
+      leapDays: '额外天数',
+      eras: '纪元',
+      erasHint: '倒数的纪元从起点往回编号（登前1年是登后1年的前一年）。',
+      eraLabel: '标记',
+      eraName: '纪元名称',
+      eraStart: '元年为',
+      eraDirection: '方向',
+      countsUp: '顺数',
+      countsDown: '倒数',
+      addEra: '添加纪元',
+      eraLabelDefault: '元',
+      anchor: '锚定到公历',
+      anchorYear: '{unit}',
+      anchorYearLabel: '锚定的年份',
+      anchorBegan: '始于',
+      gYear: '公历年',
+      gMonth: '公历月',
+      gDay: '公历日',
+      anchorHint: '锚点让混合项目能在历法之间换算。任何日期都可以——选一个适合你故事的。',
+      format: '日期写法',
+      order: '顺序',
+      orders: {
+        dmy: '日 月 年',
+        mdy: '月 日，年',
+        ymd: '年，月 日'
+      },
+      monthStyle: '月份显示为',
+      monthStyles: {
+        name: '名称',
+        number: '数字'
+      },
+      today: '你的世界的今天',
+      clearToday: '使用今天的日期'
+    },
+    delete: {
+      title: '删除“{name}”？',
+      body: '没有日期使用此历法。',
+      inUse: '仍有 {n} 个日期或特征在使用它。它们将被换算为公历——同样的日子，只是计法不同。',
+      convert: '换算并删除',
+      confirm: '删除',
+      done: '已删除“{name}”',
+      doneConverted: '已删除“{name}”——{n} 个日期已换算为公历'
+    },
+    presets: {
+      'twelve-moons': {
+        name: '十二月历',
+        desc: '一年360天：十二个月，每月三十天。从“建国”起算（建后），之前倒数（建前）。',
+        units: {
+          year: '年',
+          month: '月',
+          day: '日'
+        },
+        months: [
+          '深霜月',
+          '解冻月',
+          '播种月',
+          '雨月',
+          '花月',
+          '盛阳月',
+          '干草月',
+          '丰收月',
+          '雾月',
+          '落叶月',
+          '余烬月',
+          '长夜月'
+        ],
+        eras: [
+          {
+            label: '建后',
+            name: '建国之后'
+          },
+          {
+            label: '建前',
+            name: '建国之前'
+          }
+        ]
+      },
+      'thirteen-tides': {
+        name: '十三潮历',
+        desc: '十三个二十八夜的“潮”，外加一个静日；每四年多一个静日。',
+        units: {
+          year: '年',
+          month: '潮',
+          day: '夜'
+        },
+        months: [
+          '狼潮',
+          '雪潮',
+          '空潮',
+          '种潮',
+          '兔潮',
+          '花潮',
+          '蜜潮',
+          '草潮',
+          '谷潮',
+          '果潮',
+          '猎潮',
+          '霜潮',
+          '寒潮',
+          '静日'
+        ],
+        eras: []
+      },
+      'hearth-reckoning': {
+        name: '炉火历',
+        desc: '十二个三十天的月份，另有五个不属于任何月份的节日；每四年年中节多一天。',
+        units: {
+          year: '年',
+          month: '月',
+          day: '日'
+        },
+        months: [
+          '初岁节',
+          '晨霜月',
+          '冻雨月',
+          '返青月',
+          '播种月',
+          '明叶月',
+          '集市月',
+          '年中节',
+          '刈草月',
+          '束禾月',
+          '落果月',
+          '烟月',
+          '暮光月',
+          '守炉月',
+          '岁末节'
+        ],
+        eras: [
+          {
+            label: '炉',
+            name: '炉火纪年'
+          }
+        ]
+      },
+      'standard-cycle': {
+        name: '标准周期',
+        desc: '科幻：每周期400个自转，分十个相位；从“登陆”起算（登后），之前倒数（登前）。',
+        units: {
+          year: '周期',
+          month: '相位',
+          day: '自转'
+        },
+        months: ['火相', '水相', '土相', '风相', '光相', '影相', '铁相', '晶相', '盐相', '夜相'],
+        eras: [
+          {
+            label: '登后',
+            name: '登陆之后'
+          },
+          {
+            label: '登前',
+            name: '登陆之前'
+          }
+        ]
+      },
+      blank: {
+        name: '新历法',
+        desc: '十二个月、每月三十天——从零开始塑造。',
+        month: '{n}月'
+      }
+    }
+  },
+  // 来源与可信度 —— 特征与关系上的引用、来源库、图谱的「可信度」透镜
+  sources: {
+    kind: {
+      document: '文书',
+      census: '人口普查',
+      church: '教会记录',
+      civil: '官方登记',
+      letter: '书信',
+      interview: '访谈',
+      website: '网站',
+      book: '书籍',
+      photo: '照片',
+      oral: '口述历史',
+      canon: '原作设定',
+      other: '其他'
+    },
+    conf: {
+      certain: '确定',
+      certainHint: '已证实或无可置疑 —— 画为实线',
+      probable: '很可能',
+      probableHint: '大概属实 —— 画为细密的点线',
+      possible: '可能',
+      possibleHint: '或许属实 —— 画为较疏的点',
+      speculative: '推测',
+      speculativeHint: '猜测或家族传说 —— 画为淡淡的散点'
+    },
+    rel: {
+      primary: '一手',
+      secondary: '二手',
+      derivative: '转录',
+      none: '未评定',
+      primaryHint: '由亲历者在当时记录',
+      secondaryHint: '事后写成，或由听闻者记录',
+      derivativeHint: '另一来源的抄本、索引或誊录'
+    },
+    field: {
+      title: '标题',
+      titlePh: '例如：1881 年卑尔根人口普查',
+      kind: '类型',
+      author: '作者',
+      date: '日期',
+      datePh: '例如：1881 或 1881 年 4 月 3 日',
+      repository: '收藏于',
+      repositoryPh: '档案馆、图书馆或收藏',
+      url: '链接',
+      reliability: '可靠程度',
+      note: '备注',
+      notePh: '内容摘要、页码或卷号、如何找到……'
+    },
+    control: {
+      aria: '{what}的来源与可信度',
+      thisValue: '此值',
+      title: '来源与可信度',
+      confidence: '有多确定？',
+      sources: '已引用的来源',
+      search: '查找来源',
+      noMatch: '没有匹配的来源',
+      none: '还没有来源 —— 在下方添加',
+      newPh: '新来源的标题',
+      add: '添加并引用',
+      new: '新来源',
+      citedN: '引用了 {n} 个来源',
+      cite: '引用来源'
+    },
+    library: {
+      title: '来源',
+      tagline: '每条事实从何而来',
+      open: '打开来源库',
+      close: '关闭来源库',
+      search: '搜索来源',
+      new: '新来源',
+      noMatch: '没有符合搜索的来源',
+      empty: '还没有来源。添加你的事实所依据的文书、记录和故事。',
+      delete: '删除来源',
+      visit: '打开链接',
+      revert: '还原',
+      save: '保存',
+      create: '创建来源',
+      citedBy: '引用处',
+      citedNone: '尚无任何内容引用此来源。',
+      andMore: '另有 {n} 处',
+      pick: '选择一个来源，查看它在哪里被引用。',
+      why: '在任何特征或关系旁的引号按钮中引用来源。',
+      deleteTitle: '删除「{title}」？',
+      deleteUsed: '它被引用了 {n} 次。这些引用会被移除，事实本身保留。',
+      deleteUnused: '没有内容引用它。',
+      deleted: '已删除「{title}」'
+    },
+    profile: {
+      title: '来源'
+    },
+    lens: {
+      name: '可信度',
+      on: '显示可信度透镜',
+      off: '隐藏可信度透镜',
+      hint: '确凿的事实保持清晰；存疑的关系化为点点',
+      legendTitle: '可信度',
+      close: '关闭可信度透镜',
+      ripple: '重播涟漪',
+      note: '点越疏越淡，越不确定。已结束的关系仍为虚线。',
+      people: '{n} 人有存疑的事实（带环）'
+    },
+    palette: {
+      keywords: '来源 引用 证据 记录 档案 脚注 出处',
+      lensKeywords: '可信度 不确定 存疑 点线 证据'
+    },
+    confAria: '可信度：{step}',
+    citeAria: '来源 {n}：{title}',
+    openHint: '点击在来源库中打开',
+    usedTimes: '引用 {n} 次',
+    footnoteN: '注 {n}'
+  },
+  lore: {
+    section: '人物志',
+    inPage: '本页提及',
+    railMore: '另有 {n} 项',
+    defaultLabel: '人物志',
+    edit: '编辑',
+    editHint: '编辑{label}',
+    write: '撰写人物志',
+    invite: '讲述{name}的故事——并链接其中的人物、事件和时代。',
+    mentionedIn: '被提及于',
+    mentionCount: '被提及 {n} 次',
+    moreMentions: '还有 {n} 条',
+    more: '继续阅读',
+    less: '收起',
+    dead: '此链接指向的内容已不存在',
+    missing: '已缺失',
+    saveFailed: '无法保存人物志',
+    backlink: {
+      person: '{name} · {page}',
+      event: '事件“{name}”',
+      era: '时代“{name}”'
+    },
+    card: {
+      cast: '{n} 位参与者'
+    },
+    field: {
+      open: '打开编辑器',
+      openLabel: '打开{label}的编辑器',
+      empty: '尚无人物志——写下他们的故事'
+    },
+    editor: {
+      title: '人物志',
+      layout: '布局',
+      write: '书写',
+      split: '并排',
+      preview: '预览',
+      toolbar: '格式',
+      source: '人物志正文',
+      placeholder: '写下他们的故事……输入 [[ 可链接人物、事件或时代。',
+      bold: '粗体（Ctrl+B）',
+      boldPh: '粗体文字',
+      italic: '斜体（Ctrl+I）',
+      italicPh: '斜体文字',
+      heading: '标题',
+      list: '项目符号列表',
+      numbered: '编号列表',
+      quote: '引用',
+      rule: '分隔线',
+      link: '网页链接（Ctrl+K）',
+      linkPh: '链接文字',
+      mention: '链接人物、事件或时代',
+      mentionHint: '输入 [[ 即可链接',
+      acTitle: '链接到',
+      acNone: '没有与“{q}”匹配的内容',
+      acHint: '方向键选择 · Enter 链接 · Esc 关闭',
+      ac: {
+        person: '人物',
+        event: '事件',
+        era: '时代'
+      },
+      words: '{n} 字',
+      tooLong: '超出 {max} 字符上限',
+      help: '**粗体**  *斜体*  # 标题  - 列表  > 引用',
+      empty: '尚未书写——预览会随输入出现。',
+      save: '保存',
+      cancel: '取消',
+      discardTitle: '放弃修改？',
+      discardText: '这篇人物志有尚未保存的修改。',
+      discard: '放弃',
+      keep: '继续书写'
+    }
+  },
   // 关系动态 —— 情感层 + 图谱的「动态」透镜
   sentiment: {
     lens: '动态',
@@ -114,7 +533,12 @@ export default {
       pro: { name: 'Pro', tagline: '为王朝、研究者与世界构建者打造。' },
       guest: { name: '访客', tagline: '' }
     },
-    limits: { maxProjects: '个项目', maxPersons: '位人物', maxImages: '张照片' },
+    limits: {
+      maxProjects: '个项目',
+      maxPersons: '位人物',
+      maxImages: '张照片',
+      maxMedia: '个媒体文件'
+    },
     perks: {
       adFree: '全站无广告',
       moreProjects: '更多项目',
@@ -539,7 +963,9 @@ export default {
       layout_curve: '一次连线调整',
       layout_style: '一次节点样式',
       layout_layout: '一次布局刷新',
-      layout_arrange: '一次重新排列'
+      layout_arrange: '一次重新排列',
+      layout_background: '一次背景图更改',
+      layout_lanes: '一次泳道更改'
     }
   },
   dialog: {
@@ -587,6 +1013,8 @@ export default {
       traceTo: '追溯到{name}',
       kinship: '亲属透镜',
       spotlight: '设为主角',
+      fan: '以此人为扇心',
+      traceConn: '追溯与某人的关系…',
       pin: '固定位置',
       unpin: '取消固定',
       size: '节点大小',
@@ -1471,7 +1899,8 @@ export default {
       desc: '当前套餐包含的内容以及你已使用的额度。',
       people: '成员',
       projects: '项目',
-      photos: '照片'
+      photos: '照片',
+      media: '影音与文献'
     },
     projects: {
       title: '你的项目',
@@ -2310,6 +2739,40 @@ export default {
     nameThis: '为{noun}命名…',
     newNoun: '新{noun}',
     unnamed: '未命名',
+    fan: {
+      toolbar: '扇形图',
+      of: '扇心',
+      choose: '选择居于扇心的人',
+      put: '将{name}置于扇心',
+      span: '扇面角度',
+      spanTitle: '将扇面展开为{n}°',
+      descendants: '后代',
+      descendantsTitle: '在下方展开后代（蝴蝶结式）',
+      descendantsFull: '整圆扇面没有放置后代的空间',
+      compact: '紧凑扇区',
+      compactOnTitle: '紧凑——空缺的分支会收窄（点击切换为经典等分）',
+      compactOffTitle: '经典——每个父母位置平分扇面（点击切换为紧凑）',
+      pickerPh: '谁居于扇心？',
+      takes: '{name}居于扇心',
+      gallery: '其他人 · {n}',
+      echo: '{name}再次出现——这位祖先出现了两次',
+      unknown: '父母未知',
+      addParent: '为{name}添加父母',
+      gen: {
+        parents: '父母',
+        grandparents: '祖父母',
+        greatGrandparents: '曾祖父母',
+        gen4Up: '高祖父母',
+        gen5Up: '天祖父母',
+        nthUp: '第{n}代祖先',
+        children: '子女',
+        grandchildren: '孙辈',
+        greatGrandchildren: '曾孙辈',
+        gen4Down: '玄孙辈',
+        gen5Down: '来孙辈',
+        nthDown: '第{n}代后代'
+      }
+    },
     spot: {
       on: '聚光灯下',
       choose: '选择聚光灯下的人物',
@@ -2318,6 +2781,28 @@ export default {
       titlesAria: '显示称谓',
       pickerPh: '谁站到聚光灯下？',
       takes: '{name}成为焦点'
+    },
+    lanes: {
+      toggle: '泳道',
+      toggleHint: '每个人站在一列中；放下时会把别人推到一旁',
+      onTitle: '泳道已开启——泳道宽度、合并空隙（L 切换）',
+      offTitle: '泳道——把人物对齐到列中（L）',
+      options: '泳道选项',
+      width: '泳道宽度',
+      widths: { narrow: '窄', normal: '标准', wide: '宽' },
+      tidy: '合并空隙',
+      tidyHint: '移除空泳道，保持顺序',
+      tip: '放在泳道左半边会把其中的人推向右侧，放在右半边则推向左侧。放下时按住 Shift 可插入一整条新泳道。',
+      flashOn: '泳道已开启',
+      flashOff: '泳道已关闭',
+      flashRestored: '泳道已关闭，所有人回到原来的位置',
+      insert: '总是插入新泳道',
+      insertOffHint: '未勾选：放下时把人推开（按住 Shift 插入新泳道）',
+      insertOnHint: '已勾选：每次放下都会插入新泳道（按住 Shift 改为推开）',
+      tipInsert: '放下人物时会在该处插入一整条新泳道。放下时按住 Shift 则改为把泳道里的人推开。',
+      keep: '保留位置',
+      keepOffHint: '未勾选：关闭泳道时，所有人回到开启前的位置',
+      keepOnHint: '已勾选：关闭泳道时，所有人留在各自的泳道里'
     },
     ctrl: {
       tiltOffTitle: '回到平面视图（T）',
@@ -2370,6 +2855,10 @@ export default {
       spotlight: {
         label: '聚光灯',
         title: '聚光灯——主角居中，其他人按亲疏排成圆环'
+      },
+      fan: {
+        label: '扇形',
+        title: '扇形图——一人居中，祖先沿弧线层层展开'
       },
       space: {
         label: '空间',
@@ -2442,10 +2931,28 @@ export default {
         ants: '行军',
         aurora: '极光',
         bubble: '泡泡',
-        comet: '彗星'
+        comet: '彗星',
+        haze: '薄雾',
+        watercolor: '水彩',
+        dotted: '点线'
       },
       colour: '颜色',
       colours: { spectrum: '光谱', lineage: '世系', accent: '主题色' },
+      shape: '形状',
+      shapes: { round: '圆润', square: '方形', cloud: '云朵' },
+      tune: {
+        title: '微调',
+        line: '线宽',
+        room: '留白',
+        waist: '腰身',
+        lineHint: '圈线的粗细（薄雾：柔和程度；点线：圆点大小）',
+        roomHint: '每个人与圈线之间的距离',
+        waistHint: '两人之间圈的粗细',
+        thin: '细',
+        thick: '粗',
+        reset: '重置',
+        preview: '圈形预览：一位家长和两个孩子'
+      },
       countOne: '{n} 个圈',
       countOther: '{n} 个圈',
       hint: '悬停在圈或人物上，突出其所属的家族。',
@@ -2491,6 +2998,20 @@ export default {
       title: '图例',
       nodes: '节点',
       lines: '连线'
+    },
+    shape: {
+      flash: {
+        full: '一条连线最多 {n} 个节点'
+      },
+      menu: {
+        corner: '设为拐角',
+        smooth: '设为平滑',
+        remove: '删除节点',
+        straighten: '拉直连线',
+        reset: '重置形状',
+        edit: '塑形这条连线…',
+        pointTitle: '节点 {n}'
+      }
     },
     flash: {
       curveReset: '曲线已重置',
@@ -2557,6 +3078,41 @@ export default {
       timeDrag: '时间拖动——上下拖动人物以更改出生年份（寿命随之平移）'
     }
   },
+  tagCluster: {
+    toggle: '标签聚类 — 按标签把人聚成邻里',
+    title: '按标签聚类',
+    activeCount: '已开 {n}',
+    clear: '清除聚类',
+    close: '关闭标签条',
+    unsupported: '聚类适用于自由、有机、出生和世代布局。',
+    noTags: '还没有标签。先在人物表单或群组视图里给人加标签，再到这里聚类。',
+    types: '标签类型',
+    untyped: '未分类',
+    all: '聚类全部{type}',
+    allHint: '让这个类型的每个标签各成一片邻里',
+    people: '{n} 人',
+    chipHint: '聚类「{name}」：把成员拉到一起',
+    emptyTag: '还没有人带这个标签',
+    strength: '引力'
+  },
+  physics: {
+    gravity: '中心引力',
+    genPull: '世代引力',
+    linkStrength: '连线强度',
+    collidePad: '碰撞间距',
+    clusterStrength: '聚类引力',
+    note: '这些力塑造有机布局。聚类引力也决定标签条在其他布局中把人聚拢多远。',
+    help: {
+      aria: '{name}有什么作用？',
+      gravity: '把所有人拉向中心，离得越远拉得越紧。调高能让铺开的家谱更紧凑。',
+      linkDistance: '每条关系线想要的长度。调高让家庭散开，调低让它们挤紧。',
+      genPull: '按世代把人排成行，始祖在上、每代依次在下。调高让各行更整齐。',
+      linkStrength: '连线有多硬：低时像橡皮筋一样能拉长，高时把亲属稳稳保持在连线距离。',
+      repulsion: '每个人相互推开的力度。调高让布局更舒展。',
+      collidePad: '每个人周围保留的额外空间，避免重叠。调高让邻居之间的间隙更大。',
+      clusterStrength: '标签聚类把成员拉到一起的力度。调高邻里更紧密。'
+    }
+  },
   graphWheel: {
     addMode: '添加模式…',
     hubIdle: '编辑',
@@ -2591,6 +3147,11 @@ export default {
       retime: {
         label: '调整时间',
         hint: '上下拖动人物以更改出生年份'
+      },
+      shape: {
+        label: '塑形连线',
+        hint: '点击连线添加节点 · 双击：拐角 ↔ 平滑',
+        disabled: '塑形连线需要标准模式'
       },
       paint: {
         label: '上色',
@@ -2632,6 +3193,98 @@ export default {
       SW: '西南',
       W: '西',
       NW: '西北'
+    }
+  },
+  viewWheel: {
+    readOnly: '正在参观家谱——编辑已关闭',
+    flash: {
+      on: '{name}：开',
+      off: '{name}：关'
+    },
+    config: {
+      recolour: '为分组换色',
+      recolourTitle: '将分组染成 {color}',
+      join: '切换某个分组',
+      joinNote: '点击人物，把他们加入此分组或移出。'
+    },
+    timeline: {
+      trace: {
+        label: '追溯',
+        hint: '先点一条生命线，再点另一条——两者之间的关系链会亮起',
+        next: '再点一条生命线，从 {name} 开始追溯'
+      },
+      kinship: {
+        label: '亲属透镜',
+        hint: '以选中之人的视角看整个家族',
+        pick: '先选中一个人，以其视角查看'
+      },
+      timeDrag: {
+        label: '时间拖动',
+        hint: '上下拖动生命线，在时间中移动它们'
+      },
+      select: {
+        label: '选择',
+        hint: '回到普通的点击与选择'
+      }
+    },
+    groups: {
+      add: {
+        label: '添加{noun}',
+        hint: '点击空白处——若在分组内，则直接加入该组',
+        joins: '加入 {group}'
+      },
+      assign: {
+        label: '加入分组',
+        hint: '先点一个{noun}，再点要加入的分组',
+        next: '现在点击 {name} 要加入的分组'
+      },
+      remove: {
+        label: '移出分组',
+        hint: '点击成员，把他移出所在的分组'
+      },
+      join: {
+        label: '切换分组',
+        hint: '点击人物，把他们加入「{group}」或移出'
+      },
+      newGroup: {
+        label: '新建分组',
+        hint: '点击空白处——新分组就出现在那里'
+      },
+      place: {
+        label: '放置分组',
+        hint: '点击空白处，选择要在此显示的标签'
+      },
+      unplace: {
+        label: '移出场景',
+        hint: '点击分组，将其移出此场景——标签和成员都保留'
+      },
+      paint: {
+        label: '换色',
+        hint: '点击分组，赋予它这个颜色'
+      },
+      edit: {
+        label: '编辑分组',
+        hint: '点击分组，修改名称、颜色或图标'
+      },
+      delete: {
+        label: '删除{noun}',
+        hint: '点击一个{noun}，再点一次确认'
+      },
+      flash: {
+        clickPerson: '请点击一个{noun}',
+        clickGroup: '请点击一个分组',
+        emptySpot: '请点击空白处',
+        clickInside: '请在 {name} 要离开的分组内点击他',
+        noGroup: '{name} 不在任何分组中',
+        left: '{name} 已离开 {group}',
+        already: '{name} 已在该分组中',
+        joined: '{name} 已加入 {group}',
+        added: '已添加 {name}',
+        painted: '已为 {group} 换色',
+        samePaint: '该分组已是这个颜色',
+        unplaced: '{group} 已移出此场景',
+        allPlaced: '所有标签都已在此场景中'
+      }
     }
   },
   graph3d: {
@@ -2707,6 +3360,69 @@ export default {
       '从“发现”打开的家谱是只读参观：尽情浏览吧。'
     ]
   },
+  graphLooks: {
+    sides: {
+      title: '按父系/母系为亲子线着色',
+      toggle: '按父母一方为亲子线着色',
+      hint: '每条父母到子女的连线都取父母一方的颜色：父亲一种颜色，母亲另一种颜色。',
+      father: '父系',
+      mother: '母系',
+      fade: '向子女渐淡',
+      lensNote: '“世系”聚焦也使用这些颜色。',
+      follow: '跟随性别颜色',
+      fatherSide: '父系连线',
+      motherSide: '母系连线'
+    },
+    breath: {
+      toggle: '高亮人物呼吸',
+      hint: '高亮人物的边环会缓缓胀缩。在减少动态效果和性能模式下保持静止。'
+    },
+    bg: {
+      title: '背景图片',
+      intro: '在此场景下铺一张图片：地图、族徽或一张老照片。它会随家谱一同平移、缩放和倾斜。',
+      noGraph: '打开关系图视图即可设置背景图片。',
+      choose: '选择图片…',
+      chooseHint: '也可以把图片文件拖到关系图上。',
+      current: '此场景的图片',
+      loading: '加载中…',
+      missing: '找不到图片',
+      missingHint: '图片文件已不存在。请替换或移除。',
+      replace: '替换',
+      remove: '移除',
+      fit: '适配家谱',
+      place: '摆放…',
+      opacity: '不透明度',
+      blend: '混合',
+      blends: {
+        normal: '正常',
+        multiply: '正片叠底',
+        'soft-light': '柔光',
+        tint: '着色'
+      },
+      blendHints: {
+        normal: '图片原样显示',
+        multiply: '像墨落在纸上一样融入底色；深色主题下是一张暗淡的印片',
+        'soft-light': '在底色上轻轻一层',
+        tint: '重新着色以融入当前主题'
+      },
+      lock: '锁定位置',
+      lockHint: '解锁前无法移动、缩放或适配。',
+      readOnly: '你正在参观这棵家谱：背景会显示，但无法更改。',
+      placeTitle: '摆放背景',
+      placeHint: '拖动移动 · 拖角缩放 · 圆点旋转',
+      straighten: '摆正',
+      done: '完成',
+      dropHint: '松开即可把图片用作此场景的背景',
+      dropTitle: '用作背景？',
+      dropNote: '它将铺在此场景下方，并适配家谱大小。',
+      dropReplaceNote: '它将替换此场景当前的图片，位置不变。',
+      useAsBackground: '用作背景',
+      cancel: '取消',
+      notImage: '该文件不是图片。',
+      decodeFailed: '无法读取这张图片。',
+      saveFailed: '无法保存这张图片。'
+    }
+  },
   styleStudio: {
     icons: {
       title: '图标风格',
@@ -2777,7 +3493,32 @@ export default {
       cards: '卡片',
       mapStyle: '地图风格',
       shapes: '形状',
-      auras: '特效'
+      auras: '特效',
+      surface: '材质'
+    },
+    surface: {
+      intro: '这个视图所绘的材质。选一种材质，家族便像写在、压在或刻在上面。',
+      pickLabel: '材质',
+      themeDefault: '跟随主题',
+      themeDefaultHint: '主题自带的背景',
+      texture: '纹理',
+      carving: '刻痕',
+      carvingHint: '刻痕让节点和连线嵌进材质里，光从左上方照来。',
+      frame: '边框',
+      frameHint: '材质自带的边框，围在视图四周',
+      perfNote: '性能模式下画面保持平面——刻痕已关闭。',
+      materials: {
+        paper: { name: '纸', tagline: '手工纸，纤维交织' },
+        papyrus: { name: '莎草纸', tagline: '压合的芦苇髓条' },
+        silk: { name: '绢', tagline: '画绢，以绫装裱' },
+        bamboo: { name: '竹简', tagline: '以绳编联的竹简' },
+        stone: { name: '石碑', tagline: '凿刻的石碑，回纹边框' },
+        marble: { name: '大理石', tagline: '抛光，淡淡的纹理' },
+        slate: { name: '板岩', tagline: '劈开的灰色板岩' },
+        bronze: { name: '青铜', tagline: '铸铜，云雷纹饰带' },
+        clay: { name: '泥板', tagline: '边缘刻满楔形文字的泥板' },
+        wood: { name: '木', tagline: '木纹、木节与雕花边框' }
+      }
     },
     saved: {
       deviceAll: '保存在此设备 · 所有项目、所有视图',
@@ -3278,6 +4019,10 @@ export default {
       }
     },
     themes: {
+      stele: { name: '石碑', tagline: '石碑——家族凿刻在石碑之上' },
+      tablet: { name: '泥板', tagline: '压印在泥板上，如书吏的账册般成行' },
+      woodcut: { name: '木刻', tagline: '雕刻在木板之上' },
+      scroll: { name: '长卷', tagline: '手工纸上的墨迹与朱红丝线' },
       constellation: {
         name: '星座',
         tagline: '一片夜空——后代越多，星越亮'
@@ -3802,6 +4547,10 @@ export default {
           label: '玻璃房',
           hint: '映光的玻璃棒，轻柔飘雪'
         },
+        stele: { label: '石碑', hint: '生命线凿刻在石碑上' },
+        tablet: { label: '泥板', hint: '一行行压印在泥板上' },
+        woodcut: { label: '木刻', hint: '雕刻在木板之上' },
+        scroll: { label: '长卷', hint: '手工纸上的墨色生命线' },
         sakura: {
           label: '樱花',
           hint: '飘落花瓣下的发光管线'
@@ -4185,7 +4934,8 @@ export default {
         all: '全部',
         placed: '在此场景',
         unplaced: '不在场景',
-        empty: '无成员'
+        empty: '无成员',
+        smart: '智能'
       },
       newTag: '新标签名称',
       addTag: '添加标签',
@@ -4420,7 +5170,11 @@ export default {
       hopsOne: '{n}步',
       hopsOther: '{n}步',
       view: '查看{name}',
-      roleOf: '{role}'
+      roleOf: '{role}',
+      pickEyebrow: '追溯关系',
+      pickTitle: '从{name}到…',
+      pickerPh: '搜索另一个人…',
+      pickHint: '也可以在画布上按住Ctrl点击某人'
     },
     blood: {
       none: {
@@ -5082,6 +5836,277 @@ export default {
     noPeopleFound: '未找到成员',
     addNoun: '添加{noun}'
   },
+  physicalAge: {
+    body: '身体',
+    calendar: '日历',
+    physical: '身体年龄 {n}',
+    diedAt: '去世时身体年龄 {n}',
+    sinceBirth: '出生后 {n} 年',
+    beforeBirth: '出生前 {n} 年',
+    calendarLife: '从出生到去世历经 {n} 个日历年',
+    calendarLifeBack: '在出生前 {n} 个日历年去世',
+    rateX: '×{n}',
+    rates: {
+      frozen: '冻结',
+      normal: '正常'
+    },
+    editAging: '编辑衰老',
+    state: {
+      lost: '{year} 年出发后迷失于时间之中，时年 {n} 岁',
+      twice: '这一年也在此处，时年 {n} 岁',
+      frozen: '自 {year} 年起冻结在 {n} 岁',
+      rate: '以 ×{n} 的速度衰老',
+      jumps: '时间跳跃：{n} 次'
+    },
+    rebirth: {
+      lifeOf: '第 {n} 世，共 {total} 世',
+      prev: '前世',
+      next: '来世',
+      soulAge: '灵魂年龄 {n}'
+    },
+    chart: {
+      year: '年份',
+      age: '年龄',
+      ordinary: '寻常一生',
+      aria: '衰老曲线：横轴为日历年份，纵轴为身体年龄',
+      jumps: '时间跳跃：{n} 次'
+    },
+    editor: {
+      title: '衰老',
+      help: {
+        time_traveler:
+          '年龄随人穿越：每次跳跃前后不变。可添加时间对其流速不同的时段，或设定停止衰老的年龄。',
+        immortal: '不死之身会在某个年龄停止衰老（默认 25 岁）。关闭此项则让其继续衰老。',
+        revenant: '归来之身如何衰老：可添加自归来之年起冻结的时段，或设定停止衰老的年龄。',
+        stasis:
+          '身体以其他速度衰老的时段：沉眠冻结、变慢或加快。拖动曲线：拖时段边缘移动它，上下拖中间设定速度。'
+      },
+      noBirth: '为 {name} 填写出生年份后即可绘制衰老曲线。',
+      noPerson: '选择人物后即可绘制衰老曲线。',
+      stopAt: '停止衰老于',
+      stopAge: '停止衰老的年龄',
+      years: '岁',
+      from: '从',
+      to: '到',
+      since: '出生',
+      forGood: '永远',
+      speed: '衰老速度',
+      addSpan: '添加时段',
+      removeSpan: '删除此时段'
+    },
+    tip: {
+      physical: '身体年龄 {n}',
+      absent: '这一年不在此处'
+    },
+    census: {
+      label: '身体',
+      onTitle: '年龄按各自身体的时钟计算（{n} 人衰老方式不同）。点击改用日历年龄。',
+      offTitle: '年龄为出生后的日历年数。点击改按身体年龄统计。'
+    },
+    canvas: {
+      frozen: '冻结于 {n} 岁',
+      left: '{n} 岁离开',
+      landed: '{n} 岁抵达'
+    }
+  },
+  anomalies: {
+    title: '异象',
+    tagline: '改写一生的特殊身份：灵魂、时间、轮回',
+    new: '新建异象',
+    give: '赋予特殊身份…',
+    edit: '编辑异象',
+    editNamed: '编辑“{name}”',
+    delete: '删除异象',
+    deleteConfirm: '删除“{name}”？人物都会保留，只去掉这个特殊身份。',
+    deleted: '已删除异象',
+    saved: '已保存异象',
+    save: '保存',
+    create: '创建',
+    cancel: '取消',
+    kinds: {
+      twin_soul: {
+        name: '一魂双身',
+        short: '一魂双身',
+        desc: '同一个灵魂同时活在两个或更多的身体里。'
+      },
+      time_traveler: {
+        name: '时间旅人',
+        short: '时间旅人',
+        desc: '离开自己的时代，落在另一个时代的人。'
+      },
+      possession: {
+        name: '魂入他身',
+        short: '附身',
+        desc: '一个人的灵魂进入了另一个人的身体。'
+      },
+      reborn: {
+        name: '转世',
+        short: '转世',
+        desc: '同一个灵魂一世又一世地按序重生。'
+      },
+      parallel: {
+        name: '平行自我',
+        short: '平行自我',
+        desc: '来自不同世界或时间线的同一个人。'
+      },
+      revenant: {
+        name: '死而复生',
+        short: '复生者',
+        desc: '死去之后又回来了。'
+      },
+      immortal: {
+        name: '不死之身',
+        short: '不死',
+        desc: '不会衰老，也不会死去。'
+      },
+      stasis: {
+        name: '异速衰老',
+        short: '异速衰老',
+        desc: '身体走着自己的时钟：在沉眠中停滞、变慢、加快，或停在某个年纪。'
+      }
+    },
+    roles: {
+      body: '肉身',
+      traveler: '旅人',
+      soul: '灵魂',
+      vessel: '宿主',
+      life: '第{n}世',
+      version: '分身',
+      revenant: '复生',
+      immortal: '不死',
+      sleeper: '沉睡者'
+    },
+    peopleHelp: {
+      twin_soul: '共享一个灵魂的身体（2 至 6 人）。',
+      time_traveler: '穿越时间的人。',
+      possession: '先选灵魂，再选它所寄住的身体。',
+      reborn: '按顺序排列每一世，最早的在前（2 至 12 人）。',
+      parallel: '同一个人的不同版本（2 至 6 人）。',
+      revenant: '死而复生的人。',
+      immortal: '不会死去的人。',
+      stasis: '谁的身体走着自己的时钟。'
+    },
+    fields: {
+      kind: '类型',
+      name: '称号',
+      namePlaceholder: '可选，例如“流浪者”',
+      people: '人物',
+      addPerson: '添加人物',
+      removePerson: '移除{name}',
+      moveUp: '把{name}往前移',
+      moveDown: '把{name}往后移',
+      color: '颜色',
+      kindColor: '类型默认色',
+      note: '备注',
+      notePlaceholder: '它是怎样发生的，又意味着什么…',
+      jumps: '时间跳跃',
+      jumpFrom: '离开于',
+      jumpTo: '抵达于',
+      addJump: '添加一次跳跃',
+      removeJump: '移除这次跳跃',
+      noJumps: '还没有跳跃。添加一次，时间线上就会出现虫洞。',
+      year: '年份'
+    },
+    span: {
+      possession: { when: '进入身体', until: '离开身体' },
+      revenant: { when: '复生', until: '再次安息' }
+    },
+    problems: {
+      tooFew: '请至少选择 {n} 人。',
+      tooFewOne: '请选择一个人。'
+    },
+    pane: {
+      show: '显示异象',
+      motion: '动效',
+      full: '完整',
+      calm: '平静',
+      labels: '身份标签',
+      empty: '还没有特殊人物。赋予某人特殊身份后，就会在这里和关系图上看到。',
+      count: '图上 {n} 个',
+      focus: '在关系图上显示'
+    },
+    canvas: {
+      jump: '{from} → {to}',
+      unknown: '?',
+      entered: '始于 {year}',
+      returned: '{year} 复生',
+      life: '{n}'
+    },
+    badge: '{kind}：{role}',
+    profile: {
+      title: '特殊身份',
+      with: '与{names}',
+      alone: '独自'
+    },
+    gatherUnavailable: '除聚光灯外，聚拢在所有二维布局中都可用。',
+    alt: '{n} 人身边绘有异象效果'
+  },
+  roster: {
+    newFolder: '新建文件夹',
+    newFolderEllipsis: '新建文件夹…',
+    newFolderTitle: '新建文件夹',
+    newSubfolderTitle: '新建子文件夹',
+    newSubfolder: '新建子文件夹…',
+    newFolderWith: '{who}将移入其中。',
+    newFolderDefault: '新建文件夹',
+    folderName: '文件夹名称',
+    create: '创建',
+    renameTitle: '重命名文件夹',
+    rename: '重命名…',
+    color: '颜色',
+    colors: {
+      none: '无颜色',
+      blue: '蓝',
+      pink: '粉',
+      amber: '琥珀',
+      green: '绿',
+      violet: '紫',
+      teal: '青',
+      red: '红',
+      lime: '黄绿',
+      coral: '珊瑚',
+      indigo: '靛蓝'
+    },
+    moveTo: '移到文件夹',
+    moveFolder: '将文件夹移入',
+    topLevel: '顶层',
+    moveUp: '上移',
+    moveDown: '下移',
+    selectPeople: '选中其中所有人',
+    addHere: '在此添加{noun}',
+    delete: '删除文件夹',
+    deleteTitle: '删除文件夹“{name}”？',
+    deleteBodyTop: '不会删除任何人：其子文件夹移到顶层，其中的人变为未归档。',
+    deleteBodyNested: '不会删除任何人：其中的人和子文件夹将上移到“{parent}”。',
+    deleteConfirm: '删除文件夹',
+    unfiled: '未归档',
+    unfiledAria: '未归档，{count}',
+    folderAria: '文件夹 {name}，{count}',
+    folderMenu: '文件夹选项',
+    folderMenuFor: '文件夹 {name} 的选项',
+    expandAll: '展开所有文件夹',
+    collapseAll: '折叠所有文件夹',
+    dropHere: '空文件夹 — 把人拖到这里',
+    failed: '无法更新文件夹',
+    graph: {
+      filterTitle: '按是否在关系图上显示',
+      all: '所有人',
+      placed: '当前在关系图上',
+      unplaced: '当前不在关系图上',
+      badge: '当前在关系图上',
+      notBornYet: '不在关系图上：时间旅行停在 {year} 年，而此人生于 {born} 年',
+      outsideWindow: '不在关系图上：出生时间不在时间旅行的范围内',
+      everyoneNow: '时间旅行未开启，所以所有人都在关系图上',
+      noneHidden: '此刻所有人都在关系图上',
+      noneShown: '此时间点关系图上没有任何人'
+    },
+    toast: {
+      createdWith: '已创建文件夹“{name}”，含 {who}',
+      moved: '已将 {who} 移到“{folder}”',
+      unfiled: '已将 {who} 移出文件夹',
+      deleted: '已删除文件夹“{name}”'
+    }
+  },
   sheet: {
     aria: '电子表格',
     bar: {
@@ -5115,7 +6140,8 @@ export default {
       date: '日期',
       date_range: '日期范围',
       custom_date: '自定义日期',
-      custom_date_range: '自定义日期范围'
+      custom_date_range: '自定义日期范围',
+      markdown: '人物志'
     },
     slots: {
       name: '姓名',
@@ -5132,7 +6158,10 @@ export default {
       boolean: '是 / 否',
       slider: '滑块',
       number_range: '数值范围',
-      date_range: '日期范围'
+      date_range: '日期范围',
+      markdown: '人物志',
+      custom_date: '历法日期',
+      custom_date_range: '历法区间'
     },
     cols: {
       age: '年龄',
@@ -5285,7 +6314,10 @@ export default {
       select: '选项',
       slider: '滑块',
       date: '日期',
-      date_range: '日期范围'
+      date_range: '日期范围',
+      markdown: '人物志',
+      custom_date: '历法日期',
+      custom_date_range: '历法区间'
     },
     typeHints: {
       text: '自由文本',
@@ -5295,7 +6327,10 @@ export default {
       select: '从选项中选一个',
       slider: '两端之间的数值',
       date: '某个时间点',
-      date_range: '不确定的时间段'
+      date_range: '不确定的时间段',
+      markdown: '富文本，可链接人物、事件和时代',
+      custom_date: '用你的某种历法记录的日期',
+      custom_date_range: '用你的某种历法记录的不确定时段'
     },
     slots: {
       name: '姓名',
@@ -5368,8 +6403,10 @@ export default {
     dock: {
       leftColor: '渐变左端颜色',
       rightColor: '渐变右端颜色',
-      earlier: '在姓名中前移',
-      later: '在姓名中后移',
+      reorder: '调整「{name}」在姓名中的位置（拖动或使用方向键）',
+      reorderHint: '拖动以排序 · 方向键可移动',
+      more: '更多',
+      moreOf: '「{name}」的更多操作',
       ringColor: '光环颜色',
       ejectHint: '移出槽位（回到特征列表）',
       eject: '移出槽位',
@@ -5434,6 +6471,168 @@ export default {
     slotRejectsType: '该特征类型不能放入“{slot}”槽位',
     couldNotSave: '无法保存',
     couldNotCreate: '无法创建'
+  },
+  smartTags: {
+    asOf: '跟随时间滑块',
+    asOfHint: '有历史记录的特征按滑块所在年份读取',
+    inYear: '于 {year} 年',
+    sliderYear: '时间滑块所在年份',
+    sliderYearPh: '滑块年份',
+    followsSlider: '{rule}（按时间滑块年份）',
+    editTitle: '智能标签',
+    newTitle: '新建智能标签',
+    hint: '成员由规则决定——不能手动添加或移除。',
+    close: '关闭',
+    color: '颜色',
+    namePh: '标签名，例如：生于1880年代',
+    name: '标签名',
+    typePh: '类型（可选）',
+    type: '标签类型',
+    matchLead: '纳入符合',
+    matchLabel: '条件的组合方式',
+    match: {
+      all: '全部',
+      any: '任一'
+    },
+    matchTail: '条件的所有人',
+    emptyRule: '还没有条件——空规则没有成员。',
+    addCondition: '添加条件…',
+    traitsGroup: '特征',
+    builtinsGroup: '生平与家族',
+    liveLabel: '实时成员',
+    matchOne: '人符合',
+    matchOther: '人符合',
+    liveOne: '{n} 人符合规则',
+    liveOther: '{n} 人符合规则',
+    convertHint: '固定当前成员，此后改为手动编辑',
+    convert: '改为普通标签',
+    save: '保存',
+    create: '创建智能标签',
+    saveFailed: '无法保存智能标签',
+    converted: '已改为普通标签——成员保留',
+    refused: '「{name}」是智能标签——成员由规则决定。请改为编辑规则。',
+    createEntry: '智能标签…',
+    createHint: '成员由你设定的规则决定的标签',
+    chipTitle: '智能标签：{rule}',
+    editRuleOf: '编辑「{name}」的规则',
+    chooseField: '条件对象',
+    chooseOp: '比较方式',
+    valuePh: '值',
+    min: '从',
+    max: '到',
+    removeCondition: '删除条件',
+    pickOptions: '要匹配的选项',
+    noOptions: '此特征还没有选项',
+    decadePh: '例如 1880',
+    generationPh: '1 = 始祖',
+    yearPh: '年份',
+    numberPh: '数字',
+    pickTag: '选择标签…',
+    pickType: '选择关系类型…',
+    issue: {
+      missingTrait: '此特征已被删除——该条件不匹配任何人。',
+      missingOption: '这里的某个选项已被删除——请重新选择。',
+      missingTag: '该标签已被删除——该条件不匹配任何人。',
+      badOp: '此比较方式已不适用于该特征的类型。',
+      incomplete: '填写后才能使用此条件。'
+    },
+    op: {
+      contains: '包含',
+      not_contains: '不包含',
+      equals: '恰好是',
+      any_of: '是以下之一',
+      none_of: '不是以下任何',
+      is_true: '为是',
+      is_false: '为否',
+      range: '在',
+      gt: '大于',
+      lt: '小于',
+      before: '早于',
+      after: '晚于',
+      set: '已填写',
+      unset: '为空',
+      is: '是',
+      has: '包含',
+      has_not: '不包含',
+      in: '包含',
+      not_in: '不包含'
+    },
+    opFor: {
+      birthDecade: {
+        is: '是',
+        before: '早于',
+        after: '晚于'
+      },
+      aliveIn: {
+        is: '这一年',
+        range: '某一年'
+      },
+      generation: {
+        is: '是',
+        range: '在'
+      },
+      relType: {
+        has: '包含',
+        has_not: '不包含'
+      },
+      tag: {
+        in: '包含',
+        not_in: '不包含'
+      }
+    },
+    builtin: {
+      birthDecade: '出生年代',
+      aliveIn: '在世于',
+      generation: '世代',
+      relType: '关系',
+      tag: '标签'
+    },
+    decade: '{n}年代',
+    rangeBoth: '{a} 至 {b}',
+    rangeFrom: '至少 {a}',
+    rangeTo: '至多 {b}',
+    listSep: '、',
+    noRule: '还没有条件',
+    and: '且',
+    or: '或',
+    missingTrait: '缺失的特征'
+  },
+  traitMenu: {
+    changeType: '更改类型…',
+    changeTypeMenuHint: '转换所有值',
+    changeTypeTitle: '更改「{name}」的类型',
+    changeTypeHint:
+      '当前为{type}。选择新类型——所有已保存的值都会转换，生效前可先查看会有哪些变化。',
+    close: '关闭',
+    noTargetsSlot: '「{slot}」槽位不接受其他类型。将特征移出槽位后才能转换。',
+    noTargets: '{type}特征无法转换为其他类型。',
+    convertTo: '转换为',
+    slotNarrows: '只列出「{slot}」槽位接受的类型。',
+    planOk: '{n} 个值可准确转换',
+    planLossy: '{n} 个值会改变或丢失',
+    planOptions: '将创建 {n} 个选项',
+    colPerson: '人物',
+    colNow: '当前',
+    colAfter: '转换后',
+    cleared: '已清空',
+    moreRows: '…另有 {n} 项',
+    planEmpty: '还没有人填写此值——只会更改特征本身。',
+    failed: '操作未成功',
+    commitLossy: '仍然转换',
+    commit: '转换',
+    changed: '「{name}」现为{type}',
+    defaultValue: '默认值…',
+    defaultMenuHint: '为每个新{noun}预先填写',
+    defaultSet: '已设置',
+    defaultTitle: '「{name}」的默认值',
+    defaultHint: '每个新{noun}都会以此值开始，仍可在表单中修改。',
+    defaultPh: '无默认值',
+    defaultExisting: '已有的人物不会被更改。',
+    defaultClear: '清除默认值',
+    defaultCleared: '「{name}」已无默认值',
+    defaultSaved: '已保存「{name}」的默认值',
+    defaultBadge: '默认',
+    defaultBadgeTitle: '已按特征默认值预填——可保留或修改'
   },
   tagChips: {
     color: '标签颜色',
@@ -6204,6 +7403,51 @@ export default {
   },
   // 名字生成器（WILD_IDEAS C2）—— 名字槽旁的骰子
   // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  timeframes: {
+    no: '否',
+    since: '{year} 起',
+    until: '至 {year}',
+    always: '一直',
+    now: '现在',
+    inYear: '{year} 年',
+    historyHint: '此特征随时间变化——展开它的历史',
+    overlapHint: '有些时段重叠——重叠处以开始较晚者为准',
+    from: '起始年份',
+    fromPh: '起',
+    to: '结束年份',
+    toPh: '止',
+    removePeriod: '删除此时段',
+    addPeriod: '添加时段',
+    gapHint: '时段之间有 {n} 段未知，显示为 —',
+    dragHint: '拖动时段两端即可调整时间',
+    none: '尚无历史',
+    alwaysSummary: '始终不变',
+    periods: '{n} 个时段',
+    empty: '（空）',
+    unknown: '未知',
+    unknownDash: '—',
+    offTitle: '关闭“{name}”的时间范围？',
+    offBody: '有 {count} 人记录了此特征的历史。每人只保留当前的值。',
+    offConfirm: '保留当前值',
+    a11y: {
+      start: '“{value}”的开始——方向键按年移动',
+      end: '“{value}”的结束——方向键按年移动'
+    },
+    profile: {
+      title: '岁月流转',
+      scrub: '在此生中拖动年份',
+      backToNow: '回到现在'
+    },
+    sheet: {
+      asOf: '显示 {year} 年时的值（时间滑块）'
+    },
+    tick: {
+      title: '{year} · {value}',
+      whose: '{name} 的{trait}',
+      was: '此前：{value}'
+    },
+    labelsAsOf: '标签显示 {year} 年时的值'
+  },
   arrange: {
     siblings: '按年龄排列兄弟姐妹',
     siblingsTitle: '按年龄排列兄弟姐妹——同父或同母的子女按出生先后排列',
@@ -6222,6 +7466,67 @@ export default {
     noSiblings: '这里没有可排序的兄弟姐妹',
     noCouples: '这里没有可排列的夫妻',
     refreshSel: '刷新选中 {n} 人的布局'
+  },
+  media: {
+    section: '影音与文献',
+    kinds: {
+      audio: '录音',
+      video: '影片',
+      pdf: '文献'
+    },
+    add: '添加附件',
+    addLong: '添加音频、视频或 PDF',
+    addHint: '录音、影片片段与扫描的书信——音频、视频或 PDF',
+    emptyCta: '留下一段声音、一段影像或一封书信',
+    emptyHint: '音频、视频或 PDF——也可以把文件拖到这份档案上',
+    attachments: '附件',
+    openNamed: '打开 {title}',
+    untitled: '未命名',
+    play: '播放',
+    pause: '暂停',
+    pages: '{n} 页',
+    pageOne: '1 页',
+    position: '播放位置',
+    missing: '文件缺失',
+    missingText: '此附件的文件不在这台设备上。',
+    notShared: '未共享',
+    notSharedText: '附件文件保留在家谱主人处——只共享标题和备注。',
+    cantPlay: '无法在此播放',
+    cantPlayText: '此处不支持该文件的格式，请改用其他应用打开。',
+    viewer: '媒体查看器',
+    prev: '上一个附件',
+    next: '下一个附件',
+    close: '关闭',
+    edit: '编辑详情',
+    save: '保存',
+    cancel: '取消',
+    delete: '删除附件',
+    openExternal: '用默认应用打开',
+    download: '下载',
+    fieldTitle: '标题',
+    fieldYear: '年份',
+    yearPlaceholder: '例如 1962',
+    fieldEvent: '故事事件',
+    noEvent: '无',
+    fieldNote: '备注',
+    badYear: '年份必须是数字。',
+    keysPlayer:
+      '空格 播放/暂停 · ← → 快进快退 5 秒（Shift：15 秒）· Page Up/Down：上一个/下一个 · Esc 关闭',
+    keysPdf: 'Page Up/Down：上一个/下一个 · Esc 关闭',
+    confirmDelete: {
+      title: '删除此附件？',
+      text: '“{title}”将从{name}的档案中移除。',
+      ok: '删除'
+    },
+    deleted: '已删除“{title}”',
+    addedOne: '已添加 1 个文件',
+    addedMany: '已添加 {n} 个文件',
+    tooLarge: '文件太大——上限为 {size}。',
+    unsupported: '无法添加这类文件。',
+    failed: '无法添加该文件。',
+    dropUnsupported: '只能添加音频、视频和 PDF 文件。',
+    dropHere: '松开即可添加到{name}的档案',
+    dropKinds: '音频、视频或 PDF'
   },
   nameGen: {
     dice: '推荐名字',

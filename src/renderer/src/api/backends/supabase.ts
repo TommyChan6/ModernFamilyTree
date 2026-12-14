@@ -599,7 +599,25 @@ const handlers: Record<string, (data: Payload) => Promise<unknown>> = {
   // column payload AND any `values` are adopted into trait rows and the node
   // snapshots (name/gender/birth/graph_label) are recomputed — exactly like
   // desktop. The persons_enforce_limit DB trigger raises if the cap is hit.
-  'persons:create': (data) => runEngine('persons:create', data, TRAIT_SPECS, { seedFields: true }),
+  // Optional `tag_ids` (the Groups "Add person"): the trait slice holds no
+  // tags, so membership is added right after through entity_tags:add (two
+  // writes here; atomic only on the local/desktop backends).
+  async 'persons:create'(data) {
+    const { tag_ids, ...rest } = (data || {}) as Payload & { tag_ids?: unknown }
+    const person = (await runEngine('persons:create', rest, TRAIT_SPECS, {
+      seedFields: true
+    })) as Record<string, unknown>
+    if (!Array.isArray(tag_ids)) return person
+    const rows: unknown[] = []
+    for (const tagId of new Set(tag_ids.map(String))) {
+      try {
+        rows.push(await handlers['entity_tags:add']({ entity_id: person.id, tag_id: tagId }))
+      } catch {
+        // unknown / foreign tag: skipped, like the shared handler
+      }
+    }
+    return { ...person, entity_tags: rows }
+  },
 
   // persons:update → same slice engine; keeps snapshots consistent with traits.
   // The returned primary_image is a storage path — sign it for display.

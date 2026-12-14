@@ -4,6 +4,442 @@ import docs from './docs/nb.js'
 
 export default {
   docs,
+  // Custom calendars (shared/calendars.ts, components/calendars/)
+  calendars: {
+    gregorian: 'Gregoriansk',
+    menu: 'Kalendere…',
+    menuHint: 'Verdenens egne kalendere, og hvilken datoene vises i',
+    palette: {
+      keywords: 'kalender måneder epoker år tidsregning fantasy måne'
+    },
+    plural: '{unit}',
+    units: {
+      year: 'år',
+      month: 'måned',
+      day: 'dag'
+    },
+    input: {
+      calendar: 'Kalender',
+      year: 'År ({unit})',
+      era: 'Epoke',
+      month: 'Måned ({unit})',
+      day: 'Dag ({unit})',
+      unknown: 'Denne datoen bruker en kalender som ikke finnes lenger — vist som rå tall',
+      calendarIs: 'Kalender: {name}',
+      gregShort: 'Greg.'
+    },
+    switch: {
+      label: 'Vis datoer i'
+    },
+    editor: {
+      title: 'Kalendere',
+      tagline: 'Gi verdenen din sin egen måte å telle tiden på.',
+      close: 'Lukk kalendere',
+      list: 'Kalendere i dette prosjektet',
+      displayBadge: 'Vises',
+      new: 'Ny kalender',
+      presetLead: 'Start fra en ferdig tidsregning eller en tom — alt kan endres.',
+      gregNote:
+        'Den vanlige kalenderen, innebygd. Alle andre kalendere er forankret i den, så datoer i ulike kalendere fortsatt sorteres, får alder og står på linje på tidslinjen.',
+      useForDisplay: 'Vis prosjektets datoer i denne kalenderen',
+      todayInWorld: 'I dag i din verden',
+      todayFromEarth: 'Regnet om fra dagens dato — angi historiens nåtid nedenfor',
+      tryDate: 'Prøv en dato',
+      yearBegins: '{year} begynner',
+      delete: 'Slett',
+      revert: 'Tilbakestill',
+      save: 'Lagre',
+      discardTitle: 'Forkaste endringene?',
+      discardBody: 'Kalenderen beholder sist lagrede form.',
+      discard: 'Forkast',
+      created: 'Opprettet «{name}»',
+      saved: 'Kalender lagret',
+      saveFailed: 'Kunne ikke lagre kalenderen'
+    },
+    field: {
+      name: 'Navn',
+      unit: {
+        year: 'Et år kalles',
+        month: 'En måned kalles',
+        day: 'En dag kalles'
+      },
+      months: 'Årets {unit}',
+      yearLength: '{n} {unit} i året',
+      monthName: 'Navn på måned {n}',
+      monthDays: 'Dager i måned {n}',
+      intercalary: 'Festdager utenfor månedene',
+      moveUp: 'Flytt opp',
+      remove: 'Fjern',
+      addMonth: 'Legg til {unit}',
+      leap: 'Skuddår',
+      leapEvery: 'Hvert',
+      leapEveryLabel: 'Skuddår hvert N. år',
+      leapYears: '{unit},',
+      leapMonth: 'Hvilken måned vokser',
+      leapGains: 'får',
+      leapDays: 'Ekstra dager',
+      eras: 'Epoker',
+      erasHint:
+        'En epoke som teller ned, nummererer årene baklengs fra starten (1 FL er året før 1 EL).',
+      eraLabel: 'Merke',
+      eraName: 'Epokens navn',
+      eraStart: 'År 1 er',
+      eraDirection: 'Retning',
+      countsUp: 'Teller opp',
+      countsDown: 'Teller ned',
+      addEra: 'Legg til epoke',
+      eraLabelDefault: 'E',
+      anchor: 'Forankring i den gregorianske kalenderen',
+      anchorYear: '{unit}',
+      anchorYearLabel: 'Forankret år',
+      anchorBegan: 'begynte',
+      gYear: 'Gregoriansk år',
+      gMonth: 'Gregoriansk måned',
+      gDay: 'Gregoriansk dag',
+      anchorHint:
+        'Forankringen lar blandede prosjekter regne om mellom kalendere. Hvilken som helst dato fungerer — velg en som passer historien.',
+      format: 'Slik leses datoer',
+      order: 'Rekkefølge',
+      orders: {
+        dmy: 'Dag Måned År',
+        mdy: 'Måned Dag, År',
+        ymd: 'År, Måned Dag'
+      },
+      monthStyle: 'Måneder som',
+      monthStyles: {
+        name: 'Navn',
+        number: 'Tall'
+      },
+      today: 'I dag i din verden',
+      clearToday: 'Bruk dagens dato'
+    },
+    delete: {
+      title: 'Slette «{name}»?',
+      body: 'Ingen dato bruker denne kalenderen.',
+      inUse:
+        '{n} datoer eller egenskaper bruker den fortsatt. De regnes om til gregoriansk — de samme dagene, bare talt annerledes.',
+      convert: 'Regn om og slett',
+      confirm: 'Slett',
+      done: 'Slettet «{name}»',
+      doneConverted: 'Slettet «{name}» — {n} datoer regnet om til gregoriansk'
+    },
+    presets: {
+      'twelve-moons': {
+        name: 'Tolvmånersregning',
+        desc: '360 dager: tolv måner à tretti. Teller fra Grunnleggelsen (EG), baklengs før den (FG).',
+        units: {
+          year: 'år',
+          month: 'måne',
+          day: 'dag'
+        },
+        months: [
+          'Dypfrost',
+          'Tining',
+          'Såtid',
+          'Regnmåne',
+          'Blomstring',
+          'Høysol',
+          'Høymåne',
+          'Innhøsting',
+          'Tåkefall',
+          'Løvfall',
+          'Glødmåne',
+          'Langnatt'
+        ],
+        eras: [
+          {
+            label: 'EG',
+            name: 'Etter Grunnleggelsen'
+          },
+          {
+            label: 'FG',
+            name: 'Før Grunnleggelsen'
+          }
+        ]
+      },
+      'thirteen-tides': {
+        name: 'Tretten tidevann',
+        desc: 'Et måneår med tretten tidevann på 28 netter og en Stille dag; en ekstra Stille dag hvert fjerde år.',
+        units: {
+          year: 'år',
+          month: 'tidevann',
+          day: 'natt'
+        },
+        months: [
+          'Ulvetid',
+          'Snøtid',
+          'Hultid',
+          'Frøtid',
+          'Haretid',
+          'Blomstertid',
+          'Honningtid',
+          'Høytid',
+          'Korntid',
+          'Frukttid',
+          'Jegertid',
+          'Frosttid',
+          'Kuldetid',
+          'Stille dag'
+        ],
+        eras: []
+      },
+      'hearth-reckoning': {
+        name: 'Ildstedregning',
+        desc: 'Tolv måneder à 30 dager med fem festdager utenfor dem; Midtårsdagene får en dag ekstra hvert fjerde år.',
+        units: {
+          year: 'år',
+          month: 'måned',
+          day: 'dag'
+        },
+        months: [
+          'Førstejul',
+          'Morgenfrost',
+          'Sluddmåned',
+          'Grønning',
+          'Såing',
+          'Lysløv',
+          'Markedsmåned',
+          'Midtårsdager',
+          'Slåttemåned',
+          'Kornbånd',
+          'Eplefall',
+          'Røykmåned',
+          'Skumring',
+          'Ildstedfest',
+          'Sistejul'
+        ],
+        eras: [
+          {
+            label: 'IR',
+            name: 'Ildstedregning'
+          }
+        ]
+      },
+      'standard-cycle': {
+        name: 'Standardsyklus',
+        desc: 'Sci-fi: sykluser på 400 rotasjoner i ti faser, talt fra Landingen (EL), baklengs før den (FL).',
+        units: {
+          year: 'syklus',
+          month: 'fase',
+          day: 'rotasjon'
+        },
+        months: [
+          'Ignis',
+          'Aqua',
+          'Terra',
+          'Ventus',
+          'Lux',
+          'Umbra',
+          'Ferrum',
+          'Vitrum',
+          'Sal',
+          'Nox'
+        ],
+        eras: [
+          {
+            label: 'EL',
+            name: 'Etter Landingen'
+          },
+          {
+            label: 'FL',
+            name: 'Før Landingen'
+          }
+        ]
+      },
+      blank: {
+        name: 'Ny kalender',
+        desc: 'Tolv måneder à tretti dager — form den fra bunnen av.',
+        month: 'Måned {n}'
+      }
+    }
+  },
+  // Kilder og sikkerhet — kildehenvisninger på egenskaper og bånd, kildebiblioteket,
+  // grafens Sikkerhetslinse
+  sources: {
+    kind: {
+      document: 'Dokument',
+      census: 'Folketelling',
+      church: 'Kirkebok',
+      civil: 'Offentlig register',
+      letter: 'Brev',
+      interview: 'Intervju',
+      website: 'Nettsted',
+      book: 'Bok',
+      photo: 'Fotografi',
+      oral: 'Muntlig overlevering',
+      canon: 'Kanon',
+      other: 'Annet'
+    },
+    conf: {
+      certain: 'Sikker',
+      certainHint: 'Bevist eller ikke i tvil — tegnes heltrukket',
+      probable: 'Sannsynlig',
+      probableHint: 'Mest sannsynlig sant — tegnes fint prikket',
+      possible: 'Mulig',
+      possibleHint: 'Kan være sant — tegnes med glissere prikker',
+      speculative: 'Spekulativ',
+      speculativeHint: 'En gjetning eller et familiesagn — tegnes som svake prikker'
+    },
+    rel: {
+      primary: 'Primær',
+      secondary: 'Sekundær',
+      derivative: 'Avledet',
+      none: 'Ikke vurdert',
+      primaryHint: 'Laget samtidig av noen som var der',
+      secondaryHint: 'Skrevet senere, eller av noen som fikk det fortalt',
+      derivativeHint: 'En kopi, et register eller en avskrift av en annen kilde'
+    },
+    field: {
+      title: 'Tittel',
+      titlePh: 'f.eks. folketellingen 1881, Bergen',
+      kind: 'Type',
+      author: 'Forfatter',
+      date: 'Dato',
+      datePh: 'f.eks. 1881 eller 3. april 1881',
+      repository: 'Oppbevart hos',
+      repositoryPh: 'Arkiv, bibliotek eller samling',
+      url: 'Lenke',
+      reliability: 'Pålitelighet',
+      note: 'Notat',
+      notePh: 'Hva den sier, side eller folio, hvordan du fant den …'
+    },
+    control: {
+      aria: 'Kilder og sikkerhet for {what}',
+      thisValue: 'denne verdien',
+      title: 'Kilder og sikkerhet',
+      confidence: 'Hvor sikker?',
+      sources: 'Henviste kilder',
+      search: 'Finn en kilde',
+      noMatch: 'Ingen kilde passer',
+      none: 'Ingen kilder ennå — legg til en nedenfor',
+      newPh: 'Tittel på ny kilde',
+      add: 'Legg til og henvis',
+      new: 'Ny kilde',
+      citedN: 'Henvist til {n} kilde(r)',
+      cite: 'Henvis til en kilde'
+    },
+    library: {
+      title: 'Kilder',
+      tagline: 'Hvor hvert faktum kommer fra',
+      open: 'Åpne kildebiblioteket',
+      close: 'Lukk kildebiblioteket',
+      search: 'Søk i kilder',
+      new: 'Ny kilde',
+      noMatch: 'Ingen kilde passer søket',
+      empty:
+        'Ingen kilder ennå. Legg til dokumentene, registrene og historiene faktaene dine kommer fra.',
+      delete: 'Slett kilde',
+      visit: 'Åpne lenke',
+      revert: 'Tilbakestill',
+      save: 'Lagre',
+      create: 'Opprett kilde',
+      citedBy: 'Henvist fra',
+      citedNone: 'Ingenting henviser til denne kilden ennå.',
+      andMore: 'og {n} til',
+      pick: 'Velg en kilde for å se hvor den er henvist.',
+      why: 'Henvis til kilder fra en hvilken som helst egenskap eller relasjon: sitattegn-knappen ved siden av.',
+      deleteTitle: 'Slette «{title}»?',
+      deleteUsed: 'Den er henvist {n} gang(er). Henvisningene fjernes; faktaene blir stående.',
+      deleteUnused: 'Ingenting henviser til den.',
+      deleted: 'Slettet «{title}»'
+    },
+    profile: {
+      title: 'Kilder'
+    },
+    lens: {
+      name: 'Sikkerhet',
+      on: 'Vis Sikkerhetslinsen',
+      off: 'Skjul Sikkerhetslinsen',
+      hint: 'Sikre fakta står skarpt; usikre bånd løses opp i prikker',
+      legendTitle: 'Sikkerhet',
+      close: 'Slå av Sikkerhetslinsen',
+      ripple: 'Spill av bølgen igjen',
+      note: 'Glissere, svakere prikker betyr mindre sikkert. Avsluttede bånd er fortsatt stiplet.',
+      people: '{n} personer har et usikkert faktum (med ring)'
+    },
+    palette: {
+      keywords: 'kilder henvisninger bevis registre arkiv fotnoter',
+      lensKeywords: 'sikkerhet usikker tvil prikket bevis'
+    },
+    confAria: 'Sikkerhet: {step}',
+    citeAria: 'Kilde {n}: {title}',
+    openHint: 'Klikk for å åpne i kildebiblioteket',
+    usedTimes: 'Henvist {n}×',
+    footnoteN: 'Note {n}'
+  },
+  lore: {
+    section: 'Saga',
+    inPage: 'På denne siden',
+    railMore: '+{n} til',
+    defaultLabel: 'Saga',
+    edit: 'Rediger',
+    editHint: 'Rediger {label}',
+    write: 'Skriv en sagaside',
+    invite: 'Fortell historien til {name} — og lenk til personene, hendelsene og epokene i den.',
+    mentionedIn: 'Nevnt i',
+    mentionCount: 'nevnt i {n}',
+    moreMentions: '{n} til',
+    more: 'Les videre',
+    less: 'Vis mindre',
+    dead: 'Denne lenken peker på noe som ikke finnes lenger',
+    missing: 'mangler',
+    saveFailed: 'Kunne ikke lagre sagasiden',
+    backlink: {
+      person: '{name} · {page}',
+      event: 'Hendelsen «{name}»',
+      era: 'Epoken «{name}»'
+    },
+    card: {
+      cast: '{n} deltakere'
+    },
+    field: {
+      open: 'Åpne redigering',
+      openLabel: 'Åpne redigeringen for {label}',
+      empty: 'Ingen saga ennå — skriv historien deres'
+    },
+    editor: {
+      title: 'Sagaside',
+      layout: 'Oppsett',
+      write: 'Skriv',
+      split: 'Side om side',
+      preview: 'Forhåndsvis',
+      toolbar: 'Formatering',
+      source: 'Sagasidens tekst',
+      placeholder:
+        'Skriv historien deres … Skriv [[ for å lenke til en person, hendelse eller epoke.',
+      bold: 'Fet (Ctrl+B)',
+      boldPh: 'fet tekst',
+      italic: 'Kursiv (Ctrl+I)',
+      italicPh: 'kursiv tekst',
+      heading: 'Overskrift',
+      list: 'Punktliste',
+      numbered: 'Nummerert liste',
+      quote: 'Sitat',
+      rule: 'Skillelinje',
+      link: 'Nettlenke (Ctrl+K)',
+      linkPh: 'lenketekst',
+      mention: 'Lenk til en person, hendelse eller epoke',
+      mentionHint: 'Skriv [[ for å lenke',
+      acTitle: 'Lenk til',
+      acNone: 'Ingenting passer til «{q}»',
+      acHint: 'Piltaster for å velge · Enter for å lenke · Esc for å lukke',
+      ac: {
+        person: 'Personer',
+        event: 'Hendelser',
+        era: 'Epoker'
+      },
+      words: '{n} ord',
+      tooLong: 'over grensen på {max} tegn',
+      help: '**fet**  *kursiv*  # overskrift  - liste  > sitat',
+      empty: 'Ingenting skrevet ennå — forhåndsvisningen fylles ut mens du skriver.',
+      save: 'Lagre',
+      cancel: 'Avbryt',
+      discardTitle: 'Forkaste endringene?',
+      discardText: 'Denne sagasiden har endringer som ikke er lagret.',
+      discard: 'Forkast',
+      keep: 'Skriv videre'
+    }
+  },
   // Relasjonsdynamikk — følelseslaget + grafens Dynamikk-linse
   sentiment: {
     lens: 'Dynamikk',
@@ -116,7 +552,12 @@ export default {
       pro: { name: 'Pro', tagline: 'For dynastier, forskere og verdensbyggere.' },
       guest: { name: 'Gjest', tagline: '' }
     },
-    limits: { maxProjects: 'prosjekter', maxPersons: 'personer', maxImages: 'bilder' },
+    limits: {
+      maxProjects: 'prosjekter',
+      maxPersons: 'personer',
+      maxImages: 'bilder',
+      maxMedia: 'mediefiler'
+    },
     perks: {
       adFree: 'Ingen annonser, noe sted',
       moreProjects: 'Flere prosjekter',
@@ -571,7 +1012,9 @@ export default {
       layout_curve: 'en linjeform',
       layout_style: 'en nodestil',
       layout_layout: 'en oppsettoppdatering',
-      layout_arrange: 'en omordning'
+      layout_arrange: 'en omordning',
+      layout_background: 'en endring av bakgrunnsbildet',
+      layout_lanes: 'en baneendring'
     }
   },
   dialog: {
@@ -619,6 +1062,8 @@ export default {
       traceTo: 'Spor til {name}',
       kinship: 'Slektskapslinse',
       spotlight: 'Gjør til hovedperson',
+      fan: 'Sett i midten av viftediagrammet',
+      traceConn: 'Spor forbindelse til…',
       pin: 'Fest på plass',
       unpin: 'Løsne',
       size: 'Nodestørrelse',
@@ -1522,7 +1967,8 @@ export default {
       desc: 'Hva abonnementet ditt inkluderer, og hvor mye du bruker.',
       people: 'Personer',
       projects: 'Prosjekter',
-      photos: 'Bilder'
+      photos: 'Bilder',
+      media: 'Media'
     },
     projects: {
       title: 'Dine prosjekter',
@@ -2363,6 +2809,40 @@ export default {
     nameThis: 'Navn på ny {noun}…',
     newNoun: 'Ny {noun}',
     unnamed: 'Uten navn',
+    fan: {
+      toolbar: 'Viftediagram',
+      of: 'Vifte for',
+      choose: 'Velg hvem som står i midten av vifta',
+      put: 'Sett {name} i midten',
+      span: 'Viftens spenn',
+      spanTitle: 'Åpne vifta til {n}°',
+      descendants: 'Etterkommere',
+      descendantsTitle: 'Bre ut etterkommerne nedenfor (sløyfe)',
+      descendantsFull: 'En hel sirkel gir ikke plass til etterkommere',
+      compact: 'Kompakte sektorer',
+      compactOnTitle: 'Kompakt — tomme greiner krymper (klikk for klassiske like plasser)',
+      compactOffTitle: 'Klassisk — hver forelderplass får like stor del (klikk for kompakt)',
+      pickerPh: 'Hvem står i midten?',
+      takes: '{name} står i midten av vifta',
+      gallery: 'Alle andre · {n}',
+      echo: '{name} igjen — denne anen forekommer to ganger',
+      unknown: 'Ukjent forelder',
+      addParent: 'Legg til en forelder for {name}',
+      gen: {
+        parents: 'Foreldre',
+        grandparents: 'Besteforeldre',
+        greatGrandparents: 'Oldeforeldre',
+        gen4Up: 'Tippoldeforeldre',
+        gen5Up: 'Tipp-tippoldeforeldre',
+        nthUp: 'Aner i {n}. ledd',
+        children: 'Barn',
+        grandchildren: 'Barnebarn',
+        greatGrandchildren: 'Oldebarn',
+        gen4Down: 'Tippoldebarn',
+        gen5Down: 'Tipp-tippoldebarn',
+        nthDown: 'Etterkommere i {n}. ledd'
+      }
+    },
     spot: {
       on: 'Søkelys på',
       choose: 'Velg hvem som står i søkelyset',
@@ -2371,6 +2851,29 @@ export default {
       titlesAria: 'Vis titler',
       pickerPh: 'Hvem skal i søkelyset?',
       takes: '{name} står i søkelyset'
+    },
+    lanes: {
+      toggle: 'Baner',
+      toggleHint: 'Alle står i en kolonne; slipp skyver andre til side',
+      onTitle: 'Baner er på — banebredde, lukk hull (L slår av/på)',
+      offTitle: 'Baner — fest personer i kolonner (L)',
+      options: 'Banevalg',
+      width: 'Banebredde',
+      widths: { narrow: 'Smal', normal: 'Normal', wide: 'Bred' },
+      tidy: 'Lukk hull',
+      tidyHint: 'Fjern tomme baner og behold rekkefølgen',
+      tip: 'Slipp på venstre halvdel av en bane for å skyve personene der mot høyre, på høyre halvdel for å skyve dem mot venstre. Hold Shift mens du slipper for å åpne en helt ny bane.',
+      flashOn: 'Baner på',
+      flashOff: 'Baner av',
+      flashRestored: 'Baner av — alle er tilbake der de stod',
+      insert: 'Åpne alltid en ny bane',
+      insertOffHint: 'Av: når du slipper, skyves folk til side (hold Shift for å åpne en ny bane)',
+      insertOnHint: 'På: hvert slipp åpner en ny bane (hold Shift for å skyve i stedet)',
+      tipInsert:
+        'Når du slipper en person, åpnes en helt ny bane der. Hold Shift mens du slipper for å skyve personene i banen til side i stedet.',
+      keep: 'Behold plasseringer',
+      keepOffHint: 'Av: når du slår av baner, går alle tilbake dit de stod før',
+      keepOnHint: 'På: når du slår av baner, blir alle stående i banen sin'
     },
     ctrl: {
       tiltOffTitle: 'Tilbake til flat visning (T)',
@@ -2424,6 +2927,10 @@ export default {
       spotlight: {
         label: 'Søkelys',
         title: 'Søkelys — en hovedperson midt på scenen, alle andre i ringer etter nærhet'
+      },
+      fan: {
+        label: 'Vifte',
+        title: 'Viftediagram — én person i midten, anene på buer rundt dem'
       },
       space: {
         label: 'Rom',
@@ -2496,10 +3003,28 @@ export default {
         ants: 'Marsj',
         aurora: 'Nordlys',
         bubble: 'Boble',
-        comet: 'Komet'
+        comet: 'Komet',
+        haze: 'Dis',
+        watercolor: 'Akvarell',
+        dotted: 'Prikket'
       },
       colour: 'Farge',
       colours: { spectrum: 'Spektrum', lineage: 'Slektslinje', accent: 'Aksent' },
+      shape: 'Form',
+      shapes: { round: 'Rund', square: 'Firkantet', cloud: 'Sky' },
+      tune: {
+        title: 'Finjuster',
+        line: 'Strek',
+        room: 'Luft',
+        waist: 'Midje',
+        lineHint: 'Hvor tykk løyfen tegnes (Dis: hvor myk; Prikket: perlestørrelse)',
+        roomHint: 'Avstand mellom hver person og løyfen',
+        waistHint: 'Hvor tykk løyfen er mellom to personer',
+        thin: 'tynn',
+        thick: 'tykk',
+        reset: 'Tilbakestill',
+        preview: 'Forhåndsvisning av løyfeformen rundt en forelder og to barn'
+      },
       countOne: '{n} løyfe',
       countOther: '{n} løyfer',
       hint: 'Hold over en løyfe, eller en person, for å løfte familiene de hører til.',
@@ -2545,6 +3070,20 @@ export default {
       title: 'Forklaring',
       nodes: 'Noder',
       lines: 'Linjer'
+    },
+    shape: {
+      flash: {
+        full: 'En linje kan ha høyst {n} punkter'
+      },
+      menu: {
+        corner: 'Gjør til hjørne',
+        smooth: 'Gjør jevn',
+        remove: 'Fjern punkt',
+        straighten: 'Rett ut linjen',
+        reset: 'Tilbakestill formen',
+        edit: 'Form denne linjen…',
+        pointTitle: 'Punkt {n}'
+      }
     },
     flash: {
       curveReset: 'Kurve tilbakestilt',
@@ -2612,6 +3151,48 @@ export default {
         'Tidsdrag — dra personer opp eller ned for å endre fødselsåret (levetiden følger med)'
     }
   },
+  tagCluster: {
+    toggle: 'Taggklynger – samle folk i nabolag etter tagg',
+    title: 'Klynge etter tagg',
+    activeCount: '{n} på',
+    clear: 'Fjern klynger',
+    close: 'Lukk taggstripen',
+    unsupported: 'Klynger virker i oppsettene Fri, Organisk, Fødsel og Generasjoner.',
+    noTags:
+      'Ingen tagger ennå. Tagg folk i personskjemaet eller i Grupper-visningen, og klynge dem her.',
+    types: 'Taggtyper',
+    untyped: 'Uten type',
+    all: 'Klynge alle {type}',
+    allHint: 'Gi hver tagg av denne typen sitt eget nabolag',
+    people: '{n} personer',
+    chipHint: 'Klynge {name}: trekk medlemmene sammen',
+    emptyTag: 'Ingen har denne taggen ennå',
+    strength: 'Trekk'
+  },
+  physics: {
+    gravity: 'Sentrumstyngde',
+    genPull: 'Generasjonstrekk',
+    linkStrength: 'Linjestyrke',
+    collidePad: 'Kollisjonsavstand',
+    clusterStrength: 'Klyngetrekk',
+    note: 'Disse kreftene former det organiske oppsettet. Klyngetrekket avgjør også hvor langt taggstripen samler folk i de andre oppsettene.',
+    help: {
+      aria: 'Hva gjør {name}?',
+      gravity:
+        'Trekker alle mot midten, hardere jo lenger ut de driver. Høyere holder et vidstrakt tre samlet.',
+      linkDistance:
+        'Hvor lang hver relasjonslinje vil være. Høyere sprer familiene, lavere pakker dem tett.',
+      genPull:
+        'Trekker folk inn i rader etter generasjon, stamforeldrene øverst og hver generasjon under. Høyere gir fastere rader.',
+      linkStrength:
+        'Hvor stive linjene er: lav lar dem strekke seg som strikk, høy holder slektninger på linjeavstanden.',
+      repulsion: 'Hvor sterkt alle skyver hverandre unna. Høyere gir oppsettet mer luft.',
+      collidePad:
+        'Ekstra rom rundt hver person så ingen overlapper. Høyere gir større mellomrom mellom naboer.',
+      clusterStrength:
+        'Hvor hardt en taggklynge trekker medlemmene sammen. Høyere gir tettere nabolag.'
+    }
+  },
   graphWheel: {
     addMode: 'Legg til modus…',
     hubIdle: 'Rediger',
@@ -2646,6 +3227,11 @@ export default {
       retime: {
         label: 'Flytt i tid',
         hint: 'Dra en person opp eller ned for å endre fødselsåret'
+      },
+      shape: {
+        label: 'Form linjer',
+        hint: 'Klikk en linje for nytt punkt · dobbeltklikk: hjørne',
+        disabled: 'Å forme linjer krever Standard-modus'
       },
       paint: {
         label: 'Mal',
@@ -2688,6 +3274,98 @@ export default {
       SW: 'SV',
       W: 'V',
       NW: 'NV'
+    }
+  },
+  viewWheel: {
+    readOnly: 'Du besøker et tre — redigering er av',
+    flash: {
+      on: '{name}: på',
+      off: '{name}: av'
+    },
+    config: {
+      recolour: 'Gi en gruppe ny farge',
+      recolourTitle: 'Gi grupper fargen {color}',
+      join: 'Veksle én gruppe',
+      joinNote: 'Klikk på folk for å legge dem til i gruppen, eller ta dem ut.'
+    },
+    timeline: {
+      trace: {
+        label: 'Spor',
+        hint: 'Klikk på et liv, så et annet — kjeden mellom dem lyser opp',
+        next: 'Klikk nå på et liv til for å spore fra {name}'
+      },
+      kinship: {
+        label: 'Slektskapslinse',
+        hint: 'Se familien med øynene til det valgte livet',
+        pick: 'Velg noen for å se med deres øyne'
+      },
+      timeDrag: {
+        label: 'Tidsdrag',
+        hint: 'Dra liv opp eller ned for å flytte dem i tid'
+      },
+      select: {
+        label: 'Velg',
+        hint: 'Tilbake til vanlig klikking og valg'
+      }
+    },
+    groups: {
+      add: {
+        label: 'Legg til {noun}',
+        hint: 'Klikk på tom plass — inne i en gruppe blir de med i den',
+        joins: 'Blir med i {group}'
+      },
+      assign: {
+        label: 'Legg i gruppe',
+        hint: 'Klikk på en {noun}, så gruppen de skal bli med i',
+        next: 'Klikk nå på gruppen {name} skal bli med i'
+      },
+      remove: {
+        label: 'Ta ut av gruppe',
+        hint: 'Klikk på et medlem for å ta det ut av gruppen det står i'
+      },
+      join: {
+        label: 'Veksle en gruppe',
+        hint: 'Klikk på folk for å legge dem i «{group}» eller ta dem ut'
+      },
+      newGroup: {
+        label: 'Ny gruppe',
+        hint: 'Klikk på tom plass — en ny gruppe dukker opp akkurat der'
+      },
+      place: {
+        label: 'Plasser en gruppe',
+        hint: 'Klikk på tom plass og velg en tagg å vise her'
+      },
+      unplace: {
+        label: 'Ta av scenen',
+        hint: 'Klikk på en gruppe for å ta den av scenen — taggen og medlemmene blir'
+      },
+      paint: {
+        label: 'Ny farge',
+        hint: 'Klikk på en gruppe for å gi den denne fargen'
+      },
+      edit: {
+        label: 'Rediger gruppe',
+        hint: 'Klikk på en gruppe for å gi den nytt navn, farge eller ikon'
+      },
+      delete: {
+        label: 'Slett {noun}',
+        hint: 'Klikk på en {noun}, og klikk igjen for å bekrefte'
+      },
+      flash: {
+        clickPerson: 'Klikk på en {noun}',
+        clickGroup: 'Klikk på en gruppe',
+        emptySpot: 'Klikk på en tom plass',
+        clickInside: 'Klikk på {name} inne i gruppen de skal forlate',
+        noGroup: '{name} er ikke i noen gruppe',
+        left: '{name} forlot {group}',
+        already: '{name} er allerede i den gruppen',
+        joined: '{name} ble med i {group}',
+        added: 'La til {name}',
+        painted: 'Ny farge på {group}',
+        samePaint: 'Gruppen har allerede denne fargen',
+        unplaced: '{group} er tatt av denne scenen',
+        allPlaced: 'Alle taggene er allerede på denne scenen'
+      }
     }
   },
   graph3d: {
@@ -2763,6 +3441,70 @@ export default {
       'Når du åpner et tre fra Utforsk, er det et skrivebeskyttet besøk: se deg rundt så mye du vil.'
     ]
   },
+  graphLooks: {
+    sides: {
+      title: 'Foreldrelinjer etter side',
+      toggle: 'Farg foreldrelinjer etter side',
+      hint: 'Hver linje fra forelder til barn får forelderens side: fedre i én farge, mødre i en annen.',
+      father: 'Farssiden',
+      mother: 'Morssiden',
+      fade: 'Bleknes mot barnet',
+      lensNote: 'Fokuset «Slektslinje» bruker også disse fargene.',
+      follow: 'Følg kjønnsfargene',
+      fatherSide: 'Farslinjen',
+      motherSide: 'Morslinjen'
+    },
+    breath: {
+      toggle: 'Uthevede personer puster',
+      hint: 'Ringen rundt en uthevet person sveller og legger seg sakte. Står stille med redusert bevegelse og i ytelsesmodus.'
+    },
+    bg: {
+      title: 'Bakgrunnsbilde',
+      intro:
+        'Legg et bilde under denne scenen: et kart, et våpenskjold, et gammelt fotografi. Det panorerer, zoomer og vippes sammen med treet.',
+      noGraph: 'Åpne grafvisningen for å velge et bakgrunnsbilde.',
+      choose: 'Velg et bilde…',
+      chooseHint: 'Eller slipp en bildefil på grafen.',
+      current: 'Denne scenens bilde',
+      loading: 'Laster…',
+      missing: 'Fant ikke bildet',
+      missingHint: 'Filen er borte. Bytt det ut eller fjern det.',
+      replace: 'Bytt ut',
+      remove: 'Fjern',
+      fit: 'Tilpass til treet',
+      place: 'Plasser…',
+      opacity: 'Dekkevne',
+      blend: 'Blanding',
+      blends: {
+        normal: 'Normal',
+        multiply: 'Multipliser',
+        'soft-light': 'Mykt lys',
+        tint: 'Toning'
+      },
+      blendHints: {
+        normal: 'Bildet som det er',
+        multiply: 'Synker inn i grunnen som blekk på papir; et dempet trykk i mørkt tema',
+        'soft-light': 'Et mildt lag over grunnen',
+        tint: 'Omfarget så det passer i gjeldende tema'
+      },
+      lock: 'Lås plasseringen',
+      lockHint: 'Ingen flytting, endring av størrelse eller tilpasning før du låser opp.',
+      readOnly: 'Du besøker dette treet: bakgrunnen vises, men kan ikke endres.',
+      placeTitle: 'Plasser bakgrunn',
+      placeHint: 'Dra for å flytte · hjørner skalerer · sirkelen roterer',
+      straighten: 'Rett opp',
+      done: 'Ferdig',
+      dropHint: 'Slipp bildet for å bruke det som bakgrunn i denne scenen',
+      dropTitle: 'Bruke som bakgrunn?',
+      dropNote: 'Det legges under denne scenen, tilpasset treet.',
+      dropReplaceNote: 'Det erstatter scenens nåværende bilde, på samme sted.',
+      useAsBackground: 'Bruk som bakgrunn',
+      cancel: 'Avbryt',
+      notImage: 'Den filen er ikke et bilde.',
+      decodeFailed: 'Bildet kunne ikke leses.',
+      saveFailed: 'Bildet kunne ikke lagres.'
+    }
+  },
   styleStudio: {
     icons: {
       title: 'Ikonstil',
@@ -2834,7 +3576,34 @@ export default {
       cards: 'Kort',
       mapStyle: 'Kartstil',
       shapes: 'Former',
-      auras: 'Spesialeffekter'
+      auras: 'Spesialeffekter',
+      surface: 'Underlag'
+    },
+    surface: {
+      intro:
+        'Materialet denne visningen tegnes på. Velg et underlag, så ser familien ut som skrevet, presset eller hugget inn i det.',
+      pickLabel: 'Underlag',
+      themeDefault: 'Temaets standard',
+      themeDefaultHint: 'Temaets egen bakgrunn',
+      texture: 'Tekstur',
+      carving: 'Utskjæring',
+      carvingHint:
+        'Utskjæring legger noder og linjer inn i underlaget, belyst ovenfra til venstre.',
+      frame: 'Ramme',
+      frameHint: 'Underlagets egen kant rundt visningen',
+      perfNote: 'Ytelsesmodus holder tegningen flat — utskjæring er av.',
+      materials: {
+        paper: { name: 'Papir', tagline: 'Håndlaget papir med fibre i filten' },
+        papyrus: { name: 'Papyrus', tagline: 'Pressede strimler av sivmarg' },
+        silk: { name: 'Silke', tagline: 'Malersilke, montert i brokade' },
+        bamboo: { name: 'Bambus', tagline: 'Bambusstrimler bundet med snor' },
+        stone: { name: 'Stein', tagline: 'En hugget stele med meanderkant' },
+        marble: { name: 'Marmor', tagline: 'Polert, mykt året' },
+        slate: { name: 'Skifer', tagline: 'Kløyvd grå skifer' },
+        bronze: { name: 'Bronse', tagline: 'Støpt bronse med tordenskybord' },
+        clay: { name: 'Leire', tagline: 'En tavle med rader av kileskrift langs kanten' },
+        wood: { name: 'Tre', tagline: 'Planker med årer, kvister og utskåret kant' }
+      }
     },
     saved: {
       deviceAll: 'Lagret på denne enheten · alle prosjekter, alle visninger',
@@ -3341,6 +4110,13 @@ export default {
       }
     },
     themes: {
+      stele: { name: 'Stele', tagline: 'Slekten hugget inn i en steinstele' },
+      tablet: {
+        name: 'Leirtavle',
+        tagline: 'Presset inn i en leirtavle, linjert som en skrivers protokoll'
+      },
+      woodcut: { name: 'Treskjæring', tagline: 'Skåret inn i et utskåret trepanel' },
+      scroll: { name: 'Rull', tagline: 'Tusj og en sinobertråd på håndlaget papir' },
       constellation: {
         name: 'Stjernebilde',
         tagline: 'En nattehimmel — klarere stjerner har flere etterkommere'
@@ -3872,6 +4648,10 @@ export default {
           label: 'Glasshus',
           hint: 'Glassstaver som fanger lyset, myk snø'
         },
+        stele: { label: 'Stele', hint: 'Liv hugget inn i en steinstele' },
+        tablet: { label: 'Leirtavle', hint: 'Presset inn i en leirtavle i linjerte rader' },
+        woodcut: { label: 'Treskjæring', hint: 'Skåret inn i et utskåret trepanel' },
+        scroll: { label: 'Rull', hint: 'Liv i tusj på håndlaget papir' },
         sakura: {
           label: 'Sakura',
           hint: 'Opplyste rør under fallende kronblader'
@@ -4257,7 +5037,8 @@ export default {
         all: 'Alle',
         placed: 'På denne scenen',
         unplaced: 'Utenfor scenen',
-        empty: 'Ingen medlemmer'
+        empty: 'Ingen medlemmer',
+        smart: 'Smarte'
       },
       newTag: 'Navn på ny tagg',
       addTag: 'Legg til tagg',
@@ -4492,7 +5273,11 @@ export default {
       hopsOne: '{n} ledd',
       hopsOther: '{n} ledd',
       view: 'Vis {name}',
-      roleOf: '{role} til'
+      roleOf: '{role} til',
+      pickEyebrow: 'Spor en forbindelse',
+      pickTitle: 'Fra {name} til…',
+      pickerPh: 'Søk etter den andre personen…',
+      pickHint: 'Eller Ctrl-klikk noen på lerretet'
     },
     blood: {
       none: {
@@ -5171,6 +5956,282 @@ export default {
     noPeopleFound: 'Fant ingen personer',
     addNoun: 'Legg til {noun}'
   },
+  physicalAge: {
+    body: 'Kropp',
+    calendar: 'Kalender',
+    physical: 'Fysisk alder {n}',
+    diedAt: 'Døde i fysisk alder {n}',
+    sinceBirth: '{n} år siden fødselen',
+    beforeBirth: '{n} år før fødselen',
+    calendarLife: '{n} kalenderår fra fødsel til død',
+    calendarLifeBack: 'Døde {n} kalenderår før fødselen',
+    rateX: '×{n}',
+    rates: {
+      frozen: 'Frosset',
+      normal: 'Normal'
+    },
+    editAging: 'Rediger aldring',
+    state: {
+      lost: 'Forsvant i overgangen etter å ha reist i {year}, {n} år gammel',
+      twice: 'Også her dette året, {n} år gammel',
+      frozen: 'Frosset ved {n} siden {year}',
+      rate: 'Eldes i ×{n} fart',
+      jumps: 'Tidshopp: {n}'
+    },
+    rebirth: {
+      lifeOf: 'Liv {n} av {total}',
+      prev: 'Forrige liv',
+      next: 'Neste liv',
+      soulAge: 'Sjelens alder {n}'
+    },
+    chart: {
+      year: 'År',
+      age: 'Alder',
+      ordinary: 'vanlig liv',
+      aria: 'Aldringsgraf: kalenderår bortover, fysisk alder oppover',
+      jumps: 'tidshopp: {n}'
+    },
+    editor: {
+      title: 'Aldring',
+      help: {
+        time_traveler:
+          'Alderen reiser med dem: den følger med gjennom hvert hopp. Legg til strekk der tiden gikk annerledes for dem, eller en stoppalder.',
+        immortal:
+          'De udødelige slutter å eldes ved en alder (25 om du ikke endrer det). Slå av stoppet for å la dem eldes videre.',
+        revenant:
+          'Hvordan den gjenkomne kroppen eldes: legg til et frosset strekk fra året de kom tilbake, eller en stoppalder.',
+        stasis:
+          'Strekk der kroppen eldes i en annen fart: frosset i stase, saktere eller raskere. Dra i grafen: kantene flytter et strekk, midten setter farten.'
+      },
+      noBirth: 'Gi {name} et fødselsår for å tegne aldringsgrafen.',
+      noPerson: 'Velg personen for å tegne aldringsgrafen.',
+      stopAt: 'Slutter å eldes ved',
+      stopAge: 'Alderen der aldringen stopper',
+      years: 'år',
+      from: 'Fra',
+      to: 'til',
+      since: 'fødsel',
+      forGood: 'for godt',
+      speed: 'Aldringsfart',
+      addSpan: 'Legg til et strekk',
+      removeSpan: 'Fjern dette strekket'
+    },
+    tip: {
+      physical: 'Fysisk alder {n}',
+      absent: 'Ikke her dette året'
+    },
+    census: {
+      label: 'Fysisk',
+      onTitle:
+        'Alder teller hver kropps egen klokke ({n} personer eldes annerledes). Klikk for kalenderalder.',
+      offTitle: 'Alder er kalenderår siden fødselen. Klikk for å telle fysisk alder.'
+    },
+    canvas: {
+      frozen: 'frosset ved {n}',
+      left: 'reiste ved {n}',
+      landed: 'landet ved {n}'
+    }
+  },
+  anomalies: {
+    title: 'Anomalier',
+    tagline: 'Spesielle tilstander som bøyer et liv: sjeler, tid, gjenfødsel',
+    new: 'Ny anomali',
+    give: 'Gi en spesiell tilstand …',
+    edit: 'Rediger anomali',
+    editNamed: 'Rediger «{name}»',
+    delete: 'Slett anomali',
+    deleteConfirm:
+      'Slette «{name}»? Personene blir værende; bare den spesielle tilstanden forsvinner.',
+    deleted: 'Anomali slettet',
+    saved: 'Anomali lagret',
+    save: 'Lagre',
+    create: 'Opprett',
+    cancel: 'Avbryt',
+    kinds: {
+      twin_soul: {
+        name: 'Én sjel, to kropper',
+        short: 'Tvillingsjel',
+        desc: 'Én og samme sjel som lever i to eller flere kropper samtidig.'
+      },
+      time_traveler: {
+        name: 'Tidsreisende',
+        short: 'Tidsreisende',
+        desc: 'En som forlater sin egen tid og lander i en annen.'
+      },
+      possession: {
+        name: 'Sjel i en annens kropp',
+        short: 'Besettelse',
+        desc: 'Én persons sjel har gått inn i en annens kropp.'
+      },
+      reborn: {
+        name: 'Gjenfødt',
+        short: 'Gjenfødt',
+        desc: 'Den samme sjelen som vender tilbake, liv etter liv, i rekkefølge.'
+      },
+      parallel: {
+        name: 'Alternative selv',
+        short: 'Alternative selv',
+        desc: 'Versjoner av én person fra ulike verdener eller tidslinjer.'
+      },
+      revenant: {
+        name: 'Vendt tilbake fra døden',
+        short: 'Gjenganger',
+        desc: 'Døde, og kom tilbake.'
+      },
+      immortal: {
+        name: 'Udødelig',
+        short: 'Udødelig',
+        desc: 'Eldes ikke og kan ikke dø.'
+      },
+      stasis: {
+        name: 'Endret aldring',
+        short: 'Endret aldring',
+        desc: 'Kroppen går etter sin egen klokke: sover i stase, eldes saktere eller raskere, eller stopper ved en alder.'
+      }
+    },
+    roles: {
+      body: 'Kropp',
+      traveler: 'Reisende',
+      soul: 'Sjel',
+      vessel: 'Vert',
+      life: 'Liv {n}',
+      version: 'Versjon',
+      revenant: 'Vendt tilbake',
+      immortal: 'Udødelig',
+      sleeper: 'Sovende'
+    },
+    peopleHelp: {
+      twin_soul: 'Kroppene som deler én sjel (2 til 6).',
+      time_traveler: 'Hvem som reiser i tid.',
+      possession: 'Først sjelen, så kroppen den bor i.',
+      reborn: 'Hvert liv i rekkefølge, det tidligste først (2 til 12).',
+      parallel: 'Versjonene av den samme personen (2 til 6).',
+      revenant: 'Hvem som kom tilbake fra døden.',
+      immortal: 'Hvem som ikke kan dø.',
+      stasis: 'Hvem sin kropp går etter sin egen klokke.'
+    },
+    fields: {
+      kind: 'Type',
+      name: 'Tittel',
+      namePlaceholder: 'Valgfritt, f.eks. «Vandreren»',
+      people: 'Personer',
+      addPerson: 'Legg til en person',
+      removePerson: 'Fjern {name}',
+      moveUp: 'Flytt {name} tidligere',
+      moveDown: 'Flytt {name} senere',
+      color: 'Farge',
+      kindColor: 'Typens farge',
+      note: 'Notat',
+      notePlaceholder: 'Hvordan det skjedde, hva det betyr …',
+      jumps: 'Hopp gjennom tiden',
+      jumpFrom: 'Drar i',
+      jumpTo: 'Ankommer i',
+      addJump: 'Legg til et hopp',
+      removeJump: 'Fjern dette hoppet',
+      noJumps: 'Ingen hopp ennå. Legg til ett for å tegne ormehullet på tidslinjen.',
+      year: 'År'
+    },
+    span: {
+      possession: { when: 'Gikk inn i kroppen', until: 'Forlot kroppen' },
+      revenant: { when: 'Kom tilbake', until: 'Lagt til hvile igjen' }
+    },
+    problems: {
+      tooFew: 'Velg minst {n} personer.',
+      tooFewOne: 'Velg en person.'
+    },
+    pane: {
+      show: 'Vis anomalier',
+      motion: 'Bevegelse',
+      full: 'Full',
+      calm: 'Rolig',
+      labels: 'Rolleetiketter',
+      empty: 'Ingen spesielle ennå. Gi noen en spesiell tilstand for å se den her og på grafen.',
+      count: '{n} på grafen',
+      focus: 'Vis på grafen'
+    },
+    canvas: {
+      jump: '{from} → {to}',
+      unknown: '?',
+      entered: 'Siden {year}',
+      returned: 'Tilbake {year}',
+      life: '{n}'
+    },
+    badge: '{kind}: {role}',
+    profile: {
+      title: 'Spesiell tilstand',
+      with: 'med {names}',
+      alone: 'alene'
+    },
+    gatherUnavailable: 'Samle virker i alle 2D-oppsett unntatt Rampelys.',
+    alt: 'Anomalieffekter tegnet rundt {n} personer'
+  },
+  roster: {
+    newFolder: 'Ny mappe',
+    newFolderEllipsis: 'Ny mappe…',
+    newFolderTitle: 'Ny mappe',
+    newSubfolderTitle: 'Ny undermappe',
+    newSubfolder: 'Ny undermappe…',
+    newFolderWith: '{who} flyttes inn i den.',
+    newFolderDefault: 'Ny mappe',
+    folderName: 'Mappenavn',
+    create: 'Opprett',
+    renameTitle: 'Gi mappen nytt navn',
+    rename: 'Gi nytt navn…',
+    color: 'Farge',
+    colors: {
+      none: 'Ingen farge',
+      blue: 'Blå',
+      pink: 'Rosa',
+      amber: 'Rav',
+      green: 'Grønn',
+      violet: 'Fiolett',
+      teal: 'Blågrønn',
+      red: 'Rød',
+      lime: 'Limegrønn',
+      coral: 'Korall',
+      indigo: 'Indigo'
+    },
+    moveTo: 'Flytt til mappe',
+    moveFolder: 'Flytt mappen inn i',
+    topLevel: 'Øverste nivå',
+    moveUp: 'Flytt opp',
+    moveDown: 'Flytt ned',
+    selectPeople: 'Velg alle i den',
+    addHere: 'Legg til {noun} her',
+    delete: 'Slett mappen',
+    deleteTitle: 'Slette mappen «{name}»?',
+    deleteBodyTop:
+      'Ingen slettes: undermappene flyttes til øverste nivå, og personene blir uten mappe.',
+    deleteBodyNested: 'Ingen slettes: personene og undermappene flyttes opp til «{parent}».',
+    deleteConfirm: 'Slett mappen',
+    unfiled: 'Uten mappe',
+    unfiledAria: 'Uten mappe, {count}',
+    folderAria: 'Mappen {name}, {count}',
+    folderMenu: 'Mappevalg',
+    folderMenuFor: 'Valg for mappen {name}',
+    expandAll: 'Utvid alle mapper',
+    collapseAll: 'Slå sammen alle mapper',
+    dropHere: 'Tom – dra noen hit',
+    failed: 'Kunne ikke oppdatere mappen',
+    graph: {
+      filterTitle: 'Vis hvem som er på grafen',
+      all: 'Alle',
+      placed: 'På grafen nå',
+      unplaced: 'Ikke på grafen nå',
+      badge: 'På grafen nå',
+      notBornYet: 'Ikke på grafen: Tidsreisen står på {year}, og personen ble født i {born}',
+      outsideWindow: 'Ikke på grafen: født utenfor tidsreisevinduet',
+      everyoneNow: 'Tidsreisen er av, så alle er på grafen',
+      noneHidden: 'Alle er på grafen akkurat nå',
+      noneShown: 'Ingen er på grafen på dette tidspunktet'
+    },
+    toast: {
+      createdWith: 'Opprettet mappen «{name}» med {who}',
+      moved: 'Flyttet {who} til «{folder}»',
+      unfiled: 'Tok {who} ut av mappen sin',
+      deleted: 'Slettet mappen «{name}»'
+    }
+  },
   sheet: {
     aria: 'Regneark',
     bar: {
@@ -5204,7 +6265,8 @@ export default {
       date: 'dato',
       date_range: 'datoområde',
       custom_date: 'egendefinert dato',
-      custom_date_range: 'egendefinert datoområde'
+      custom_date_range: 'egendefinert datoområde',
+      markdown: 'sagaside'
     },
     slots: {
       name: 'navn',
@@ -5221,7 +6283,10 @@ export default {
       boolean: 'Ja / nei',
       slider: 'Glidebryter',
       number_range: 'Tallområde',
-      date_range: 'Datoområde'
+      date_range: 'Datoområde',
+      markdown: 'Sagaside',
+      custom_date: 'Kalenderdato',
+      custom_date_range: 'Kalenderspenn'
     },
     cols: {
       age: 'Alder',
@@ -5375,7 +6440,10 @@ export default {
       select: 'Valg',
       slider: 'Glidebryter',
       date: 'Dato',
-      date_range: 'Datoområde'
+      date_range: 'Datoområde',
+      markdown: 'Sagaside',
+      custom_date: 'Kalenderdato',
+      custom_date_range: 'Kalenderspenn'
     },
     typeHints: {
       text: 'Fritekst',
@@ -5385,7 +6453,10 @@ export default {
       select: 'Velg ett alternativ',
       slider: 'En verdi mellom to ytterpunkter',
       date: 'Et tidspunkt',
-      date_range: 'Usikkert tidsrom'
+      date_range: 'Usikkert tidsrom',
+      markdown: 'Rik tekst med lenker til personer, hendelser og epoker',
+      custom_date: 'En dato i en av kalenderne dine',
+      custom_date_range: 'Et usikkert tidsrom i en av kalenderne dine'
     },
     slots: {
       name: 'Navn',
@@ -5458,8 +6529,10 @@ export default {
     dock: {
       leftColor: 'Venstre overgangsfarge',
       rightColor: 'Høyre overgangsfarge',
-      earlier: 'Tidligere i navnet',
-      later: 'Senere i navnet',
+      reorder: 'Flytt {name} i navnet (dra, eller bruk piltastene)',
+      reorderHint: 'Dra for å endre rekkefølge · piltastene flytter',
+      more: 'Mer',
+      moreOf: 'Mer for {name}',
       ringColor: 'Ringfarge',
       ejectHint: 'Fjern fra plassen (tilbake til egenskapslisten)',
       eject: 'Fjern fra plassen',
@@ -5524,6 +6597,169 @@ export default {
     slotRejectsType: 'Den egenskapstypen kan ikke plasseres i {slot}-plassen',
     couldNotSave: 'Kunne ikke lagre',
     couldNotCreate: 'Kunne ikke opprette'
+  },
+  smartTags: {
+    asOf: 'Følg tidslinjeglideren',
+    asOfHint: 'Egenskaper med historikk leses slik de var i glidebryterens år',
+    inYear: 'i {year}',
+    sliderYear: 'glidebryterens år',
+    sliderYearPh: 'Glidebryterens år',
+    followsSlider: '{rule} (slik det var på tidsglideren)',
+    editTitle: 'Smart merkelapp',
+    newTitle: 'Ny smart merkelapp',
+    hint: 'Medlemmene følger regelen — ingen legges til eller fjernes for hånd.',
+    close: 'Lukk',
+    color: 'Farge',
+    namePh: 'Navn, f.eks. Født på 1880-tallet',
+    name: 'Navn på merkelapp',
+    typePh: 'Type (valgfritt)',
+    type: 'Type merkelapp',
+    matchLead: 'Ta med alle som oppfyller',
+    matchLabel: 'Hvordan vilkårene kombineres',
+    match: {
+      all: 'alle',
+      any: 'minst ett'
+    },
+    matchTail: 'av disse vilkårene',
+    emptyRule: 'Ingen vilkår ennå — en tom regel har ingen medlemmer.',
+    addCondition: 'Legg til et vilkår…',
+    traitsGroup: 'Egenskaper',
+    builtinsGroup: 'Liv og familie',
+    liveLabel: 'Medlemmer nå',
+    matchOne: 'person passer',
+    matchOther: 'personer passer',
+    liveOne: '{n} person passer regelen',
+    liveOther: '{n} personer passer regelen',
+    convertHint: 'Frys medlemmene slik de er nå og rediger dem for hånd heretter',
+    convert: 'Gjør til vanlig merkelapp',
+    save: 'Lagre',
+    create: 'Opprett smart merkelapp',
+    saveFailed: 'Kunne ikke lagre den smarte merkelappen',
+    converted: 'Nå en vanlig merkelapp — medlemmene beholdes',
+    refused: '{name} er en smart merkelapp — medlemmene følger regelen. Rediger regelen i stedet.',
+    createEntry: 'Smart merkelapp…',
+    createHint: 'En merkelapp der medlemmene følger en regel du setter',
+    chipTitle: 'Smart merkelapp: {rule}',
+    editRuleOf: 'Rediger regelen for {name}',
+    chooseField: 'Hva vilkåret gjelder',
+    chooseOp: 'Sammenligning',
+    valuePh: 'Verdi',
+    min: 'Fra',
+    max: 'Til',
+    removeCondition: 'Fjern vilkår',
+    pickOptions: 'Alternativer som skal passe',
+    noOptions: 'Denne egenskapen har ingen alternativer ennå',
+    decadePh: 'f.eks. 1880',
+    generationPh: '1 = stamfedre',
+    yearPh: 'År',
+    numberPh: 'Tall',
+    pickTag: 'Velg en merkelapp…',
+    pickType: 'Velg en relasjonstype…',
+    issue: {
+      missingTrait: 'Denne egenskapen er slettet — vilkåret passer ingen.',
+      missingOption: 'Et alternativ her er slettet — velg på nytt.',
+      missingTag: 'Den merkelappen er slettet — vilkåret passer ingen.',
+      badOp: 'Denne sammenligningen passer ikke lenger til egenskapens type.',
+      incomplete: 'Fyll ut dette for å bruke vilkåret.'
+    },
+    op: {
+      contains: 'inneholder',
+      not_contains: 'inneholder ikke',
+      equals: 'er nøyaktig',
+      any_of: 'er en av',
+      none_of: 'er ingen av',
+      is_true: 'er ja',
+      is_false: 'er nei',
+      range: 'er',
+      gt: 'er mer enn',
+      lt: 'er mindre enn',
+      before: 'er før',
+      after: 'er etter',
+      set: 'er fylt ut',
+      unset: 'er tom',
+      is: 'er',
+      has: 'omfatter',
+      has_not: 'utelater',
+      in: 'omfatter',
+      not_in: 'utelater'
+    },
+    opFor: {
+      birthDecade: {
+        is: 'er',
+        before: 'er før',
+        after: 'er etter'
+      },
+      aliveIn: {
+        is: 'året',
+        range: 'et år'
+      },
+      generation: {
+        is: 'er',
+        range: 'er'
+      },
+      relType: {
+        has: 'omfatter',
+        has_not: 'utelater'
+      },
+      tag: {
+        in: 'omfatter',
+        not_in: 'utelater'
+      }
+    },
+    builtin: {
+      birthDecade: 'Fødselstiår',
+      aliveIn: 'I live',
+      generation: 'Generasjon',
+      relType: 'Relasjoner',
+      tag: 'Merkelapper'
+    },
+    decade: '{n}-tallet',
+    rangeBoth: 'fra {a} til {b}',
+    rangeFrom: 'minst {a}',
+    rangeTo: 'høyst {b}',
+    listSep: ', ',
+    noRule: 'Ingen vilkår ennå',
+    and: 'og',
+    or: 'eller',
+    missingTrait: 'Manglende egenskap'
+  },
+  traitMenu: {
+    changeType: 'Endre type…',
+    changeTypeMenuHint: 'Konverter alle verdier',
+    changeTypeTitle: 'Endre typen til {name}',
+    changeTypeHint:
+      'Nå {type}. Velg en ny type — alle lagrede verdier konverteres, og du ser hva som endres før noe skjer.',
+    close: 'Lukk',
+    noTargetsSlot:
+      'Plassen {slot} godtar ingen annen type. Ta egenskapen ut av plassen for å konvertere den.',
+    noTargets: '{type}-egenskaper kan ikke konverteres til en annen type.',
+    convertTo: 'Konverter til',
+    slotNarrows: 'Bare typer plassen {slot} godtar, vises.',
+    planOk: '{n} verdier konverteres nøyaktig',
+    planLossy: '{n} verdier endres eller går tapt',
+    planOptions: '{n} alternativer opprettes',
+    colPerson: 'Person',
+    colNow: 'Nå',
+    colAfter: 'Etter',
+    cleared: 'tømt',
+    moreRows: '…og {n} til',
+    planEmpty: 'Ingen har en verdi ennå — bare egenskapen endres.',
+    failed: 'Det gikk ikke',
+    commitLossy: 'Konverter likevel',
+    commit: 'Konverter',
+    changed: '{name} er nå {type}',
+    defaultValue: 'Standardverdi…',
+    defaultMenuHint: 'Forhåndsutfyll hver ny {noun}',
+    defaultSet: 'Satt',
+    defaultTitle: 'Standard for {name}',
+    defaultHint: 'Hver ny {noun} starter med denne verdien. Den kan fortsatt endres i skjemaet.',
+    defaultPh: 'Ingen standard',
+    defaultExisting: 'Personer som allerede finnes, endres ikke.',
+    defaultClear: 'Fjern standard',
+    defaultCleared: '{name} har ingen standard nå',
+    defaultSaved: 'Standard for {name} lagret',
+    defaultBadge: 'standard',
+    defaultBadgeTitle: 'Forhåndsutfylt fra egenskapens standard — behold eller endre'
   },
   tagChips: {
     color: 'Taggfarge',
@@ -6299,6 +7535,52 @@ export default {
   },
   // Navnegenerator (WILD_IDEAS C2) — terningen ved navnefeltet
   // Arrange — sort siblings by age / arrange couples (graph + timeline)
+  timeframes: {
+    no: 'Nei',
+    since: 'fra {year}',
+    until: 'til {year}',
+    always: 'alltid',
+    now: 'nå',
+    inYear: 'i {year}',
+    historyHint: 'Denne egenskapen endrer seg over tid – åpne historikken',
+    overlapHint: 'Noen perioder overlapper – den som starter senest gjelder der',
+    from: 'Fra år',
+    fromPh: 'fra',
+    to: 'Til år',
+    toPh: 'til',
+    removePeriod: 'Fjern denne perioden',
+    addPeriod: 'Legg til periode',
+    gapHint: 'Ukjente strekk mellom periodene ({n}) vises som —',
+    dragHint: 'Dra i kantene på en periode for å flytte den i tid',
+    none: 'Ingen historikk ennå',
+    alwaysSummary: 'Alltid den samme',
+    periods: '{n} perioder',
+    empty: '(tom)',
+    unknown: 'Ukjent',
+    unknownDash: '—',
+    offTitle: 'Slå av tidsrom for «{name}»?',
+    offBody:
+      'Personer med historikk for denne egenskapen: {count}. Hver beholder bare sin nåværende verdi.',
+    offConfirm: 'Behold nåværende verdier',
+    a11y: {
+      start: 'Start på «{value}» – piltastene flytter den ett år',
+      end: 'Slutt på «{value}» – piltastene flytter den ett år'
+    },
+    profile: {
+      title: 'Gjennom årene',
+      scrub: 'Bla gjennom dette livet',
+      backToNow: 'Tilbake til nå'
+    },
+    sheet: {
+      asOf: 'Vist slik det var i {year} (tidsglideren)'
+    },
+    tick: {
+      title: '{year} · {value}',
+      whose: '{trait} — {name}',
+      was: 'Før: {value}'
+    },
+    labelsAsOf: 'Etiketter slik de var i {year}'
+  },
   arrange: {
     siblings: 'Sorter søsken etter alder',
     siblingsTitle: 'Sorter søsken etter alder — barn av samme far eller mor i fødselsrekkefølge',
@@ -6317,6 +7599,68 @@ export default {
     noSiblings: 'Ingen søsken å sortere her',
     noCouples: 'Ingen par å ordne her',
     refreshSel: 'Oppdater oppsettet for de {n} valgte'
+  },
+  media: {
+    section: 'Media',
+    kinds: {
+      audio: 'Opptak',
+      video: 'Film',
+      pdf: 'Dokument'
+    },
+    add: 'Legg ved',
+    addLong: 'Legg ved lyd, video eller PDF',
+    addHint: 'Stemmeopptak, filmklipp og skannede brev — lyd, video eller PDF',
+    emptyCta: 'Legg ved en stemme, en film eller et brev',
+    emptyHint: 'Lyd, video eller PDF — eller slipp filer på denne profilen',
+    attachments: 'Vedlegg',
+    openNamed: 'Åpne {title}',
+    untitled: 'Uten tittel',
+    play: 'Spill av',
+    pause: 'Pause',
+    pages: '{n} sider',
+    pageOne: '1 side',
+    position: 'Avspillingsposisjon',
+    missing: 'Filen mangler',
+    missingText: 'Filen til dette vedlegget finnes ikke på denne enheten.',
+    notShared: 'Ikke delt',
+    notSharedText: 'Vedlagte filer blir hos eieren av treet — bare titler og notater deles.',
+    cantPlay: 'Kan ikke spilles av her',
+    cantPlayText:
+      'Formatet til denne filen støttes ikke her. Åpne den i et annet program i stedet.',
+    viewer: 'Medievisning',
+    prev: 'Forrige vedlegg',
+    next: 'Neste vedlegg',
+    close: 'Lukk',
+    edit: 'Rediger detaljer',
+    save: 'Lagre',
+    cancel: 'Avbryt',
+    delete: 'Slett vedlegg',
+    openExternal: 'Åpne i standardprogram',
+    download: 'Last ned',
+    fieldTitle: 'Tittel',
+    fieldYear: 'År',
+    yearPlaceholder: 'f.eks. 1962',
+    fieldEvent: 'Hendelse',
+    noEvent: 'Ingen',
+    fieldNote: 'Notat',
+    badYear: 'Året må være et tall.',
+    keysPlayer:
+      'Mellomrom spiller av eller pauser · ← → spol 5 s (Shift: 15 s) · Page Up/Down: forrige / neste · Esc lukker',
+    keysPdf: 'Page Up/Down: forrige / neste · Esc lukker',
+    confirmDelete: {
+      title: 'Slette dette vedlegget?',
+      text: '«{title}» blir fjernet fra {name}.',
+      ok: 'Slett'
+    },
+    deleted: 'Slettet «{title}»',
+    addedOne: 'La ved 1 fil',
+    addedMany: 'La ved {n} filer',
+    tooLarge: 'Filen er for stor — grensen er {size}.',
+    unsupported: 'Den typen fil kan ikke legges ved.',
+    failed: 'Kunne ikke legge ved filen.',
+    dropUnsupported: 'Bare lyd-, video- og PDF-filer kan legges ved.',
+    dropHere: 'Slipp for å legge ved hos {name}',
+    dropKinds: 'Lyd, video eller PDF'
   },
   nameGen: {
     dice: 'Foreslå et navn',

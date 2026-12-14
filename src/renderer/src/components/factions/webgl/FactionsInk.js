@@ -8,6 +8,7 @@ import { worldToScreen } from '../../graph/webgl/coords.js'
 import { inkPigment, hexToRgb01, rgbToHex, CINNABAR_RGB } from '../../webgl/inkMath'
 import { INK, INK_FONTS, sealCanvas, sealChars, hashStr } from '../../../lib/inkArt'
 import { ensoRing } from '../../timeline/inkBackdrop.js'
+import { drawIcon } from '../../../lib/canvasIcon.js'
 
 const NODE_R = 17
 export const CINNABAR = CINNABAR_RGB
@@ -99,7 +100,8 @@ export function drawInkOverlay(r) {
     // calligraphy (esp. CJK) runs wider than the classic pill's estimate
     ctx.font = `${14 * k * ps}px ${kai}`
     const textW = ctx.measureText(z.label).width + ctx.measureText(String(z.count)).width
-    const w = Math.max(z.headerW * k * ps, textW + h + 26 * k * ps)
+    const wandW = z.smart ? 16 * k * ps : 0 // a smart tag's wand, in cinnabar
+    const w = Math.max(z.headerW * k * ps, textW + h + 26 * k * ps + wandW)
     const cs = worldToScreen(z.x, r.zoneTop(z) - 30 + 13, t)
     const x = cs.x - w / 2,
       y = cs.y - h / 2
@@ -148,6 +150,12 @@ export function drawInkOverlay(r) {
       ctx.fillStyle = INK.cinnabar
       ctx.textAlign = 'right'
       ctx.fillText(String(z.count), x + w - 9 * k, cs.y + 1)
+      if (wandW) {
+        const cw = ctx.measureText(String(z.count)).width
+        drawIcon(ctx, 'wand-sparkles', x + w - 9 * k - cw - 9 * k * ps, cs.y, 11 * k * ps, {
+          color: INK.cinnabar
+        })
+      }
     }
     ctx.globalAlpha = 1
     r._pillRects.push({ x, y, w, h, id: z.id })
